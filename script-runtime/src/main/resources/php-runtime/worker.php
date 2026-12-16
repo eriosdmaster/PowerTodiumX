@@ -50,6 +50,9 @@ namespace pocketmine\inventory {
         public static function close(string $container):bool {
             return (bool)\ptx_call("container.close",["id"=>$container]);
         }
+        public static function withdraw(\pocketmine\player\Player $player,string $container,int $playerSlot,int $containerSlot,int $amount,int $revision):bool {
+            return (bool)\ptx_call("container.withdraw",["name"=>$player->getName(),"container"=>$container,"playerSlot"=>$playerSlot,"containerSlot"=>$containerSlot,"amount"=>$amount,"revision"=>$revision]);
+        }
     }
 }
 namespace pocketmine\crafting {

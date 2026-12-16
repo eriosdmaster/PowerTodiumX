@@ -144,6 +144,7 @@ public final class PhpPluginManager implements AutoCloseable {
             case "entity.damage"->JSON.getNodeFactory().booleanNode(damageEntity(args));
             case "container.create"->createContainer(args);
             case "container.transfer"->JSON.getNodeFactory().booleanNode(transferContainer(args));
+            case "container.withdraw"->JSON.getNodeFactory().booleanNode(withdrawContainer(args));
             case "container.close"->JSON.getNodeFactory().booleanNode(services!=null&&services.closeContainer(java.util.UUID.fromString(args.path("id").asText())));
             case "inventory.add"->JSON.getNodeFactory().booleanNode(inventoryAdd(args));
             case "inventory.remove"->JSON.getNodeFactory().booleanNode(inventoryRemove(args));
@@ -212,6 +213,13 @@ public final class PhpPluginManager implements AutoCloseable {
             ObjectNode item=JSON.createObjectNode();item.put("id",stack.identifier());item.put("count",stack.count());item.put("damage",stack.damage());result.add(item);
         }
         return result;
+    }
+    private boolean withdrawContainer(JsonNode args){
+        if(services==null||gameplay==null)return false;
+        GameplayRuntime.PlayerSession player=gameplay.player(args.path("name").asText());if(player==null)return false;
+        return services.withdraw(player.id(),java.util.UUID.fromString(args.path("container").asText()),
+                args.path("playerSlot").asInt(-1),args.path("containerSlot").asInt(-1),
+                args.path("amount").asInt(0),args.path("revision").asLong(-1));
     }
     private JsonNode createContainer(JsonNode args){
         if(services==null)return NullNode.getInstance();
