@@ -159,7 +159,7 @@ namespace pocketmine\plugin {
         public function __ptxDispatch(string $event,array $data):void{
             foreach($this->listeners[$event]??[] as [$listener,$method]){
                 $instance=new $event($data);$listener->$method($instance);
-                if($instance instanceof \\pocketmine\\event\\Cancellable)\\ptx_call("events.cancelled",["event"=>$event,"cancelled"=>$instance->isCancelled()]);
+                if($instance instanceof \pocketmine\event\Cancellable)\ptx_call("events.cancelled",["event"=>$event,"cancelled"=>$instance->isCancelled()]);
             }
         }
     }
