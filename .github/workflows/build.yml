@@ -15,6 +15,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+      - name: Lint PHP runtime and example plugins
+        run: |
+          php -l script-runtime/src/main/resources/php-runtime/worker.php
+          find examples/plugins -name '*.php' -print0 | xargs -0 -n1 php -l
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
