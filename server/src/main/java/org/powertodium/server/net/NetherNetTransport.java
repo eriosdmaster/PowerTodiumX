@@ -90,8 +90,9 @@ public final class NetherNetTransport implements AutoCloseable {
                                     throw new IllegalArgumentException("Login arrived before NetworkSettings or was repeated");
                                 }
                                 loginSeen=true;
-                                ByteBuffer payload=body.nioBuffer(body.readerIndex(),body.readableBytes());
-                                LoginPacketDecoder.LoginPacket login=LoginPacketDecoder.decode(payload);
+                                byte[] payloadBytes=new byte[body.readableBytes()];
+                                body.readBytes(payloadBytes);
+                                LoginPacketDecoder.LoginPacket login=LoginPacketDecoder.decode(ByteBuffer.wrap(payloadBytes));
                                 if (login.clientProtocol()!=BedrockProtocolProfile.PROTOCOL_VERSION) {
                                     ctx.channel().writeAndFlush(BedrockPacketWriter.playStatus(2));
                                     ctx.close();
