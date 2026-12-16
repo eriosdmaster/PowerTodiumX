@@ -38,10 +38,13 @@ public final class PowerTodiumServer {
         BedrockDataAccess extractedData = new BedrockDataAccess(gameData);
         BedrockRuntimeRegistries registries = BedrockRuntimeRegistries.load(extractedData);
         LOG.info("Loaded verified BedrockExtractor registries: "+registries.names());
-        LOG.info("Vanilla registry entries: blocks="+registries.entryCount("blocks")
-                +", items="+registries.entryCount("items")+", biomes="+registries.entryCount("biomes")
-                +", entities="+registries.entryCount("entities"));
-        LOG.info("Block palette available: "+registries.hasBlockPalette());
+        LOG.info("Vanilla registry entries: block states="+registries.blockCount()
+                +", items="+registries.entryCount("itemPalette")+", biomes="+registries.entryCount("biomes")
+                +", recipes="+registries.entryCount("recipes")+", creative items="+registries.entryCount("creativeItems"));
+        LOG.info("Block definitions loaded: "+!registries.blockDefinitions().isEmpty()
+                +"; biome definitions loaded: "+!registries.biomeDefinitions().isEmpty()
+                +"; entity identifiers loaded: "+!registries.entityIdentifiers().isEmpty()
+                +"; item components loaded: "+!registries.itemComponents().isEmpty());
         try(NetherNetTransport transport=new NetherNetTransport()) {
             transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
             transport.awaitClose();
