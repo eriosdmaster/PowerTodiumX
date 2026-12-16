@@ -2,7 +2,6 @@ package org.powertodium.server.entity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.MissingNode;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -44,9 +43,8 @@ public final class EntityDefinition {
         if (!entity.isObject()) throw new IllegalArgumentException("Missing minecraft:entity object");
         JsonNode description = entity.path("description");
         String identifier = text(description, "identifier", null);
-        if (identifier == null || !identifier.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+        if (identifier == null || !identifier.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))
             throw new IllegalArgumentException("Invalid or missing entity identifier: " + identifier);
-        }
         String format = text(document, "format_version", "1.0.0");
         String runtime = text(description, "runtime_identifier", null);
         return new EntityDefinition(format, identifier, runtime,
@@ -62,11 +60,9 @@ public final class EntityDefinition {
         JsonNode value = node.path(key);
         return value.isTextual() ? value.asText() : fallback;
     }
-
     private static JsonNode objectOrEmpty(JsonNode node) {
         return node != null && node.isObject() ? node.deepCopy() : JSON.createObjectNode();
     }
-
     private static Map<String, JsonNode> readObject(JsonNode node, String name) {
         Map<String, JsonNode> result = new LinkedHashMap<>();
         if (node == null || node.isMissingNode() || node.isNull()) return result;
@@ -77,7 +73,6 @@ public final class EntityDefinition {
         });
         return result;
     }
-
     private static Map<String, Map<String, JsonNode>> readGroups(JsonNode node) {
         Map<String, Map<String, JsonNode>> result = new LinkedHashMap<>();
         if (node == null || node.isMissingNode() || node.isNull()) return result;
@@ -86,7 +81,6 @@ public final class EntityDefinition {
                 result.put(entry.getKey(), readObject(entry.getValue(), "component group " + entry.getKey())));
         return result;
     }
-
     private static Map<String, JsonNode> immutableNodes(Map<String, JsonNode> source) {
         Map<String, JsonNode> copy = new LinkedHashMap<>();
         source.forEach((key, value) -> copy.put(key, value.deepCopy()));
@@ -100,6 +94,10 @@ public final class EntityDefinition {
     public boolean summonable() { return summonable; }
     public JsonNode properties() { return properties.deepCopy(); }
     public Map<String, JsonNode> components() { return immutableNodes(components); }
-    public Map<String, Map<String, JsonNode>> componentGroups() { return componentGroups; }
+    public Map<String, Map<String, JsonNode>> componentGroups() {
+        Map<String, Map<String, JsonNode>> copy = new LinkedHashMap<>();
+        componentGroups.forEach((key, value) -> copy.put(key, immutableNodes(value)));
+        return Collections.unmodifiableMap(copy);
+    }
     public Map<String, JsonNode> events() { return immutableNodes(events); }
 }
