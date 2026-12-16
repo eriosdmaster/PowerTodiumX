@@ -22,11 +22,11 @@ import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetDisplayObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetScorePacket;
+import org.cloudburstmc.protocol.bedrock.data.payload.scoreboard.ChangeFakePlayerScore;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
-import org.cloudburstmc.protocol.bedrock.data.definitions.SimpleBlockDefinition;
+import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
 import org.cloudburstmc.math.vector.Vector3i;
-import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.ScoreInfo;
 import org.powertodium.data.BedrockRuntimeRegistries;
 import org.powertodium.protocol.BedrockPacketHeader;
@@ -75,10 +75,9 @@ public final class NetherNetTransport implements AutoCloseable {
         this.world.setBlockUpdateSink((position,state)->{
             UpdateBlockPacket packet=new UpdateBlockPacket();
             packet.setBlockPosition(Vector3i.from(position.x(),position.y(),position.z()));
-            packet.setDefinition(new SimpleBlockDefinition(state.identifier(),state.runtimeId(),NbtMap.EMPTY));
+            packet.setDefinition(new RuntimeBlockDefinition(state.runtimeId()));
             packet.getFlags().add(UpdateBlockPacket.Flag.NEIGHBORS);
             packet.getFlags().add(UpdateBlockPacket.Flag.NETWORK);
-            packet.setDataLayer(0);
             try{
                 ByteBuf encoded=BedrockCodecPacketEncoder.encode(packet);
                 for(var ctx:playerChannels.values())if(ctx.channel().isActive())ctx.channel().writeAndFlush(encoded.retainedDuplicate());
@@ -87,7 +86,7 @@ public final class NetherNetTransport implements AutoCloseable {
         });
         this.services.setFormSender((playerId,form)->{
             var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
-            ModalFormRequestPacket packet=new ModalFormRequestPacket();packet.setFormId(form.id());packet.setFormData(form.json());
+            ModalFormRequestPacket packet=new ModalFormRequestPacket();packet.setFormID(form.id());packet.setFormData(form.json());
             try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
             catch(Exception e){LOG.log(Level.WARNING,"Could not send Bedrock form to "+playerId,e);}
         });
@@ -95,19 +94,23 @@ public final class NetherNetTransport implements AutoCloseable {
             @Override public void display(UUID playerId,String objective,java.util.Map<String,Integer> values){
                 var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
                 SetDisplayObjectivePacket display=new SetDisplayObjectivePacket();
-                display.setDisplaySlot("sidebar");display.setObjectiveId(objective);display.setDisplayName(objective);
-                display.setCriteria("dummy");display.setSortOrder(0);
+                display.setDisplaySlotName("sidebar");display.setObjectiveName(objective);display.setObjectiveDisplayName(objective);
+                display.setCriteriaName("dummy");display.setSortOrder(0);
                 try{
                     ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(display));
-                    SetScorePacket scores=new SetScorePacket();scores.setAction(SetScorePacket.Action.SET);
-                    java.util.List<ScoreInfo> infos=new java.util.ArrayList<>();
-                    values.forEach((entry,score)->infos.add(new ScoreInfo(Integer.toUnsignedLong(entry.hashCode()),objective,score,entry)));
-                    scores.setInfos(infos);ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(scores));
+                    SetScorePacket scores=new SetScorePacket();scores.setRemove(false);
+                    values.forEach((entry,score)->{
+                        ChangeFakePlayerScore info=new ChangeFakePlayerScore();
+                        info.setScoreboardId(Math.abs((long)entry.hashCode())+1L);
+                        info.setObjectiveName(objective);info.setScoreValue(score);info.setFakePlayerName(entry);
+                        scores.getScoreInfo().add(info);
+                    });
+                    ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(scores));
                 }catch(Exception e){LOG.log(Level.WARNING,"Could not update scoreboard "+objective+" for "+playerId,e);}
             }
             @Override public void clear(UUID playerId,String objective){
                 var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
-                RemoveObjectivePacket packet=new RemoveObjectivePacket();packet.setObjectiveId(objective);
+                RemoveObjectivePacket packet=new RemoveObjectivePacket();packet.setObjectiveName(objective);
                 try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
                 catch(Exception e){LOG.log(Level.WARNING,"Could not remove scoreboard "+objective+" for "+playerId,e);}
             }
@@ -194,15 +197,15 @@ public final class NetherNetTransport implements AutoCloseable {
                             }
                             private void handleFormResponse(ModalFormResponsePacket response){
                                 if(sessionId==null)return;
-                                var form=services.consumeFormResponse(sessionId,response.getFormId());
+                                var form=services.consumeFormResponse(sessionId,response.getFormID());
                                 if(form==null)return;
                                 try{
                                     plugins.dispatchEvent("pocketmine\\event\\player\\PlayerFormRespondedEvent",
                                             java.util.Map.of("player",java.util.Map.of("name",player.displayName(),"xuid",player.xuid(),"uuid",sessionId.toString(),"op",false,"world","world"),
-                                                    "formId",response.getFormId(),"response",response.getFormData()==null?"null":response.getFormData()));
+                                                    "formId",response.getFormId(),"response",response.getJsonResponse()==null?"null":response.getFormData()));
                                 }catch(Exception e){LOG.log(Level.WARNING,"PHP form response event failed",e);}
                             }
-                            private void ensureGameplaySession(){
+                            private void ensureGameplaySession(ChannelHandlerContext ctx){
                                 if(sessionId!=null||player==null)return;
                                 sessionId=UUID.nameUUIDFromBytes(player.identity().getBytes(StandardCharsets.UTF_8));
                                 var spawn=new GameplayRuntime.Position(0.5,64,0.5,0,0);
@@ -228,7 +231,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                         if(!gameStarted){
                                             worldBootstrap.sendStartGame(ctx);gameStarted=true;
                                             worldBootstrap.sendSpawnChunk(ctx,0,0);sentChunks.add(chunkKey(0,0));world.markChunkLoaded(0,0);
-                                            ensureGameplaySession();
+                                            ensureGameplaySession(ctx);
                                             ctx.channel().writeAndFlush(BedrockPacketWriter.playStatus(3));playerSpawnStatusSent=true;
                                         }
                                     }
