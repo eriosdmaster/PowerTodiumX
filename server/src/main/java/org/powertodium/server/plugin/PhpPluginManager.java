@@ -35,6 +35,7 @@ public final class PhpPluginManager implements AutoCloseable {
     private final Map<String,String> permissionDefaults=new LinkedHashMap<>();
     private PhpPluginRuntime runtime;
     private GameplayRuntime gameplay;
+    private volatile boolean currentEventCancelled;
     private org.powertodium.server.gameplay.GameplayServices services;
     private long tick;
 
@@ -118,7 +119,7 @@ public final class PhpPluginManager implements AutoCloseable {
         return switch(method){
             case "logger.info","logger.warning","logger.error","logger.debug"->{LOG.info("["+args.path("plugin").asText("PHP")+"] "+args.path("message").asText());yield NullNode.getInstance();}
             case "events.register"->{String event=args.path("event").asText();eventSubscriptions.computeIfAbsent(event,k->new ArrayList<>()).add(args.path("plugin").asText()+"::"+args.path("method").asText());yield NullNode.getInstance();}
-            case "events.cancelled"->JSON.getNodeFactory().booleanNode(false);
+            case "events.cancelled"->{currentEventCancelled|=args.path("cancelled").asBoolean(false);yield JSON.getNodeFactory().booleanNode(currentEventCancelled);}
             case "scheduler.currentTick"->JSON.getNodeFactory().numberNode(tick);
             case "sender.hasPermission"->JSON.getNodeFactory().booleanNode(senderHasPermission(args));
             case "sender.sendMessage"->{LOG.info("[Message to "+args.path("name").asText()+"] "+args.path("message").asText());yield NullNode.getInstance();}
@@ -185,6 +186,11 @@ public final class PhpPluginManager implements AutoCloseable {
         String permission=String.valueOf(asMap(owner.definition()).getOrDefault("permission",""));
         if(!permission.isBlank()&&!hasPermission(permission,"Console".equalsIgnoreCase(String.valueOf(senderData.get("name"))),Boolean.TRUE.equals(senderData.get("op"))))return false;
         return runtime.dispatchCommand(name,JSON.valueToTree(senderData),args,owner.plugin());
+    }
+    public boolean dispatchCancellableEvent(String eventClass,Map<String,Object> payload)throws Exception{
+        currentEventCancelled=false;
+        if(runtime!=null&&eventSubscriptions.containsKey(eventClass))runtime.dispatchEvent(eventClass,JSON.valueToTree(payload),tick);
+        return currentEventCancelled;
     }
     public void dispatchEvent(String eventClass,Map<String,Object> payload)throws Exception{
         if(runtime!=null&&eventSubscriptions.containsKey(eventClass))runtime.dispatchEvent(eventClass,JSON.valueToTree(payload),tick);

@@ -60,6 +60,20 @@ public final class PowerTodiumServer {
         }
         try(GameplayWorld world=new GameplayWorld(worldFile);PhpPluginManager pluginManager=new PhpPluginManager(pluginData)){
             GameplayRuntime gameplay=new GameplayRuntime(world,new GameplayRuntime.Events(){
+                @Override public boolean cancel(String event,Map<String,Object> payload){
+                    String eventClass=switch(event){
+                        case "player.join"->"pocketmine\\event\\player\\PlayerJoinEvent";
+                        case "player.move"->"pocketmine\\event\\player\\PlayerMoveEvent";
+                        case "player.teleport"->"pocketmine\\event\\player\\PlayerTeleportEvent";
+                        case "block.break"->"pocketmine\\event\\block\\BlockBreakEvent";
+                        case "block.place"->"pocketmine\\event\\block\\BlockPlaceEvent";
+                        case "entity.damage"->"pocketmine\\event\\entity\\EntityDamageEvent";
+                        default->null;
+                    };
+                    if(eventClass==null)return false;
+                    try{return pluginManager.dispatchCancellableEvent(eventClass,payload);}
+                    catch(Exception e){LOG.log(Level.WARNING,"PHP cancellable event failed: "+event,e);return false;}
+                }
                 @Override public void dispatch(String event,Map<String,Object> payload){
                     String eventClass=switch(event){
                         case "player.join"->"pocketmine\\event\\player\\PlayerJoinEvent";
