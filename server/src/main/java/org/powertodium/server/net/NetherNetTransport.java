@@ -72,7 +72,7 @@ public final class NetherNetTransport implements AutoCloseable {
                             private BedrockLegacyChainAuthenticator.AuthenticatedIdentity player;
                             private final org.powertodium.protocol.BedrockPacketDispatcher packetDispatcher =
                                     new org.powertodium.protocol.BedrockPacketDispatcher(packet ->
-                                            LOG.fine("Decoded but not yet gameplay-handled packet: " + packet.getPacketType()));
+                                            LOG.fine("Decoded but not yet gameplay-handled packet: " + packet.getClass().getSimpleName()));
 
                             @Override protected void channelRead0(ChannelHandlerContext ctx,ByteBuf packet){
                                 try{
