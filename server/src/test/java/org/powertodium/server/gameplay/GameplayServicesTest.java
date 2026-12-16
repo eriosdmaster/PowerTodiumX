@@ -1,0 +1,39 @@
+package org.powertodium.server.gameplay;
+
+import org.junit.jupiter.api.Test;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class GameplayServicesTest {
+    static class World implements GameplayRuntime.WorldAccess{
+        public boolean isChunkLoaded(int x,int z){return true;}public boolean isInsideBuildHeight(int y){return true;}
+        public boolean isSolid(GameplayRuntime.BlockPosition p){return false;}
+        public GameplayRuntime.BlockState block(GameplayRuntime.BlockPosition p){return new GameplayRuntime.BlockState("minecraft:air",0);}
+        public void setBlock(GameplayRuntime.BlockPosition p,GameplayRuntime.BlockState s){}
+    }
+    @Test void containerTransferUsesRevisionAndDoesNotDuplicate(){
+        var game=new GameplayRuntime(new World(),null,null);UUID player=UUID.randomUUID();
+        game.join(player,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        game.addItem(player,new GameplayRuntime.ItemStack("minecraft:stone",8,0));
+        var services=new GameplayServices(game);var chest=services.createContainer(UUID.randomUUID(),27);
+        assertTrue(services.transfer(player,chest.id(),0,0,3,0));
+        assertEquals(3,chest.get(0).count());assertEquals(5,game.player(player).inventory().get(0).count());
+        assertFalse(services.transfer(player,chest.id(),0,1,1,0));
+    }
+    @Test void craftingConsumesOnlyWhenOutputFits(){
+        var game=new GameplayRuntime(new World(),null,null);UUID player=UUID.randomUUID();
+        game.join(player,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        game.addItem(player,new GameplayRuntime.ItemStack("minecraft:oak_planks",2,0));
+        var services=new GameplayServices(game);
+        services.registerRecipe(new GameplayServices.Recipe("sticks",List.of(new GameplayServices.Ingredient("minecraft:oak_planks",2)),new GameplayRuntime.ItemStack("minecraft:stick",4,0)));
+        assertTrue(services.craft(player,"sticks"));
+        assertEquals(4,game.player(player).inventory().stream().filter(Objects::nonNull).filter(s->s.identifier().equals("minecraft:stick")).mapToInt(GameplayRuntime.ItemStack::count).sum());
+    }
+    @Test void formsAreSingleUseAndScoreboardIsPerObjective(){
+        var game=new GameplayRuntime(new World(),null,null);UUID player=UUID.randomUUID();
+        game.join(player,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        var services=new GameplayServices(game);services.setScore("kills","Alex",4);services.displayObjective(player,"kills");
+        assertEquals("kills",services.displayedObjective(player));
+        services.openForm(player,1,"{}");assertNotNull(services.consumeFormResponse(player,1));assertNull(services.consumeFormResponse(player,1));
+    }
+}

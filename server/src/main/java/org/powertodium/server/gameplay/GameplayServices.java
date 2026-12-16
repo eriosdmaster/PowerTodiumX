@@ -1,0 +1,118 @@
+package org.powertodium.server.gameplay;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
+
+/** Transactional gameplay services: containers, shapeless recipes, scoreboards, forms and commands. */
+public final class GameplayServices {
+    public record Ingredient(String identifier,int count){
+        public Ingredient{if(identifier==null||identifier.isBlank()||count<1)throw new IllegalArgumentException("Invalid ingredient");}
+    }
+    public record Recipe(String id,List<Ingredient> ingredients,GameplayRuntime.ItemStack result){
+        public Recipe{if(id==null||id.isBlank()||ingredients==null||ingredients.isEmpty()||result==null)throw new IllegalArgumentException("Invalid recipe");ingredients=List.copyOf(ingredients);}
+    }
+    public record Form(UUID player,int id,String json){}
+    public record CommandResult(boolean handled,String message){}
+
+    public static final class Container {
+        private final UUID id;
+        private final int size;
+        private final GameplayRuntime.ItemStack[] slots;
+        private long revision;
+        private Container(UUID id,int size){this.id=id;this.size=size;this.slots=new GameplayRuntime.ItemStack[size];}
+        public UUID id(){return id;} public int size(){return size;} public long revision(){return revision;}
+        public synchronized List<GameplayRuntime.ItemStack> contents(){return Collections.unmodifiableList(Arrays.asList(slots.clone()));}
+        public synchronized GameplayRuntime.ItemStack get(int slot){check(slot);return slots[slot];}
+        private void check(int slot){if(slot<0||slot>=size)throw new IndexOutOfBoundsException("Container slot "+slot);}
+    }
+
+    private final GameplayRuntime gameplay;
+    private final Map<UUID,Container> containers=new ConcurrentHashMap<>();
+    private final Map<String,Recipe> recipes=new ConcurrentHashMap<>();
+    private final Map<String,Map<String,Integer>> scores=new ConcurrentHashMap<>();
+    private final Map<UUID,String> displayedObjectives=new ConcurrentHashMap<>();
+    private final Map<UUID,Map<Integer,Form>> forms=new ConcurrentHashMap<>();
+    private final Map<String,Command> commands=new ConcurrentHashMap<>();
+
+    public GameplayServices(GameplayRuntime gameplay){this.gameplay=Objects.requireNonNull(gameplay);}
+    public Container createContainer(UUID id,int size){
+        if(size<1||size>54)throw new IllegalArgumentException("Container size must be 1..54");
+        Container c=new Container(Objects.requireNonNull(id),size);
+        if(containers.putIfAbsent(id,c)!=null)throw new IllegalStateException("Container already exists");
+        return c;
+    }
+    public Container container(UUID id){return containers.get(id);}
+    public boolean closeContainer(UUID id){return containers.remove(id)!=null;}
+    public synchronized boolean transfer(UUID playerId,UUID containerId,int playerSlot,int containerSlot,int amount,long expectedRevision){
+        GameplayRuntime.PlayerSession player=gameplay.player(playerId);Container c=containers.get(containerId);
+        if(player==null||c==null||amount<1)return false;
+        synchronized(c){
+            if(c.revision!=expectedRevision||playerSlot<0||playerSlot>=36||containerSlot<0||containerSlot>=c.size)return false;
+            GameplayRuntime.ItemStack[] inventory=player.inventory().toArray(GameplayRuntime.ItemStack[]::new);
+            GameplayRuntime.ItemStack source=inventory[playerSlot],target=c.slots[containerSlot];
+            if(source==null||source.count()<amount)return false;
+            if(target!=null&&(!target.identifier().equals(source.identifier())||target.damage()!=source.damage()||target.count()+amount>64))return false;
+            GameplayRuntime.ItemStack moved=new GameplayRuntime.ItemStack(source.identifier(),amount,source.damage());
+            GameplayRuntime.ItemStack newSource=source.withCount(source.count()-amount);
+            GameplayRuntime.ItemStack newTarget=target==null?moved:new GameplayRuntime.ItemStack(target.identifier(),target.count()+amount,target.damage());
+            if(!gameplay.setSlot(playerId,playerSlot,newSource))return false;
+            c.slots[containerSlot]=newTarget;c.revision++;
+            return true;
+        }
+    }
+    public void registerRecipe(Recipe recipe){if(recipes.putIfAbsent(recipe.id(),recipe)!=null)throw new IllegalStateException("Duplicate recipe "+recipe.id());}
+    public Collection<Recipe> recipes(){return List.copyOf(recipes.values());}
+    /** Crafts one recipe atomically: all ingredients must exist before any are consumed. */
+    public synchronized boolean craft(UUID playerId,String recipeId){
+        GameplayRuntime.PlayerSession player=gameplay.player(playerId);Recipe recipe=recipes.get(recipeId);
+        if(player==null||recipe==null)return false;
+        Map<String,Integer> required=new HashMap<>();for(Ingredient i:recipe.ingredients())required.merge(i.identifier(),i.count(),Integer::sum);
+        Map<String,Integer> available=new HashMap<>();for(var stack:player.inventory())if(stack!=null)available.merge(stack.identifier(),stack.count(),Integer::sum);
+        for(var e:required.entrySet())if(available.getOrDefault(e.getKey(),0)<e.getValue())return false;
+        // Snapshot is used for rollback if the output cannot fit.
+        List<GameplayRuntime.ItemStack> before=player.inventory();
+        for(var e:required.entrySet())if(!gameplay.removeItem(playerId,e.getKey(),e.getValue())){restore(playerId,before);return false;}
+        if(!gameplay.addItem(playerId,recipe.result())){restore(playerId,before);return false;}
+        return true;
+    }
+    private void restore(UUID playerId,List<GameplayRuntime.ItemStack> slots){for(int i=0;i<slots.size();i++)gameplay.setSlot(playerId,i,slots.get(i));}
+
+    public void setScore(String objective,String entry,int score){
+        if(objective==null||objective.isBlank()||entry==null||entry.isBlank())throw new IllegalArgumentException("Objective and entry are required");
+        scores.computeIfAbsent(objective,k->new ConcurrentHashMap<>()).put(entry,score);
+    }
+    public Map<String,Integer> objective(String objective){return Map.copyOf(scores.getOrDefault(objective,Map.of()));}
+    public void displayObjective(UUID player,String objective){
+        if(!scores.containsKey(objective))throw new IllegalArgumentException("Unknown objective "+objective);
+        displayedObjectives.put(player,objective);
+    }
+    public String displayedObjective(UUID player){return displayedObjectives.get(player);}
+    public void clearObjective(UUID player){displayedObjectives.remove(player);}
+
+    public Form openForm(UUID player,int formId,String json){
+        if(gameplay.player(player)==null||formId<0||json==null||json.length()>65536)throw new IllegalArgumentException("Invalid form");
+        Form form=new Form(player,formId,json);forms.computeIfAbsent(player,k->new ConcurrentHashMap<>()).put(formId,form);return form;
+    }
+    public Form consumeFormResponse(UUID player,int formId){
+        Map<Integer,Form> playerForms=forms.get(player);if(playerForms==null)return null;
+        Form form=playerForms.remove(formId);if(playerForms.isEmpty())forms.remove(player);return form;
+    }
+    public void closeForms(UUID player){forms.remove(player);}
+
+    public void registerCommand(String name,List<String> aliases,String permission,
+                                BiFunction<GameplayRuntime.PlayerSession,List<String>,CommandResult> handler){
+        Command command=new Command(name,permission,handler);
+        putCommand(name,command);for(String alias:aliases)putCommand(alias,command);
+    }
+    private void putCommand(String name,Command command){
+        String key=name.toLowerCase(Locale.ROOT);if(key.isBlank()||commands.putIfAbsent(key,command)!=null)throw new IllegalStateException("Duplicate command "+name);
+    }
+    public CommandResult execute(UUID playerId,String label,List<String> args){
+        GameplayRuntime.PlayerSession player=gameplay.player(playerId);Command command=commands.get(label.toLowerCase(Locale.ROOT));
+        if(player==null||command==null)return new CommandResult(false,"Unknown command");
+        if(command.permission!=null&&!command.permission.isBlank()&&!player.hasPermission(command.permission))return new CommandResult(true,"You do not have permission.");
+        return command.handler.apply(player,List.copyOf(args));
+    }
+    private record Command(String name,String permission,BiFunction<GameplayRuntime.PlayerSession,List<String>,CommandResult> handler){}
+}
