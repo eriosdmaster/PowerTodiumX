@@ -62,7 +62,6 @@ public final class PowerTodiumServer {
             GameplayRuntime gameplay=new GameplayRuntime(world,new GameplayRuntime.Events(){
                 @Override public boolean cancel(String event,Map<String,Object> payload){
                     String eventClass=switch(event){
-                        case "player.join"->"pocketmine\\event\\player\\PlayerJoinEvent";
                         case "player.move"->"pocketmine\\event\\player\\PlayerMoveEvent";
                         case "player.teleport"->"pocketmine\\event\\player\\PlayerTeleportEvent";
                         case "block.break"->"pocketmine\\event\\block\\BlockBreakEvent";
@@ -86,7 +85,8 @@ public final class PowerTodiumServer {
                         case "entity.death"->"pocketmine\\event\\entity\\EntityDeathEvent";
                         default->null;
                     };
-                    if(eventClass!=null)try{pluginManager.dispatchEvent(eventClass,payload);}catch(Exception e){LOG.log(Level.WARNING,"PHP event dispatch failed: "+event,e);}
+                    if(eventClass!=null&&!Set.of("player.move","player.teleport","block.break","block.place","entity.damage").contains(event))
+                        try{pluginManager.dispatchEvent(eventClass,payload);}catch(Exception e){LOG.log(Level.WARNING,"PHP event dispatch failed: "+event,e);}
                 }
             },null);
             GameplayServices services=new GameplayServices(gameplay);

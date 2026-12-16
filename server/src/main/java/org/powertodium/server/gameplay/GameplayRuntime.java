@@ -194,7 +194,7 @@ public final class GameplayRuntime {
     }
     public synchronized boolean damageEntity(UUID target,double amount,UUID attacker){
         EntityState e=entities.get(target);if(e==null||!e.alive()||!Double.isFinite(amount)||amount<=0)return false;
-        Map<String,Object> event=new LinkedHashMap<>();event.put("entity",target.toString());event.put("damage",amount);event.put("attacker",attacker==null?"":attacker.toString());
+        Map<String,Object> event=new LinkedHashMap<>();event.put("entity",Map.of("id",e.id().toString(),"type",e.identifier(),"health",e.health()));event.put("damage",amount);event.put("attacker",attacker==null?"":attacker.toString());event.put("cause","custom");
         if(events.cancel("entity.damage",event))return false;
         double hp=Math.max(0,e.health()-amount);EntityState updated=new EntityState(e.id(),e.identifier(),e.position(),hp,e.maxHealth(),hp>0);
         entities.put(target,updated);world.entityChanged(updated);emit("entity.damage",event);
