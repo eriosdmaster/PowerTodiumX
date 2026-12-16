@@ -18,14 +18,17 @@ public final class BedrockGameplayPacketAdapter {
     private final UUID playerId;
     private final BiConsumer<String,String> commandExecutor;
     private final java.util.function.ToIntFunction<String> blockRuntimeIdResolver;
+    private final java.util.function.BiConsumer<Long,Double> entityAttack;
 
     public BedrockGameplayPacketAdapter(GameplayRuntime gameplay, UUID playerId,
                                         BiConsumer<String,String> commandExecutor,
-                                        java.util.function.ToIntFunction<String> blockRuntimeIdResolver) {
+                                        java.util.function.ToIntFunction<String> blockRuntimeIdResolver,
+                                        java.util.function.BiConsumer<Long,Double> entityAttack) {
         this.gameplay=Objects.requireNonNull(gameplay);
         this.playerId=Objects.requireNonNull(playerId);
         this.commandExecutor=commandExecutor==null?(name,command)->{}:commandExecutor;
         this.blockRuntimeIdResolver=blockRuntimeIdResolver==null?id->-1:blockRuntimeIdResolver;
+        this.entityAttack=entityAttack==null?(id,damage)->{}:entityAttack;
     }
 
     public boolean handle(Object packet) {
@@ -38,6 +41,7 @@ public final class BedrockGameplayPacketAdapter {
                 case "CommandRequestPacket" -> command(packet);
                 case "InventoryTransactionPacket" -> inventoryTransaction(packet);
                 case "InteractPacket" -> interact(packet);
+                case "MobEquipmentPacket", "PlayerHotbarPacket" -> hotbar(packet);
                 default -> false;
             };
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -84,6 +88,7 @@ public final class BedrockGameplayPacketAdapter {
         if(transaction!=null){
             Object type=first(transaction,"getType");
             if(type!=null&&type.toString().equals("ITEM_USE"))return itemUseTransaction(transaction);
+            if(type!=null&&type.toString().equals("ITEM_USE_ON_ACTOR"))return actorUseTransaction(transaction);
         }
         Object raw=first(transaction==null?packet:transaction,"getActions");
         if(!(raw instanceof Iterable<?> actions))return false;
@@ -107,6 +112,17 @@ public final class BedrockGameplayPacketAdapter {
         return !updates.isEmpty()&&gameplay.applyInventoryTransaction(playerId,expected,updates);
     }
 
+    private boolean actorUseTransaction(Object transaction)throws ReflectiveOperationException{
+        Object action=first(transaction,"getActionType");
+        if(action==null||!action.toString().equals("ATTACK"))return false;
+        long runtimeId=(long)number(transaction,"getRuntimeId");
+        entityAttack.accept(runtimeId,1.0);return true;
+    }
+    private boolean hotbar(Object packet)throws ReflectiveOperationException{
+        Object selected=first(packet,"getSelectedSlot","getSlot");
+        if(!(selected instanceof Number n))return false;
+        return gameplay.selectHotbar(playerId,n.intValue());
+    }
     private boolean itemUseTransaction(Object transaction)throws ReflectiveOperationException{
         Object action=first(transaction,"getActionType");
         Object position=first(transaction,"getPosition");

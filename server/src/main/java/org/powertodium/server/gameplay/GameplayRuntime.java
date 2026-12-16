@@ -55,7 +55,8 @@ public final class GameplayRuntime {
         private Position position;
         private final ItemStack[] inventory=new ItemStack[36];
         private double health=20, food=20;
-        private boolean connected=true, operator;
+        private boolean connected=true, operator, sprinting, sneaking;
+        private int selectedHotbarSlot;
         private final Set<String> permissions=new HashSet<>();
         private long lastMovementTick;
         private PlayerSession(UUID id,String xuid,String name,Position spawn,boolean operator){
@@ -65,6 +66,8 @@ public final class GameplayRuntime {
         public Position position(){return position;} public double health(){return health;}
         public double food(){return food;} public boolean connected(){return connected;}
         public boolean operator(){return operator;}
+        public boolean sprinting(){return sprinting;} public boolean sneaking(){return sneaking;}
+        public int selectedHotbarSlot(){return selectedHotbarSlot;}
         public List<ItemStack> inventory(){return Collections.unmodifiableList(Arrays.asList(inventory.clone()));}
         public boolean hasPermission(String permission){return operator||permissions.contains("*")||permissions.contains(permission);}
         public void grantPermission(String permission){permissions.add(Objects.requireNonNull(permission));}
@@ -123,6 +126,13 @@ public final class GameplayRuntime {
         emit("player.teleport",Map.of("player",playerPayload(p),"to",Map.of("x",destination.x(),"y",destination.y(),"z",destination.z())));return true;
     }
 
+    public synchronized boolean selectHotbar(UUID id,int slot){
+        PlayerSession p=players.get(id);if(p==null||slot<0||slot>8)return false;p.selectedHotbarSlot=slot;return true;
+    }
+    public synchronized boolean setPlayerFlags(UUID id,Boolean sprinting,Boolean sneaking){
+        PlayerSession p=players.get(id);if(p==null)return false;
+        if(sprinting!=null)p.sprinting=sprinting;if(sneaking!=null)p.sneaking=sneaking;return true;
+    }
     public synchronized boolean setSlot(UUID id,int slot,ItemStack stack){
         PlayerSession p=players.get(id);if(p==null||slot<0||slot>=p.inventory.length)return false;
         p.inventory[slot]=stack;syncInventory(p);return true;

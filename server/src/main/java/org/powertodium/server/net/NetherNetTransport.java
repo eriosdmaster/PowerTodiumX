@@ -42,6 +42,7 @@ import org.powertodium.server.gameplay.BedrockGameplayPacketAdapter;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayServices;
+import org.powertodium.server.entity.GameplayEntityWorldAccess;
 import org.powertodium.server.plugin.PhpPluginManager;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
@@ -68,14 +69,15 @@ public final class NetherNetTransport implements AutoCloseable {
     private final GameplayWorld world;
     private final PhpPluginManager plugins;
     private final GameplayServices services;
+    private final GameplayEntityWorldAccess entityWorld;
     private final java.util.Map<String,Integer> blockRuntimeIds=new java.util.HashMap<>();
     private final java.util.Map<UUID,io.netty.channel.ChannelHandlerContext> playerChannels=new ConcurrentHashMap<>();
     private Channel server;
 
     public NetherNetTransport(BedrockRuntimeRegistries registries,GameplayRuntime gameplay,
-                              GameplayWorld world,PhpPluginManager plugins,GameplayServices services)throws Exception{
+                              GameplayWorld world,PhpPluginManager plugins,GameplayServices services,GameplayEntityWorldAccess entityWorld)throws Exception{
         this.worldBootstrap=new BedrockWorldBootstrap(registries);
-        this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;
+        this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
         this.world.setEntityPacketSink(packet->{
             try{ByteBuf encoded=BedrockCodecPacketEncoder.encode(packet);for(var ctx:playerChannels.values())if(ctx.channel().isActive())ctx.channel().writeAndFlush(encoded.retainedDuplicate());encoded.release();}
@@ -234,7 +236,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                         String[] parts=command.replaceFirst("^/","").split("\\s+");
                                         if(parts.length>0)plugins.dispatchCommand(parts[0],java.util.Map.of("name",name,"type","player","op",false),java.util.Arrays.asList(parts).subList(1,parts.length));
                                     }catch(Exception e){LOG.log(Level.WARNING,"Command dispatch failed",e);}
-                                },identifier->blockRuntimeIds.getOrDefault(identifier,-1));
+                                },identifier->blockRuntimeIds.getOrDefault(identifier,-1),(runtimeId,damage)->entityWorld.attackRuntimeEntity(runtimeId,damage,sessionId));
                             }
                             private void handleResourcePackResponse(ChannelHandlerContext ctx,ResourcePackClientResponsePacket packet)throws Exception{
                                 ResourcePackResponse response=packet.getResponse();

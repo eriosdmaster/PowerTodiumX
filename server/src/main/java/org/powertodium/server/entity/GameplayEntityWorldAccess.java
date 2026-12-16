@@ -79,6 +79,10 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
             default->{}
         }
     }
+    public boolean attackRuntimeEntity(long runtimeId,double damage,UUID attacker){
+        for(var entry:actorRuntimeIds.entrySet())if(entry.getValue()==runtimeId)return entities.damage(entry.getKey(),damage,this);
+        return false;
+    }
     public void syncActors(){
         for(EntityActor actor:entities.entities()){
             Long runtimeId=actorRuntimeIds.get(actor.id());if(runtimeId==null)continue;
