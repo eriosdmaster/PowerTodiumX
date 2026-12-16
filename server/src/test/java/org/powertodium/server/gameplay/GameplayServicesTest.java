@@ -20,6 +20,17 @@ class GameplayServicesTest {
         assertEquals(3,chest.get(0).count());assertEquals(5,game.player(player).inventory().get(0).count());
         assertFalse(services.transfer(player,chest.id(),0,1,1,0));
     }
+    @Test void containerWithdrawalMovesItemsBackToPlayer(){
+        var game=new GameplayRuntime(new World(),null,null);UUID player=UUID.randomUUID();
+        game.join(player,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        var services=new GameplayServices(game);var chest=services.createContainer(UUID.randomUUID(),27);
+        game.addItem(player,new GameplayRuntime.ItemStack("minecraft:iron_ingot",5,0));
+        assertTrue(services.transfer(player,chest.id(),0,4,5,0));
+        assertTrue(services.withdraw(player,chest.id(),1,4,2,1));
+        assertEquals(2,game.player(player).inventory().get(1).count());
+        assertEquals(3,chest.get(4).count());
+        assertFalse(services.withdraw(player,chest.id(),1,4,1,1));
+    }
     @Test void craftingConsumesOnlyWhenOutputFits(){
         var game=new GameplayRuntime(new World(),null,null);UUID player=UUID.randomUUID();
         game.join(player,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);

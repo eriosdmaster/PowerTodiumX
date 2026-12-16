@@ -41,6 +41,13 @@ class GameplayRuntimeTest {
         assertEquals(3,game.player(id).inventory().get(1).count());
         assertFalse(game.applyInventoryTransaction(id,expected,updates));
     }
+    @Test void failedAddItemDoesNotPartiallyMutateInventory(){
+        World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
+        UUID id=UUID.randomUUID();game.join(id,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        for(int i=0;i<36;i++)game.setSlot(id,i,new GameplayRuntime.ItemStack("minecraft:stone",64,0));
+        assertFalse(game.addItem(id,new GameplayRuntime.ItemStack("minecraft:dirt",1,0)));
+        assertTrue(game.player(id).inventory().stream().noneMatch(s->s!=null&&s.identifier().equals("minecraft:dirt")));
+    }
     @Test void damageCanKillAndRemoveEntity(){
         World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
         UUID id=UUID.randomUUID();assertTrue(game.spawnEntity("minecraft:pig",id,new GameplayRuntime.Position(0,64,0,0,0),10));
