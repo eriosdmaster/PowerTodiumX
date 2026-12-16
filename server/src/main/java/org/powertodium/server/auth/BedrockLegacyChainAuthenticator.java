@@ -5,46 +5,90 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jose4j.jws.JsonWebSignature;
 import org.powertodium.protocol.LoginPacketDecoder.LoginConnectionRequest;
 
+import java.math.BigInteger;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
 import java.security.PublicKey;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.RSAPublicKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/**
- * Verifies the legacy Mojang ES384 certificate chain. This is deliberately strict:
- * a client-supplied XUID or an unverified JWT is never treated as Xbox-authenticated.
- *
- * Modern OIDC multiplayer tokens require the current Mojang OIDC/JWKS verifier and
- * are rejected here rather than being accepted without verification.
- */
+/** Strict legacy Mojang-chain and modern Franchise authorization token verifier. */
 public final class BedrockLegacyChainAuthenticator {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String MOJANG_ROOT =
             "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAECRXueJeTDqNRRgJi/vlRufByu/2G0i2Ebt6YMar5QX/R0DIIyrJMcUpruK4QveTfJSTp3Shlq4Gk34cD/4GUWwkv0DVuzeuB+tXija7HBxii03NHDbPAD0AKnLr2wdAp";
+    private static final String FRANCHISE_ISSUER = "https://authorization.franchise.minecraft-services.net/";
+    private static final String FRANCHISE_AUDIENCE = "api://auth-minecraft-services/multiplayer";
+    private static final URI FRANCHISE_JWKS = URI.create(FRANCHISE_ISSUER + ".well-known/keys");
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
+            .followRedirects(HttpClient.Redirect.NORMAL).build();
+    private static final Object KEY_LOCK = new Object();
+    private static volatile Map<String, PublicKey> franchiseKeys = Map.of();
+    private static volatile Instant lastKeyFetch = Instant.EPOCH;
 
     public record AuthenticatedIdentity(String displayName, String identity, String xuid,
                                         String playFabId, String titleId, PublicKey publicKey) {}
 
     public AuthenticatedIdentity authenticate(LoginConnectionRequest request) throws Exception {
-        if (request.authenticationType() == 1) throw new SecurityException("Guest authentication is not supported");
-        if (!request.token().isBlank()) {
-            throw new SecurityException("Modern multiplayer OIDC token received, but OIDC/JWKS verification is not configured; refusing unverified login");
+        if (request.authenticationType() == 2) {
+            throw new SecurityException("Offline multiplayer authentication is disabled");
         }
-        List<String> chain = request.chain();
-        if (chain.size() != 3) {
-            throw new SecurityException("Xbox Live login requires a three-token Mojang certificate chain; offline login is disabled");
-        }
+        if (!request.token().isBlank()) return authenticateFranchiseToken(request);
+        return authenticateLegacyChain(request);
+    }
 
-        JsonWebSignature first = parse(chain.get(0));
+    private AuthenticatedIdentity authenticateFranchiseToken(LoginConnectionRequest request) throws Exception {
+        JsonWebSignature token = parseCompact(request.token());
+        if (!"RS256".equals(token.getAlgorithmHeaderValue()))
+            throw new SecurityException("Franchise token must use RS256");
+        Object kidValue = token.getHeader("kid");
+        if (!(kidValue instanceof String kid) || kid.isBlank())
+            throw new SecurityException("Franchise token has no kid header");
+        PublicKey signingKey = resolveFranchiseKey(kid);
+        if (signingKey == null) throw new SecurityException("Franchise token signing key is not trusted: " + kid);
+        JsonNode claims = verify(token, signingKey);
+
+        if (!FRANCHISE_ISSUER.equals(text(claims, "iss")))
+            throw new SecurityException("Unexpected Franchise token issuer");
+        if (!hasAudience(claims.path("aud"), FRANCHISE_AUDIENCE))
+            throw new SecurityException("Unexpected Franchise token audience");
+        validateTimes(claims);
+
+        String encodedClientKey = text(claims, "cpk");
+        PublicKey clientKey = decodePublicKey(encodedClientKey);
+        JsonWebSignature clientData = parse(request.clientDataJwt());
+        JsonNode clientClaims = verify(clientData, clientKey);
+        if (!clientClaims.isObject()) throw new SecurityException("Client-data JWT claims are invalid");
+
+        String xuid = text(claims, "xid");
+        String name = text(claims, "xname");
+        String identity = text(claims, "mid");
+        String titleId = text(claims, "tid");
+        if (xuid.isBlank() || name.isBlank() || identity.isBlank())
+            throw new SecurityException("Verified Franchise token is missing xid, xname or mid");
+        return new AuthenticatedIdentity(name, identity, xuid, "", titleId, clientKey);
+    }
+
+    private AuthenticatedIdentity authenticateLegacyChain(LoginConnectionRequest request) throws Exception {
+        List<String> chain = request.chain();
+        if (chain.size() != 3)
+            throw new SecurityException("Login requires a valid modern Franchise token or a three-token Mojang certificate chain");
+        JsonWebSignature first = parse(request.chain().get(0));
         PublicKey firstKey = decodePublicKey(stringHeader(first, "x5u"));
         JsonNode firstClaims = verify(first, firstKey);
-        String trustedKeyText = text(firstClaims, "identityPublicKey");
-        if (!MOJANG_ROOT.equals(trustedKeyText)) {
+        if (!MOJANG_ROOT.equals(text(firstClaims, "identityPublicKey")))
             throw new SecurityException("Login chain does not terminate at the pinned Mojang root key");
-        }
 
         PublicKey currentKey = decodePublicKey(MOJANG_ROOT);
         JsonNode secondClaims = verify(parse(chain.get(1)), currentKey);
@@ -55,28 +99,65 @@ public final class BedrockLegacyChainAuthenticator {
         requireIssuer(thirdClaims, "Mojang");
         String finalKeyText = text(thirdClaims, "identityPublicKey");
         PublicKey clientKey = decodePublicKey(finalKeyText);
-
         JsonNode clientClaims = verify(parse(request.clientDataJwt()), clientKey);
+        if (!clientClaims.isObject()) throw new SecurityException("Client-data JWT claims are not an object");
+
         JsonNode extra = thirdClaims.path("extraData");
         String xuid = text(extra, "XUID");
         String name = text(extra, "displayName");
         String identity = text(extra, "identity");
-        if (xuid.isBlank() || name.isBlank() || identity.isBlank()) {
+        if (xuid.isBlank() || name.isBlank() || identity.isBlank())
             throw new SecurityException("Verified Xbox identity is missing XUID, displayName or identity");
-        }
-        // Client data is signature-verified and time-checked above. Keep it available for
-        // future skin/device validation without trusting identity fields from it.
-        if (!clientClaims.isObject()) throw new SecurityException("Client-data JWT claims are not an object");
         return new AuthenticatedIdentity(name, identity, xuid,
-                extra.path("PlayFabId").asText(""), extra.path("titleId").asText(""), clientKey);
+                text(extra, "PlayFabId"), text(extra, "titleId"), clientKey);
+    }
+
+    private static PublicKey resolveFranchiseKey(String kid) throws Exception {
+        Map<String, PublicKey> current = franchiseKeys;
+        if (current.containsKey(kid)) return current.get(kid);
+        synchronized (KEY_LOCK) {
+            current = franchiseKeys;
+            if (current.containsKey(kid)) return current.get(kid);
+            if (Instant.now().isBefore(lastKeyFetch.plus(Duration.ofMinutes(5))))
+                throw new SecurityException("Unknown Franchise key id; JWKS refresh is rate limited");
+            HttpRequest request = HttpRequest.newBuilder(FRANCHISE_JWKS).timeout(Duration.ofSeconds(10))
+                    .header("Accept", "application/json").header("User-Agent", "PowerTodiumX").GET().build();
+            HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200)
+                throw new SecurityException("Franchise JWKS endpoint returned HTTP " + response.statusCode());
+            JsonNode root = JSON.readTree(response.body());
+            JsonNode keys = root.path("keys");
+            if (!keys.isArray()) throw new SecurityException("Franchise JWKS response has no keys array");
+            Map<String, PublicKey> fetched = new HashMap<>();
+            for (JsonNode jwk : keys) {
+                if (!"RSA".equals(text(jwk, "kty"))) continue;
+                String keyId = text(jwk, "kid");
+                String modulus = text(jwk, "n");
+                String exponent = text(jwk, "e");
+                if (keyId.isBlank() || modulus.isBlank() || exponent.isBlank()) continue;
+                byte[] n = Base64.getUrlDecoder().decode(modulus);
+                byte[] e = Base64.getUrlDecoder().decode(exponent);
+                RSAPublicKeySpec spec = new RSAPublicKeySpec(new BigInteger(1, n), new BigInteger(1, e));
+                fetched.put(keyId, KeyFactory.getInstance("RSA").generatePublic(spec));
+            }
+            if (fetched.isEmpty()) throw new SecurityException("Franchise JWKS contained no usable RSA keys");
+            franchiseKeys = Map.copyOf(fetched);
+            lastKeyFetch = Instant.now();
+            return franchiseKeys.get(kid);
+        }
     }
 
     private static JsonWebSignature parse(String compact) throws Exception {
+        JsonWebSignature jws = parseCompact(compact);
+        if (!"ES384".equals(jws.getAlgorithmHeaderValue()))
+            throw new SecurityException("Legacy Bedrock chain and client-data JWTs must use ES384");
+        return jws;
+    }
+
+    private static JsonWebSignature parseCompact(String compact) throws Exception {
+        if (compact == null || compact.isBlank()) throw new SecurityException("Empty JWT");
         JsonWebSignature jws = new JsonWebSignature();
         jws.setCompactSerialization(compact);
-        if (!"ES384".equals(jws.getAlgorithmHeaderValue())) {
-            throw new SecurityException("Only ES384 Bedrock login JWTs are accepted");
-        }
         return jws;
     }
 
@@ -84,12 +165,23 @@ public final class BedrockLegacyChainAuthenticator {
         jws.setKey(key);
         if (!jws.verifySignature()) throw new SecurityException("Invalid Bedrock JWT signature");
         JsonNode claims = JSON.readTree(jws.getPayload().getBytes(StandardCharsets.UTF_8));
+        if (!claims.isObject()) throw new SecurityException("JWT claims must be a JSON object");
+        validateTimes(claims);
+        return claims;
+    }
+
+    private static void validateTimes(JsonNode claims) {
         long now = Instant.now().getEpochSecond();
         long exp = claims.path("exp").asLong(0);
         long nbf = claims.path("nbf").asLong(0);
-        if (exp == 0 || now >= exp) throw new SecurityException("Bedrock JWT is expired or has no exp claim");
-        if (nbf > 0 && now < nbf) throw new SecurityException("Bedrock JWT is not valid yet");
-        return claims;
+        if (exp == 0 || now >= exp + 120) throw new SecurityException("JWT is expired or has no exp claim");
+        if (nbf > 0 && now + 120 < nbf) throw new SecurityException("JWT is not valid yet");
+    }
+
+    private static boolean hasAudience(JsonNode audience, String expected) {
+        if (audience.isTextual()) return expected.equals(audience.asText());
+        if (audience.isArray()) for (JsonNode value : audience) if (value.isTextual() && expected.equals(value.asText())) return true;
+        return false;
     }
 
     private static String stringHeader(JsonWebSignature jws, String name) {
@@ -99,7 +191,7 @@ public final class BedrockLegacyChainAuthenticator {
     }
 
     private static PublicKey decodePublicKey(String encoded) throws Exception {
-        if (encoded == null || encoded.isBlank()) throw new SecurityException("JWT is missing identityPublicKey");
+        if (encoded == null || encoded.isBlank()) throw new SecurityException("JWT is missing client public key");
         byte[] der = Base64.getDecoder().decode(encoded);
         return KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(der));
     }
