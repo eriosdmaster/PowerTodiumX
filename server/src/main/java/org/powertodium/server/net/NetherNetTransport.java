@@ -16,6 +16,7 @@ import org.powertodium.protocol.BedrockPacketWriter;
 import org.powertodium.protocol.BedrockProtocolProfile;
 import org.powertodium.protocol.LoginPacketDecoder;
 import org.powertodium.server.auth.BedrockLegacyChainAuthenticator;
+import org.powertodium.server.auth.BedrockEncryptionSession;
 
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
@@ -49,6 +50,8 @@ public final class NetherNetTransport implements AutoCloseable {
                         ch.pipeline().addLast("bedrock-ingress",new SimpleChannelInboundHandler<ByteBuf>() {
                             private boolean networkSettingsSent;
                             private boolean loginSeen;
+                            private boolean encryptionReady;
+                            private BedrockLegacyChainAuthenticator.AuthenticatedIdentity authenticatedPlayer;
 
                             @Override protected void channelRead0(io.netty.channel.ChannelHandlerContext ctx,ByteBuf packet) {
                                 try {
@@ -63,7 +66,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                     }
                                 } catch (Exception failure) {
                                     LOG.log(Level.WARNING,"Bedrock pre-login packet rejected",failure);
-                                    ctx.writeAndFlush(BedrockPacketWriter.disconnect("Invalid login packet."));
+                                    ctx.channel().writeAndFlush(BedrockPacketWriter.disconnect("Invalid login packet."));
                                     ctx.close();
                                 }
                             }
@@ -74,12 +77,12 @@ public final class NetherNetTransport implements AutoCloseable {
                                 }
                                 int protocol=body.readInt();
                                 if (protocol!=BedrockProtocolProfile.PROTOCOL_VERSION) {
-                                    ctx.writeAndFlush(BedrockPacketWriter.playStatus(2));
+                                    ctx.channel().writeAndFlush(BedrockPacketWriter.playStatus(2));
                                     ctx.close();
                                     return;
                                 }
                                 networkSettingsSent=true;
-                                ctx.writeAndFlush(BedrockPacketWriter.networkSettings());
+                                ctx.channel().writeAndFlush(BedrockPacketWriter.networkSettings());
                                 LOG.fine("Sent NetworkSettingsPacket for protocol "+protocol);
                             }
 
@@ -95,39 +98,22 @@ public final class NetherNetTransport implements AutoCloseable {
                                     ctx.close();
                                     return;
                                 }
-                                BedrockLegacyChainAuthenticator.AuthenticatedIdentity player=authenticator.authenticate(login.request());
-                                LOG.info("Xbox Live identity verified: "+player.displayName()+" (XUID "+player.xuid()+")");
-                                // Do not claim a successful join yet: the encrypted session handshake and
-                                // gameplay packet codecs are the next implementation stage.
-                                ctx.writeAndFlush(BedrockPacketWriter.disconnect(
-                                        "Authentication verified, but encrypted gameplay sessions are not enabled in this build."));
-                                ctx.close();
-                            }
-
-                            @Override public void channelActive(io.netty.channel.ChannelHandlerContext ctx) throws Exception {
-                                LOG.info("NetherNet channels active: "+ctx.channel().remoteAddress());
-                                super.channelActive(ctx);
-                            }
-                            @Override public void exceptionCaught(io.netty.channel.ChannelHandlerContext ctx,Throwable cause) {
-                                LOG.log(Level.WARNING,"NetherNet child channel failed",cause);
-                                ctx.close();
-                            }
-                        });
-                    }
-                });
-        server=bootstrap.bind(address).sync().channel();
-        LOG.info("NetherNet bound at "+address+" for Bedrock "+BedrockProtocolProfile.GAME_VERSION
-                +" / protocol "+BedrockProtocolProfile.PROTOCOL_VERSION);
-    }
-
-    public void awaitClose() throws InterruptedException {
-        if(server==null) throw new IllegalStateException("NetherNet has not been bound");
-        server.closeFuture().sync();
-    }
-    @Override public void close() {
-        if(!closed.compareAndSet(false,true)) return;
-        if(server!=null) server.close().syncUninterruptibly();
-        boss.shutdownGracefully().syncUninterruptibly();
-        workers.shutdownGracefully().syncUninterruptibly();
-    }
-}
+                                authenticatedPlayer=authenticator.authenticate(login.request());
+                                LOG.info("Xbox Live identity verified: "+authenticatedPlayer.displayName()+" (XUID "+authenticatedPlayer.xuid()+")");
+                                BedrockEncryptionSession encryption=new BedrockEncryptionSession();
+                                ByteBuf handshake=encryption.createHandshakePacket();
+                                ctx.channel().writeAndFlush(handshake).addListener(future -> {
+                                    if (!future.isSuccess()) {
+                                        LOG.log(Level.WARNING,"Could not send ServerToClientHandshake",future.cause());
+                                        ctx.close();
+                                        return;
+                                    }
+                                    try {
+                                        encryption.install(ctx,authenticatedPlayer.publicKey());
+                                        encryptionReady=true;
+                                        LOG.info("Bedrock ECDH/AES-CFB8 encryption enabled for "+authenticatedPlayer.displayName());
+                                    } catch (Exception cryptoFailure) {
+                                        LOG.log(Level.WARNING,"Could not initialise Bedrock encryption",cryptoFailure);
+                                        ctx.close();
+                                    }
+                                });
