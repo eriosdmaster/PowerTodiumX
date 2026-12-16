@@ -58,7 +58,7 @@ public final class BedrockExtractorUpdater {
             var fields = hashes.fields();
             while (fields.hasNext()) {
                 var entry = fields.next();
-                String manifestPath = entry.getKey().replace('\\\\', '/');
+                String manifestPath = entry.getKey().replace('\\', '/');
                 Path relative = Path.of(manifestPath).normalize();
                 if (relative.isAbsolute() || relative.startsWith("..") || relative.toString().isBlank())
                     throw new IOException("Unsafe manifest asset path: " + manifestPath);
@@ -88,7 +88,7 @@ public final class BedrockExtractorUpdater {
     }
 
     private static String toReleaseAssetName(String manifestPath) {
-        String path = manifestPath.replace('\\\\', '/');
+        String path = manifestPath.replace('\\', '/');
         if (path.startsWith("gamedata/")) path = path.substring("gamedata/".length());
         return path.replace('/', '_');
     }
