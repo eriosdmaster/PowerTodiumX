@@ -77,6 +77,14 @@ public final class BedrockGameplayPacketAdapter {
     }
 
     private boolean inventoryTransaction(Object packet)throws ReflectiveOperationException {
+        Object transactionType=first(packet,"getTransactionType");
+        if(transactionType!=null&&transactionType.toString().equals("ITEM_USE")){
+            int actionType=(int)number(packet,"getActionType");
+            Object block=first(packet,"getBlockPosition");
+            if(actionType==2&&block!=null)return gameplay.breakBlock(playerId,new GameplayRuntime.BlockPosition(
+                    (int)number(block,"getX"),(int)number(block,"getY"),(int)number(block,"getZ")));
+            if(actionType==0&&block!=null)return placeBlockFromTransaction(packet,block);
+        }
         Object raw=first(packet,"getActions");
         if(!(raw instanceof Iterable<?> actions))return false;
         java.util.Map<Integer,GameplayRuntime.ItemStack> expected=new java.util.LinkedHashMap<>();
@@ -97,6 +105,23 @@ public final class BedrockGameplayPacketAdapter {
             updates.put(slot,to);
         }
         return !updates.isEmpty()&&gameplay.applyInventoryTransaction(playerId,expected,updates);
+    }
+
+    private boolean placeBlockFromTransaction(Object packet,Object block)throws ReflectiveOperationException{
+        Object definition=first(packet,"getBlockDefinition");
+        Object held=first(packet,"getItemInHand");
+        if(definition==null||held==null)return false;
+        Object identifier=first(definition,"getIdentifier");
+        Object runtimeId=first(definition,"getRuntimeId");
+        GameplayRuntime.ItemStack heldStack=stack(held);
+        if(identifier==null||!(runtimeId instanceof Number)||heldStack==null)return false;
+        int x=(int)number(block,"getX"),y=(int)number(block,"getY"),z=(int)number(block,"getZ");
+        int face=(int)number(packet,"getBlockFace");
+        switch(face){
+            case 0->y--;case 1->y++;case 2->z--;case 3->z++;case 4->x--;case 5->x++;default->{return false;}
+        }
+        return gameplay.placeBlock(playerId,new GameplayRuntime.BlockPosition(x,y,z),
+                new GameplayRuntime.BlockState(identifier.toString(),((Number)runtimeId).intValue()),heldStack.identifier());
     }
 
     private static GameplayRuntime.ItemStack stack(Object item)throws ReflectiveOperationException{

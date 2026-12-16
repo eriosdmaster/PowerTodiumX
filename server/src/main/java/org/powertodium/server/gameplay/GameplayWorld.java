@@ -11,12 +11,15 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private final Set<Long> loadedChunks=ConcurrentHashMap.newKeySet();
     private final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new ConcurrentHashMap<>();
     private final Path file;
+    private volatile java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blockUpdateSink=(p,s)->{};
     private final GameplayRuntime.BlockState air=new GameplayRuntime.BlockState("minecraft:air",0);
     private final GameplayRuntime.BlockState stone=new GameplayRuntime.BlockState("minecraft:stone",1);
     private final GameplayRuntime.BlockState bedrock=new GameplayRuntime.BlockState("minecraft:bedrock",2);
 
     public GameplayWorld(Path file)throws IOException{this.file=file;load();}
     public void markChunkLoaded(int x,int z){loadedChunks.add(key(x,z));}
+    public void setBlockUpdateSink(java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> sink){this.blockUpdateSink=sink==null?(p,s)->{}:sink;}
+    @Override public void broadcastBlock(GameplayRuntime.BlockPosition position,GameplayRuntime.BlockState state){blockUpdateSink.accept(position,state);}
     public boolean isChunkLoaded(int x,int z){return loadedChunks.contains(key(x,z));}
     public boolean isInsideBuildHeight(int y){return y>=-64&&y<=319;}
     public boolean isSolid(GameplayRuntime.BlockPosition p){return !block(p).identifier().equals("minecraft:air");}

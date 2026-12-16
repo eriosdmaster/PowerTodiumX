@@ -23,6 +23,10 @@ import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetDisplayObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetScorePacket;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
+import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
+import org.cloudburstmc.protocol.bedrock.data.definitions.SimpleBlockDefinition;
+import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.ScoreInfo;
 import org.powertodium.data.BedrockRuntimeRegistries;
 import org.powertodium.protocol.BedrockPacketHeader;
@@ -68,6 +72,19 @@ public final class NetherNetTransport implements AutoCloseable {
                               GameplayWorld world,PhpPluginManager plugins,GameplayServices services)throws Exception{
         this.worldBootstrap=new BedrockWorldBootstrap(registries);
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;
+        this.world.setBlockUpdateSink((position,state)->{
+            UpdateBlockPacket packet=new UpdateBlockPacket();
+            packet.setBlockPosition(Vector3i.from(position.x(),position.y(),position.z()));
+            packet.setDefinition(new SimpleBlockDefinition(state.identifier(),state.runtimeId(),NbtMap.EMPTY));
+            packet.getFlags().add(UpdateBlockPacket.Flag.NEIGHBORS);
+            packet.getFlags().add(UpdateBlockPacket.Flag.NETWORK);
+            packet.setDataLayer(0);
+            try{
+                ByteBuf encoded=BedrockCodecPacketEncoder.encode(packet);
+                for(var ctx:playerChannels.values())if(ctx.channel().isActive())ctx.channel().writeAndFlush(encoded.retainedDuplicate());
+                encoded.release();
+            }catch(Exception e){LOG.log(Level.WARNING,"Could not broadcast block update",e);}
+        });
         this.services.setFormSender((playerId,form)->{
             var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
             ModalFormRequestPacket packet=new ModalFormRequestPacket();packet.setFormId(form.id());packet.setFormData(form.json());
