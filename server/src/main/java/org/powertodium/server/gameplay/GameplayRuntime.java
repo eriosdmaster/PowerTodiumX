@@ -144,6 +144,7 @@ public final class GameplayRuntime {
 
     public synchronized boolean addItem(UUID id,ItemStack incoming){
         PlayerSession p=players.get(id);if(p==null||incoming==null)return false;
+        ItemStack[] before=p.inventory.clone();
         int remaining=incoming.count();
         for(int i=0;i<p.inventory.length&&remaining>0;i++){
             ItemStack current=p.inventory[i];
@@ -154,6 +155,7 @@ public final class GameplayRuntime {
         for(int i=0;i<p.inventory.length&&remaining>0;i++)if(p.inventory[i]==null){
             int add=Math.min(64,remaining);p.inventory[i]=new ItemStack(incoming.identifier(),add,incoming.damage());remaining-=add;
         }
+        if(remaining>0)System.arraycopy(before,0,p.inventory,0,before.length);
         syncInventory(p);return remaining==0;
     }
     public synchronized boolean removeItem(UUID id,String identifier,int amount){

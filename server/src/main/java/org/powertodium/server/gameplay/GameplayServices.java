@@ -95,6 +95,22 @@ public final class GameplayServices {
         }
         return loaded;
     }
+    /** Withdraws a container stack into a player slot with revision and capacity checks. */
+    public synchronized boolean withdraw(UUID playerId,UUID containerId,int playerSlot,int containerSlot,int amount,long expectedRevision){
+        GameplayRuntime.PlayerSession player=gameplay.player(playerId);Container c=containers.get(containerId);
+        if(player==null||c==null||amount<1)return false;
+        synchronized(c){
+            if(c.revision!=expectedRevision||playerSlot<0||playerSlot>=36||containerSlot<0||containerSlot>=c.size)return false;
+            GameplayRuntime.ItemStack source=c.slots[containerSlot],target=player.inventory().get(playerSlot);
+            if(source==null||source.count()<amount)return false;
+            if(target!=null&&(!target.identifier().equals(source.identifier())||target.damage()!=source.damage()||target.count()+amount>64))return false;
+            GameplayRuntime.ItemStack moved=new GameplayRuntime.ItemStack(source.identifier(),amount,source.damage());
+            GameplayRuntime.ItemStack newSource=source.withCount(source.count()-amount);
+            GameplayRuntime.ItemStack newTarget=target==null?moved:new GameplayRuntime.ItemStack(target.identifier(),target.count()+amount,target.damage());
+            if(!gameplay.setSlot(playerId,playerSlot,newTarget))return false;
+            c.slots[containerSlot]=newSource;c.revision++;return true;
+        }
+    }
     public void registerRecipe(Recipe recipe){if(recipes.putIfAbsent(recipe.id(),recipe)!=null)throw new IllegalStateException("Duplicate recipe "+recipe.id());}
     public Collection<Recipe> recipes(){return List.copyOf(recipes.values());}
     /** Crafts one recipe atomically: all ingredients must exist before any are consumed. */
