@@ -143,6 +143,10 @@ public final class PhpPluginManager implements AutoCloseable {
             case "container.create"->createContainer(args);
             case "container.transfer"->JSON.getNodeFactory().booleanNode(transferContainer(args));
             case "container.close"->JSON.getNodeFactory().booleanNode(services!=null&&services.closeContainer(java.util.UUID.fromString(args.path("id").asText())));
+            case "inventory.add"->JSON.getNodeFactory().booleanNode(inventoryAdd(args));
+            case "inventory.remove"->JSON.getNodeFactory().booleanNode(inventoryRemove(args));
+            case "inventory.setSlot"->JSON.getNodeFactory().booleanNode(inventorySetSlot(args));
+            case "inventory.contents"->inventoryContents(args);
             default->throw new IllegalArgumentException("Unsupported PHP host API call: "+method);
         };
     }
@@ -183,6 +187,29 @@ public final class PhpPluginManager implements AutoCloseable {
         var p=gameplay.player(args.path("name").asText());if(p==null)return JSON.getNodeFactory().numberNode(-1);
         int id=args.path("formId").asInt();if(id<0)return JSON.getNodeFactory().numberNode(-1);
         services.openForm(p.id(),id,args.path("json").asText("{}"));return JSON.getNodeFactory().numberNode(id);
+    }
+    private boolean inventoryAdd(JsonNode args){
+        if(gameplay==null)return false;var p=gameplay.player(args.path("name").asText());if(p==null)return false;
+        try{return gameplay.addItem(p.id(),new GameplayRuntime.ItemStack(args.path("item").asText(),args.path("count").asInt(1),args.path("damage").asInt(0)));}
+        catch(IllegalArgumentException e){return false;}
+    }
+    private boolean inventoryRemove(JsonNode args){
+        if(gameplay==null)return false;var p=gameplay.player(args.path("name").asText());return p!=null&&gameplay.removeItem(p.id(),args.path("item").asText(),args.path("count").asInt(1));
+    }
+    private boolean inventorySetSlot(JsonNode args){
+        if(gameplay==null)return false;var p=gameplay.player(args.path("name").asText());if(p==null)return false;
+        String item=args.path("item").asText("");if(item.isBlank())return gameplay.setSlot(p.id(),args.path("slot").asInt(-1),null);
+        try{return gameplay.setSlot(p.id(),args.path("slot").asInt(-1),new GameplayRuntime.ItemStack(item,args.path("count").asInt(1),args.path("damage").asInt(0)));}
+        catch(IllegalArgumentException e){return false;}
+    }
+    private JsonNode inventoryContents(JsonNode args){
+        ArrayNode result=JSON.createArrayNode();if(gameplay==null)return result;
+        var p=gameplay.player(args.path("name").asText());if(p==null)return result;
+        for(var stack:p.inventory()){
+            if(stack==null){result.add(NullNode.getInstance());continue;}
+            ObjectNode item=JSON.createObjectNode();item.put("id",stack.identifier());item.put("count",stack.count());item.put("damage",stack.damage());result.add(item);
+        }
+        return result;
     }
     private JsonNode createContainer(JsonNode args){
         if(services==null)return NullNode.getInstance();

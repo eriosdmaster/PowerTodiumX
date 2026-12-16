@@ -81,10 +81,29 @@ namespace pocketmine\command {
     }
 }
 namespace pocketmine\player {
-    class Player extends \pocketmine\command\CommandSender {
+        class PlayerInventory {
+        public function __construct(private string $playerName){}
+        public function addItem(string $identifier,int $count=1,int $damage=0):bool {
+            return (bool)\ptx_call("inventory.add",["name"=>$this->playerName,"item"=>$identifier,"count"=>$count,"damage"=>$damage]);
+        }
+        public function removeItem(string $identifier,int $count=1):bool {
+            return (bool)\ptx_call("inventory.remove",["name"=>$this->playerName,"item"=>$identifier,"count"=>$count]);
+        }
+        public function setItem(int $slot,?string $identifier,int $count=1,int $damage=0):bool {
+            return (bool)\ptx_call("inventory.setSlot",["name"=>$this->playerName,"slot"=>$slot,"item"=>$identifier??"","count"=>$count,"damage"=>$damage]);
+        }
+        public function getContents():array {
+            $items=\ptx_call("inventory.contents",["name"=>$this->playerName]);
+            return is_array($items)?$items:[];
+        }
+    }
+class Player extends \pocketmine\command\CommandSender {
         public function getXuid():string{return (string)($this->data["xuid"]??"");}
         public function getUniqueId():string{return (string)($this->data["uuid"]??"");}
         public function getWorldName():string{return (string)($this->data["world"]??"");}
+        public function getHealth():float{return (float)($this->data["health"]??20);}
+        public function getPosition():array{return ["x"=>(float)($this->data["x"]??0),"y"=>(float)($this->data["y"]??64),"z"=>(float)($this->data["z"]??0)];}
+        public function getInventory():PlayerInventory{return new PlayerInventory($this->getName());}
         public function teleport(array $position):bool{return (bool)\ptx_call("player.teleport",["name"=>$this->getName(),"position"=>$position]);}
         public function kick(string $reason):void{\ptx_call("player.kick",["name"=>$this->getName(),"reason"=>$reason]);}
         public function sendForm(array $form,int $formId):int {
