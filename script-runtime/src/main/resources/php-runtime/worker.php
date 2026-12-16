@@ -36,6 +36,22 @@ namespace pocketmine\entity {
         }
     }
 }
+namespace pocketmine\inventory {
+    final class ContainerAPI {
+        public static function create(int $size=27):?string {
+            $hex=bin2hex(random_bytes(16));
+            $id=substr($hex,0,8)."-".substr($hex,8,4)."-".substr($hex,12,4)."-".substr($hex,16,4)."-".substr($hex,20,12);
+            $result=\ptx_call("container.create",["id"=>$id,"size"=>$size]);
+            return is_string($result)?$result:null;
+        }
+        public static function deposit(\pocketmine\player\Player $player,string $container,int $playerSlot,int $containerSlot,int $amount,int $revision):bool {
+            return (bool)\ptx_call("container.transfer",["name"=>$player->getName(),"container"=>$container,"playerSlot"=>$playerSlot,"containerSlot"=>$containerSlot,"amount"=>$amount,"revision"=>$revision]);
+        }
+        public static function close(string $container):bool {
+            return (bool)\ptx_call("container.close",["id"=>$container]);
+        }
+    }
+}
 namespace pocketmine\crafting {
     final class CraftingAPI {
         public static function craft(\pocketmine\player\Player $player,string $recipe):bool {

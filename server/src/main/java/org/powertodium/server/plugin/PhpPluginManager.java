@@ -140,6 +140,9 @@ public final class PhpPluginManager implements AutoCloseable {
             case "scoreboard.clear"->{if(services!=null)services.clearObjective(playerId(args));yield NullNode.getInstance();}
             case "entity.spawn"->spawnEntity(args);
             case "entity.damage"->JSON.getNodeFactory().booleanNode(damageEntity(args));
+            case "container.create"->createContainer(args);
+            case "container.transfer"->JSON.getNodeFactory().booleanNode(transferContainer(args));
+            case "container.close"->JSON.getNodeFactory().booleanNode(services!=null&&services.closeContainer(java.util.UUID.fromString(args.path("id").asText())));
             default->throw new IllegalArgumentException("Unsupported PHP host API call: "+method);
         };
     }
@@ -180,6 +183,18 @@ public final class PhpPluginManager implements AutoCloseable {
         var p=gameplay.player(args.path("name").asText());if(p==null)return JSON.getNodeFactory().numberNode(-1);
         int id=args.path("formId").asInt();if(id<0)return JSON.getNodeFactory().numberNode(-1);
         services.openForm(p.id(),id,args.path("json").asText("{}"));return JSON.getNodeFactory().numberNode(id);
+    }
+    private JsonNode createContainer(JsonNode args){
+        if(services==null)return NullNode.getInstance();
+        var container=services.createContainer(java.util.UUID.fromString(args.path("id").asText()),args.path("size").asInt(27));
+        return JSON.getNodeFactory().textNode(container.id().toString());
+    }
+    private boolean transferContainer(JsonNode args){
+        if(services==null||gameplay==null)return false;
+        GameplayRuntime.PlayerSession player=gameplay.player(args.path("name").asText());if(player==null)return false;
+        return services.transfer(player.id(),java.util.UUID.fromString(args.path("container").asText()),
+                args.path("playerSlot").asInt(-1),args.path("containerSlot").asInt(-1),
+                args.path("amount").asInt(0),args.path("revision").asLong(-1));
     }
     private JsonNode spawnEntity(JsonNode args){
         if(entityRuntime==null||entityWorld==null)return NullNode.getInstance();
