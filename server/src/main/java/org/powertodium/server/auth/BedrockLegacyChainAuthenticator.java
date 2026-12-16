@@ -68,7 +68,7 @@ public final class BedrockLegacyChainAuthenticator {
         String encodedClientKey = text(claims, "cpk");
         PublicKey clientKey = decodePublicKey(encodedClientKey);
         JsonWebSignature clientData = parse(request.clientDataJwt());
-        JsonNode clientClaims = verify(clientData, clientKey);
+        JsonNode clientClaims = verifyClientData(clientData, clientKey);
         if (!clientClaims.isObject()) throw new SecurityException("Client-data JWT claims are invalid");
 
         String xuid = text(claims, "xid");
@@ -99,7 +99,7 @@ public final class BedrockLegacyChainAuthenticator {
         requireIssuer(thirdClaims, "Mojang");
         String finalKeyText = text(thirdClaims, "identityPublicKey");
         PublicKey clientKey = decodePublicKey(finalKeyText);
-        JsonNode clientClaims = verify(parse(request.clientDataJwt()), clientKey);
+        JsonNode clientClaims = verifyClientData(parse(request.clientDataJwt()), clientKey);
         if (!clientClaims.isObject()) throw new SecurityException("Client-data JWT claims are not an object");
 
         JsonNode extra = thirdClaims.path("extraData");
@@ -167,6 +167,17 @@ public final class BedrockLegacyChainAuthenticator {
         JsonNode claims = JSON.readTree(jws.getPayload().getBytes(StandardCharsets.UTF_8));
         if (!claims.isObject()) throw new SecurityException("JWT claims must be a JSON object");
         validateTimes(claims);
+        return claims;
+    }
+
+    /** Client-data JWTs prove possession of cpk; they are not time-limited identity tickets. */
+    private static JsonNode verifyClientData(JsonWebSignature jws, PublicKey key) throws Exception {
+        if (!"ES384".equals(jws.getAlgorithmHeaderValue()))
+            throw new SecurityException("Client-data JWT must use ES384");
+        jws.setKey(key);
+        if (!jws.verifySignature()) throw new SecurityException("Client-data JWT is not signed by the authenticated client key");
+        JsonNode claims = JSON.readTree(jws.getPayload().getBytes(StandardCharsets.UTF_8));
+        if (!claims.isObject()) throw new SecurityException("Client-data JWT claims must be a JSON object");
         return claims;
     }
 
