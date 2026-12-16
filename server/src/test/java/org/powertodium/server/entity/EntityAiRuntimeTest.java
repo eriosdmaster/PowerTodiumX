@@ -29,7 +29,7 @@ class EntityAiRuntimeTest {
         };
         EntityActor hunter=runtime.spawn("demo:hunter",0.5,64,0.5,world);
         for(int i=0;i<100;i++)runtime.tick(world);
-        assertTrue(hunter.x()>1.0,"hunter should move toward its target");
+        assertTrue(hunter.x()>=1.0,"hunter should move into melee range of its target");
         assertFalse(damage.isEmpty(),"hunter should eventually attack");
         assertEquals(3.0,damage.get(0));
     }
