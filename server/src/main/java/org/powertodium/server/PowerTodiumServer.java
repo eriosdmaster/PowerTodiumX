@@ -60,7 +60,7 @@ public final class PowerTodiumServer {
             pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
             scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
-            try(NetherNetTransport transport=new NetherNetTransport()){
+            try(NetherNetTransport transport=new NetherNetTransport(registries)){
                 transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
                 transport.awaitClose();
             }finally{
