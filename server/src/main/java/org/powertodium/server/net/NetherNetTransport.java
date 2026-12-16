@@ -14,6 +14,7 @@ import org.cloudburstmc.netty.util.nethernet.OperatorIdentity;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
 import org.cloudburstmc.protocol.bedrock.data.PacketRecipient;
+import org.cloudburstmc.protocol.bedrock.data.ObjectiveSortOrder;
 import org.cloudburstmc.protocol.bedrock.data.ResourcePackResponse;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestChunkRadiusPacket;
@@ -96,7 +97,7 @@ public final class NetherNetTransport implements AutoCloseable {
                 var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
                 SetDisplayObjectivePacket display=new SetDisplayObjectivePacket();
                 display.setDisplaySlotName("sidebar");display.setObjectiveName(objective);display.setObjectiveDisplayName(objective);
-                display.setCriteriaName("dummy");display.setSortOrder(0);
+                display.setCriteriaName("dummy");display.setSortOrder(ObjectiveSortOrder.ASCENDING);
                 try{
                     ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(display));
                     SetScorePacket scores=new SetScorePacket();scores.setRemove(false);
