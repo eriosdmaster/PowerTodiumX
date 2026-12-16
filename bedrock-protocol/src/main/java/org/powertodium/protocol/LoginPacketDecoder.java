@@ -55,14 +55,14 @@ public final class LoginPacketDecoder {
         } else {
             chainNode = root.path("chain");
         }
-        if (!chainNode.isArray() || chainNode.isEmpty()) throw new IOException("Login certificate chain is missing");
         List<String> chain = new ArrayList<>();
-        for (JsonNode item : chainNode) {
+        if (chainNode.isArray()) for (JsonNode item : chainNode) {
             if (!item.isTextual() || item.asText().isBlank()) throw new IOException("Login chain contains an empty token");
             chain.add(item.asText());
         }
         int authenticationType = root.path("AuthenticationType").asInt(0);
         String token = root.path("Token").asText("");
+        if (chain.isEmpty() && token.isBlank()) throw new IOException("Login has neither a certificate chain nor a modern multiplayer token");
         int rawLength = readLength32(input, "client-data JWT");
         byte[] raw = new byte[rawLength];
         input.get(raw);
