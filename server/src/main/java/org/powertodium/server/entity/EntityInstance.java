@@ -1,0 +1,199 @@
+package org.powertodium.server.entity;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.NullNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.random.RandomGenerator;
+
+/** Mutable runtime entity state: active components, groups, attributes and declared properties. */
+public final class EntityInstance {
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final int MAX_EVENT_DEPTH = 32;
+    private final EntityDefinition definition;
+    private final EntityComponentRegistry componentRegistry;
+    private final Map<String, JsonNode> activeComponents = new LinkedHashMap<>();
+    private final Set<String> activeGroups = new LinkedHashSet<>();
+    private final Map<String, Double> attributes = new LinkedHashMap<>();
+    private final Map<String, JsonNode> properties = new LinkedHashMap<>();
+    private final Map<String, JsonNode> builtInValues = new LinkedHashMap<>();
+    private final Set<String> families = new LinkedHashSet<>();
+    private double maxHealth = 20.0;
+    private double scale = 1.0;
+
+    EntityInstance(EntityDefinition definition, EntityComponentRegistry componentRegistry) {
+        this.definition = definition;
+        this.componentRegistry = componentRegistry;
+        initializeProperties(definition.properties());
+        rebuildComponents();
+    }
+
+    private void initializeProperties(JsonNode schema) {
+        if (!schema.isObject()) return;
+        schema.fields().forEachRemaining(entry -> {
+            JsonNode spec = entry.getValue();
+            JsonNode defaultValue = spec.has("default") ? spec.get("default") : NullNode.getInstance();
+            properties.put(entry.getKey(), defaultValue.deepCopy());
+        });
+    }
+
+    public EntityDefinition definition() { return definition; }
+    public String identifier() { return definition.identifier(); }
+    public Map<String, JsonNode> components() { return immutableCopy(activeComponents); }
+    public Set<String> activeComponentGroups() { return Collections.unmodifiableSet(new LinkedHashSet<>(activeGroups)); }
+    public Map<String, Double> attributes() { return Collections.unmodifiableMap(new LinkedHashMap<>(attributes)); }
+    public Map<String, JsonNode> properties() { return immutableCopy(properties); }
+    public Set<String> families() { return Collections.unmodifiableSet(new LinkedHashSet<>(families)); }
+    public double health() { return attributes.getOrDefault("minecraft:health", maxHealth); }
+    public double maxHealth() { return maxHealth; }
+    public double scale() { return scale; }
+    public double attribute(String id, double fallback) { return attributes.getOrDefault(id, fallback); }
+    public JsonNode builtInValue(String id) { return builtInValues.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
+    public JsonNode property(String id) { return properties.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
+
+    public void setProperty(String id, JsonNode value) {
+        JsonNode schema = definition.properties().path(id);
+        if (schema.isMissingNode()) throw new IllegalArgumentException("Undeclared entity property: " + id);
+        String type = schema.path("type").asText("");
+        if (!matchesType(type, value)) throw new IllegalArgumentException("Invalid value type for property " + id);
+        JsonNode allowed = schema.path("values");
+        if (allowed.isMissingNode()) allowed = schema.path("enum");
+        if (allowed.isArray()) {
+            boolean found = false;
+            for (JsonNode option : allowed) if (option.equals(value)) { found = true; break; }
+            if (!found) throw new IllegalArgumentException("Value is not allowed for property " + id);
+        }
+        properties.put(id, value.deepCopy());
+    }
+
+    private static boolean matchesType(String type, JsonNode value) {
+        if (value == null || value.isMissingNode() || value.isNull()) return false;
+        return switch (type) {
+            case "int" -> value.isIntegralNumber();
+            case "float" -> value.isNumber();
+            case "bool" -> value.isBoolean();
+            case "enum" -> value.isTextual();
+            default -> false;
+        };
+    }
+
+    public void triggerEvent(String eventId, RandomGenerator random, ActionSink sink) {
+        if (random == null) throw new IllegalArgumentException("RandomGenerator is required");
+        triggerEvent(eventId, random, sink == null ? ActionSink.NOOP : sink, 0);
+    }
+
+    private void triggerEvent(String eventId, RandomGenerator random, ActionSink sink, int depth) {
+        if (depth >= MAX_EVENT_DEPTH) throw new IllegalStateException("Entity event recursion limit reached");
+        JsonNode event = definition.events().get(eventId);
+        if (event == null) throw new IllegalArgumentException("Unknown entity event: " + eventId);
+        executeNode(event, random, sink, depth + 1);
+    }
+
+    private void executeNode(JsonNode node, RandomGenerator random, ActionSink sink, int depth) {
+        if (depth >= MAX_EVENT_DEPTH) throw new IllegalStateException("Entity event recursion limit reached");
+        if (node == null || node.isNull() || !node.isObject()) return;
+        JsonNode sequence = node.path("sequence");
+        if (sequence.isArray()) {
+            for (JsonNode child : sequence) executeNode(child, random, sink, depth + 1);
+        }
+        JsonNode randomize = node.path("randomize");
+        if (randomize.isArray() && !randomize.isEmpty()) {
+            double total = 0;
+            for (JsonNode option : randomize) total += Math.max(0, option.path("weight").asDouble(1));
+            if (total > 0) {
+                double selected = random.nextDouble(total);
+                for (JsonNode option : randomize) {
+                    selected -= Math.max(0, option.path("weight").asDouble(1));
+                    if (selected < 0) { executeNode(option, random, sink, depth + 1); break; }
+                }
+            }
+        }
+        applyGroupOperation(node.path("remove"), false);
+        applyGroupOperation(node.path("add"), true);
+        JsonNode trigger = node.path("trigger");
+        if (trigger.isTextual()) triggerEvent(trigger.asText(), random, sink, depth + 1);
+        emitResponse(node, "queue_command", sink);
+        for (String action : List.of("spawn_entity", "play_sound", "emit_particle", "transform_to")) {
+            emitResponse(node, action, sink);
+        }
+        JsonNode setProperty = node.path("set_property");
+        if (setProperty.isObject()) setProperty.fields().forEachRemaining(entry -> setProperty(entry.getKey(), entry.getValue()));
+    }
+
+    private void emitResponse(JsonNode node, String key, ActionSink sink) {
+        JsonNode payload = node.path(key);
+        if (!payload.isMissingNode()) sink.accept(new Action(key, payload.deepCopy()));
+    }
+
+    private void applyGroupOperation(JsonNode operation, boolean add) {
+        JsonNode groups = operation.path("component_groups");
+        if (groups.isTextual()) {
+            if (add) addGroup(groups.asText()); else removeGroup(groups.asText());
+        } else if (groups.isArray()) {
+            for (JsonNode group : groups) if (group.isTextual()) {
+                if (add) addGroup(group.asText()); else removeGroup(group.asText());
+            }
+        }
+    }
+
+    public void addGroup(String groupId) {
+        if (!definition.componentGroups().containsKey(groupId))
+            throw new IllegalArgumentException("Unknown component group: " + groupId);
+        activeGroups.add(groupId);
+        rebuildComponents();
+    }
+
+    public void removeGroup(String groupId) {
+        if (!definition.componentGroups().containsKey(groupId))
+            throw new IllegalArgumentException("Unknown component group: " + groupId);
+        activeGroups.remove(groupId);
+        rebuildComponents();
+    }
+
+    private void rebuildComponents() {
+        activeComponents.clear();
+        attributes.clear();
+        builtInValues.clear();
+        families.clear();
+        maxHealth = 20.0;
+        scale = 1.0;
+        definition.components().forEach(this::putComponent);
+        for (String group : activeGroups) definition.componentGroups().get(group).forEach(this::putComponent);
+    }
+
+    private void putComponent(String id, JsonNode value) {
+        JsonNode copy = value.deepCopy();
+        activeComponents.put(id, copy);
+        componentRegistry.apply(this, id, copy);
+    }
+
+    void applyHealthComponent(JsonNode value) {
+        maxHealth = Math.max(0.0, value.path("max").asDouble(value.path("value").asDouble(20.0)));
+        attributes.put("minecraft:health", Math.max(0.0, value.path("value").asDouble(maxHealth)));
+    }
+    void applyMovementComponent(JsonNode value) { attributes.put("minecraft:movement", value.path("value").asDouble(0.0)); }
+    void applyAttackComponent(JsonNode value) { attributes.put("minecraft:attack", value.path("damage").asDouble(0.0)); }
+    void applyScaleComponent(JsonNode value) { scale = Math.max(0.0, value.path("value").asDouble(1.0)); }
+    void setBuiltInValue(String id, JsonNode value) { if (value != null && !value.isMissingNode()) builtInValues.put(id, value.deepCopy()); }
+    void setFamilies(JsonNode value) {
+        families.clear();
+        if (value.isArray()) value.forEach(v -> { if (v.isTextual()) families.add(v.asText()); });
+    }
+
+    private static Map<String, JsonNode> immutableCopy(Map<String, JsonNode> source) {
+        Map<String, JsonNode> copy = new LinkedHashMap<>();
+        source.forEach((key, value) -> copy.put(key, value.deepCopy()));
+        return Collections.unmodifiableMap(copy);
+    }
+
+    public record Action(String type, JsonNode payload) {}
+    @FunctionalInterface public interface ActionSink {
+        ActionSink NOOP = action -> {};
+        void accept(Action action);
+    }
+}
