@@ -4,57 +4,38 @@
 
 - Game version: Minecraft Bedrock 1.26.70
 - Network protocol: 2259
-- Transport: NetherNet (SCTP-based transport; no RakNet listener is used)
+- Transport: NetherNet (no RakNet listener)
 
-The authoritative wire definitions for this target are published in the Mojang
-Bedrock Protocol Documentation release `v1.26.70`:
-https://github.com/Mojang/bedrock-protocol-docs/releases/tag/v1.26.70
+## Implemented transport and gameplay handlers
 
-## Codec coverage versus server gameplay support
+- NetherNet ingress, protocol negotiation, Login and encryption handshake.
+- Resource-pack info/stack response for the empty required-pack set.
+- StartGame bootstrap, initial chunk stream and requested chunk radius.
+- PlayerAuthInput/MovePlayer movement validation, teleport and player action flags.
+- Player block break/place and server block-update broadcast.
+- Inventory slot transactions in the supported container/inventory subset.
+- Item-use-on-actor attack requests for runtime entities.
+- CommandRequest, hotbar/equipment selection and modal-form responses.
+- Scoreboard objective/score and modal-form request packet output.
+- Actor spawn, absolute movement and removal for behavior-pack entities.
 
-PowerTodiumX uses the `org.powernukkitx.protocol:bedrock-codec` v2259 codec
-for packet decoding and encoding. The codec supplies the versioned packet
-classes and wire serializers for the protocol packet catalog. Incoming
-packets are decoded through that codec before reaching the server dispatcher.
+## Decoded but not fully implemented
 
-This is deliberately different from claiming that every packet has gameplay
-semantics implemented. A packet can be correctly decoded while its gameplay
-handler is still pending. Unhandled decoded packets are observable through the
-dispatcher fallback and must not be silently interpreted as successful actions.
+The versioned codec can decode more packet classes than the server currently simulates. Remaining work includes:
+- Full ItemStackRequest/ItemStackResponse semantics, armor/offhand/cursor and every container transaction.
+- Full container open/close/content synchronization and all crafting UI/recipe-book packets.
+- Player attributes/health replication, player death/respawn, skin and metadata synchronization.
+- Entity metadata/attributes/equipment, all actor interaction modes, player combat and complete behavior-pack action coverage.
+- Full chunk streaming, subchunk/block-entity/light updates, world persistence and dimension transfer.
+- Non-empty resource pack transfer, chunked downloads and pack stack validation.
+- Maps, emotes, camera, education/editor, telemetry, matchmaking and optional feature packet families.
 
-## Implemented transport/session path
-
-- NetherNet child-channel ingress
-- RequestNetworkSettings and NetworkSettings (protocol 2259)
-- Login envelope and Xbox identity verification
-- Server-to-client and client-to-server encryption handshake
-- Resource pack information/stack response flow for an empty required-pack set
-- StartGame bootstrap and initial chunk stream
-- RequestChunkRadius handling
-
-## Packet families requiring gameplay handlers
-
-The versioned codec covers the wire representation, while server-side
-semantics are progressively connected for:
-
-- Player movement, input, and authoritative corrections
-- Actor spawn, metadata, attributes, motion, and removal
-- Blocks, block entities, subchunks, and world interaction
-- Inventory transactions, item stacks, containers, and crafting
-- Chat, commands, command suggestions, and permissions
-- Forms, scoreboards, boss bars, maps, and education features
-- Resource-pack transfer for non-empty packs and chunked downloads
-- Emotes, animations, sounds, particles, camera, and client settings
-- Telemetry, matchmaking, editor, and newer optional feature packets
-
-Unsupported gameplay requests must be rejected or ignored according to the
-packet's protocol semantics; they must never be acknowledged as successful
-without applying the corresponding server-side state change.
+A decoded packet is not considered supported gameplay until the handler validates it,
+applies the authoritative state change, sends the required response/update and has
+regression coverage. Unhandled packets remain visible in dispatcher diagnostics.
 
 ## Compatibility policy
 
-Protocol IDs and fields are versioned. Do not copy packet IDs or layouts from
-older Bedrock versions into the 1.26.70 profile. A protocol update must update
-the codec dependency, profile metadata, and packet-level regression tests
-together. The 1.26.70 stable release uses protocol 2259; 1.26.71 also uses
-2259 and reports no packet schema changes.
+Protocol IDs and fields are versioned. Do not copy packet IDs or layouts from older
+Bedrock versions into the 1.26.70 profile. A protocol update must update the codec
+dependency, profile metadata and packet-level regression tests together.
