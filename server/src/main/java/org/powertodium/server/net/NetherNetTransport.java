@@ -70,6 +70,9 @@ public final class NetherNetTransport implements AutoCloseable {
                             private boolean resourcePackStackSent,gameStarted,playerSpawnStatusSent;
                             private final Set<Long> sentChunks=new HashSet<>();
                             private BedrockLegacyChainAuthenticator.AuthenticatedIdentity player;
+                            private final org.powertodium.protocol.BedrockPacketDispatcher packetDispatcher =
+                                    new org.powertodium.protocol.BedrockPacketDispatcher(packet ->
+                                            LOG.fine("Decoded but not yet gameplay-handled packet: " + packet.getPacketType()));
 
                             @Override protected void channelRead0(ChannelHandlerContext ctx,ByteBuf packet){
                                 try{
@@ -126,10 +129,7 @@ public final class NetherNetTransport implements AutoCloseable {
                             }
                             private void handleGamePacket(ChannelHandlerContext ctx,int packetId,ByteBuf body)throws Exception{
                                 BedrockPacket decoded=CODEC.tryDecode(CODEC.createHelper(),body,packetId,PacketRecipient.SERVER);
-                                if(decoded instanceof ResourcePackClientResponsePacket response)handleResourcePackResponse(ctx,response);
-                                else if(decoded instanceof RequestChunkRadiusPacket radius)handleChunkRadius(ctx,radius);
-                                else if(decoded instanceof UnknownPacket)LOG.fine("Ignoring unknown Bedrock packet id="+packetId);
-                                else LOG.fine("Ignoring packet "+decoded.getPacketType());
+                                packetDispatcher.dispatch(decoded);
                             }
                             private void handleResourcePackResponse(ChannelHandlerContext ctx,ResourcePackClientResponsePacket packet)throws Exception{
                                 ResourcePackResponse response=packet.getResponse();
@@ -165,6 +165,10 @@ public final class NetherNetTransport implements AutoCloseable {
                             }
                             private long chunkKey(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
                             @Override public void channelActive(ChannelHandlerContext ctx)throws Exception{
+                                packetDispatcher.register(ResourcePackClientResponsePacket.class,
+                                        packet -> handleResourcePackResponse(ctx, packet));
+                                packetDispatcher.register(RequestChunkRadiusPacket.class,
+                                        packet -> handleChunkRadius(ctx, packet));
                                 LOG.info("NetherNet channel active: "+ctx.channel().remoteAddress());super.channelActive(ctx);
                             }
                             @Override public void exceptionCaught(ChannelHandlerContext ctx,Throwable cause){
