@@ -1,31 +1,28 @@
 package org.powertodium.protocol;
 
-import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * Typed dispatch layer for the complete packet set decoded by the selected
- * Cloudburst/PowerNukkitX Bedrock codec. The codec owns wire serialization;
- * this class routes decoded packet objects to server subsystems.
+ * Dependency-free typed dispatcher. The protocol module deliberately does not
+ * depend on the concrete Bedrock codec; callers provide decoded packet types.
  */
 public final class BedrockPacketDispatcher {
     @FunctionalInterface
-    public interface Handler<T extends BedrockPacket> {
+    public interface Handler<T> {
         void handle(T packet) throws Exception;
     }
 
     private final Map<Class<?>, Handler<?>> handlers = new LinkedHashMap<>();
-    private final Consumer<BedrockPacket> unhandled;
+    private final Consumer<Object> unhandled;
 
-    public BedrockPacketDispatcher(Consumer<BedrockPacket> unhandled) {
+    public BedrockPacketDispatcher(Consumer<Object> unhandled) {
         this.unhandled = Objects.requireNonNull(unhandled, "unhandled");
     }
 
-    public synchronized <T extends BedrockPacket> void register(Class<T> type, Handler<T> handler) {
+    public synchronized <T> void register(Class<T> type, Handler<T> handler) {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(handler, "handler");
         if (handlers.putIfAbsent(type, handler) != null) {
@@ -33,7 +30,7 @@ public final class BedrockPacketDispatcher {
         }
     }
 
-    public void dispatch(BedrockPacket packet) throws Exception {
+    public void dispatch(Object packet) throws Exception {
         Objects.requireNonNull(packet, "packet");
         Handler<?> handler;
         synchronized (this) {
@@ -47,7 +44,7 @@ public final class BedrockPacketDispatcher {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T extends BedrockPacket> void invoke(Handler<?> raw, BedrockPacket packet) throws Exception {
+    private static <T> void invoke(Handler<?> raw, Object packet) throws Exception {
         ((Handler<T>) raw).handle((T) packet);
     }
 
