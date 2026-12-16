@@ -1,0 +1,44 @@
+package org.powertodium.server.gameplay;
+
+import org.junit.jupiter.api.Test;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class GameplayRuntimeTest {
+    static final class World implements GameplayRuntime.WorldAccess {
+        final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new HashMap<>();
+        public boolean isChunkLoaded(int x,int z){return true;}
+        public boolean isInsideBuildHeight(int y){return y>=-64&&y<=320;}
+        public boolean isSolid(GameplayRuntime.BlockPosition p){return !block(p).identifier().equals("minecraft:air");}
+        public GameplayRuntime.BlockState block(GameplayRuntime.BlockPosition p){return blocks.getOrDefault(p,new GameplayRuntime.BlockState("minecraft:air",0));}
+        public void setBlock(GameplayRuntime.BlockPosition p,GameplayRuntime.BlockState s){blocks.put(p,s);}
+    }
+    @Test void playerMovementIsBoundedAndServerAuthoritative(){
+        World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
+        UUID id=UUID.randomUUID();var p=game.join(id,"xuid","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        assertNotNull(p);
+        assertTrue(game.move(id,new GameplayRuntime.Position(0.5,64,0,0,0)));
+        assertFalse(game.move(id,new GameplayRuntime.Position(20,64,0,0,0)));
+        assertEquals(0.5,p.position().x());
+    }
+    @Test void inventoryAndBlocksAreValidated(){
+        World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
+        UUID id=UUID.randomUUID();game.join(id,"x","Steve",new GameplayRuntime.Position(0,64,0,0,0),false);
+        assertTrue(game.addItem(id,new GameplayRuntime.ItemStack("minecraft:dirt",4,0)));
+        var pos=new GameplayRuntime.BlockPosition(1,64,0);
+        assertTrue(game.placeBlock(id,pos,new GameplayRuntime.BlockState("minecraft:dirt",1),"minecraft:dirt"));
+        assertEquals("minecraft:dirt",world.block(pos).identifier());
+        assertTrue(game.removeItem(id,"minecraft:dirt",3));
+    }
+    @Test void damageCanKillAndRemoveEntity(){
+        World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
+        UUID id=UUID.randomUUID();assertTrue(game.spawnEntity("minecraft:pig",id,new GameplayRuntime.Position(0,64,0,0,0),10));
+        assertTrue(game.damageEntity(id,10,null));assertNull(game.entity(id));
+    }
+    @Test void permissionsAndQuitAreSessionScoped(){
+        World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
+        UUID id=UUID.randomUUID();var p=game.join(id,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        assertFalse(p.hasPermission("server.admin"));p.grantPermission("server.admin");assertTrue(p.hasPermission("server.admin"));
+        assertTrue(game.quit(id,"bye"));assertNull(game.player(id));
+    }
+}

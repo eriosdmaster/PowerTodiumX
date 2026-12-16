@@ -1,0 +1,197 @@
+package org.powertodium.server.gameplay;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+
+/**
+ * Authoritative gameplay domain model shared by the NetherNet packet adapter and PHP API.
+ * Network packet decoding stays in the transport layer; this class never trusts client state.
+ */
+public final class GameplayRuntime {
+    public record Position(double x, double y, double z, float yaw, float pitch) {
+        public Position {
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                    || !Float.isFinite(yaw) || !Float.isFinite(pitch)) throw new IllegalArgumentException("Non-finite position");
+        }
+        public double distanceSquared(Position other) {
+            double dx=x-other.x, dy=y-other.y, dz=z-other.z;
+            return dx*dx+dy*dy+dz*dz;
+        }
+    }
+    public record ItemStack(String identifier, int count, int damage) {
+        public ItemStack {
+            if (identifier==null || identifier.isBlank() || count<1 || count>64 || damage<0)
+                throw new IllegalArgumentException("Invalid item stack");
+        }
+        public ItemStack withCount(int value) { return value==0 ? null : new ItemStack(identifier,value,damage); }
+    }
+    public record BlockState(String identifier, int runtimeId) {
+        public BlockState { if(identifier==null||identifier.isBlank()||runtimeId<0)throw new IllegalArgumentException("Invalid block state"); }
+    }
+    public record BlockPosition(int x,int y,int z) {}
+    public record EntityState(UUID id,String identifier,Position position,double health,double maxHealth,boolean alive) {}
+
+    public interface WorldAccess {
+        boolean isChunkLoaded(int x,int z);
+        boolean isInsideBuildHeight(int y);
+        boolean isSolid(BlockPosition position);
+        BlockState block(BlockPosition position);
+        void setBlock(BlockPosition position,BlockState state);
+        default boolean canInteract(UUID player,BlockPosition position){return true;}
+        default boolean canMove(Position from,Position to){return true;}
+        default void broadcastBlock(BlockPosition position,BlockState state){}
+        default void broadcastPosition(UUID player,Position position){}
+        default void broadcastInventory(UUID player,List<ItemStack> contents){}
+        default void entityChanged(EntityState entity){}
+    }
+    public interface Events {
+        default boolean cancel(String event,Map<String,Object> data){return false;}
+        default void dispatch(String event,Map<String,Object> data){}
+    }
+    public static final class PlayerSession {
+        private final UUID id;
+        private final String xuid,name;
+        private Position position;
+        private final ItemStack[] inventory=new ItemStack[36];
+        private double health=20, food=20;
+        private boolean connected=true, operator;
+        private final Set<String> permissions=new HashSet<>();
+        private long lastMovementTick;
+        private PlayerSession(UUID id,String xuid,String name,Position spawn,boolean operator){
+            this.id=id;this.xuid=xuid;this.name=name;this.position=spawn;this.operator=operator;
+        }
+        public UUID id(){return id;} public String xuid(){return xuid;} public String name(){return name;}
+        public Position position(){return position;} public double health(){return health;}
+        public double food(){return food;} public boolean connected(){return connected;}
+        public boolean operator(){return operator;}
+        public List<ItemStack> inventory(){return Collections.unmodifiableList(Arrays.asList(inventory.clone()));}
+        public boolean hasPermission(String permission){return operator||permissions.contains("*")||permissions.contains(permission);}
+        public void grantPermission(String permission){permissions.add(Objects.requireNonNull(permission));}
+        public void revokePermission(String permission){permissions.remove(permission);}
+    }
+    private final Map<UUID,PlayerSession> players=new ConcurrentHashMap<>();
+    private final Map<UUID,EntityState> entities=new ConcurrentHashMap<>();
+    private final WorldAccess world;
+    private final Events events;
+    private final BiConsumer<String,Map<String,Object>> phpEvents;
+    private final BlockState air=new BlockState("minecraft:air",0);
+    private long tick;
+
+    public GameplayRuntime(WorldAccess world,Events events,BiConsumer<String,Map<String,Object>> phpEvents){
+        this.world=Objects.requireNonNull(world);this.events=events==null?new Events(){}:events;
+        this.phpEvents=phpEvents==null?(e,d)->{}:phpEvents;
+    }
+    public synchronized PlayerSession join(UUID id,String xuid,String name,Position spawn,boolean operator){
+        Objects.requireNonNull(id);if(name==null||name.isBlank())throw new IllegalArgumentException("Player name is required");
+        if(players.size()>=1000)throw new IllegalStateException("Player capacity reached");
+        if(players.values().stream().anyMatch(p->p.xuid.equals(xuid)&&p.connected))throw new IllegalStateException("XUID already online");
+        PlayerSession p=new PlayerSession(id,xuid==null?"":xuid,name,spawn,operator);
+        if(events.cancel("player.join",Map.of("player",name)))return null;
+        players.put(id,p);emit("player.join",Map.of("player",name,"xuid",p.xuid));return p;
+    }
+    public synchronized boolean quit(UUID id,String reason){
+        PlayerSession p=players.remove(id);if(p==null)return false;p.connected=false;
+        emit("player.quit",Map.of("player",p.name,"reason",reason==null?"":reason));return true;
+    }
+    public PlayerSession player(UUID id){return players.get(id);}
+    public PlayerSession player(String name){return players.values().stream().filter(p->p.name.equalsIgnoreCase(name)).findFirst().orElse(null);}
+    public List<PlayerSession> onlinePlayers(){return List.copyOf(players.values());}
+    public int onlineCount(){return players.size();}
+
+    /** Accepts client movement only after server-side bounds, chunk and collision checks. */
+    public synchronized boolean move(UUID id,Position requested){
+        PlayerSession p=players.get(id);if(p==null||!p.connected||requested==null)return false;
+        Position old=p.position;
+        if(Math.abs(requested.x())>30_000_000||Math.abs(requested.z())>30_000_000
+                ||requested.y()<-64||requested.y()>320)return false;
+        int cx=(int)Math.floor(requested.x())>>4,cz=(int)Math.floor(requested.z())>>4;
+        if(!world.isChunkLoaded(cx,cz)||!world.isInsideBuildHeight((int)Math.floor(requested.y())))return false;
+        double maxDistanceSquared=1.25*1.25;
+        if(old.distanceSquared(requested)>maxDistanceSquared||!world.canMove(old,requested))return false;
+        if(events.cancel("player.move",Map.of("player",p.name,"from",old,"to",requested)))return false;
+        p.position=requested;p.lastMovementTick=tick;world.broadcastPosition(id,requested);
+        emit("player.move",Map.of("player",p.name,"x",requested.x(),"y",requested.y(),"z",requested.z()));
+        return true;
+    }
+    public synchronized boolean teleport(UUID id,Position destination){
+        PlayerSession p=players.get(id);if(p==null||destination==null)return false;
+        int cx=(int)Math.floor(destination.x())>>4,cz=(int)Math.floor(destination.z())>>4;
+        if(!world.isChunkLoaded(cx,cz)||!world.isInsideBuildHeight((int)Math.floor(destination.y())))return false;
+        if(events.cancel("player.teleport",Map.of("player",p.name,"to",destination)))return false;
+        p.position=destination;world.broadcastPosition(id,destination);
+        emit("player.teleport",Map.of("player",p.name,"x",destination.x(),"y",destination.y(),"z",destination.z()));return true;
+    }
+
+    public synchronized boolean setSlot(UUID id,int slot,ItemStack stack){
+        PlayerSession p=players.get(id);if(p==null||slot<0||slot>=p.inventory.length)return false;
+        p.inventory[slot]=stack;syncInventory(p);return true;
+    }
+    public synchronized boolean addItem(UUID id,ItemStack incoming){
+        PlayerSession p=players.get(id);if(p==null||incoming==null)return false;
+        int remaining=incoming.count();
+        for(int i=0;i<p.inventory.length&&remaining>0;i++){
+            ItemStack current=p.inventory[i];
+            if(current!=null&&current.identifier().equals(incoming.identifier())&&current.damage()==incoming.damage()&&current.count()<64){
+                int add=Math.min(64-current.count(),remaining);p.inventory[i]=current.withCount(current.count()+add);remaining-=add;
+            }
+        }
+        for(int i=0;i<p.inventory.length&&remaining>0;i++)if(p.inventory[i]==null){
+            int add=Math.min(64,remaining);p.inventory[i]=new ItemStack(incoming.identifier(),add,incoming.damage());remaining-=add;
+        }
+        syncInventory(p);return remaining==0;
+    }
+    public synchronized boolean removeItem(UUID id,String identifier,int amount){
+        PlayerSession p=players.get(id);if(p==null||identifier==null||amount<1)return false;
+        int available=Arrays.stream(p.inventory).filter(Objects::nonNull).filter(s->s.identifier().equals(identifier)).mapToInt(ItemStack::count).sum();
+        if(available<amount)return false;
+        int left=amount;
+        for(int i=0;i<p.inventory.length&&left>0;i++){ItemStack s=p.inventory[i];if(s!=null&&s.identifier().equals(identifier)){
+            int take=Math.min(left,s.count());p.inventory[i]=s.withCount(s.count()-take);left-=take;
+        }}
+        syncInventory(p);return true;
+    }
+    public synchronized boolean breakBlock(UUID id,BlockPosition pos){
+        PlayerSession p=players.get(id);if(p==null||pos==null||!validBlockTarget(p,pos)||!world.isSolid(pos))return false;
+        if(events.cancel("block.break",Map.of("player",p.name,"x",pos.x(),"y",pos.y(),"z",pos.z())))return false;
+        world.setBlock(pos,air);world.broadcastBlock(pos,air);emit("block.break",Map.of("player",p.name,"x",pos.x(),"y",pos.y(),"z",pos.z()));return true;
+    }
+    public synchronized boolean placeBlock(UUID id,BlockPosition pos,BlockState state,String requiredItem){
+        PlayerSession p=players.get(id);if(p==null||pos==null||state==null||state.identifier().equals("minecraft:air")
+                ||!validBlockTarget(p,pos)||world.isSolid(pos))return false;
+        if(requiredItem!=null&&!removeItem(id,requiredItem,1))return false;
+        if(events.cancel("block.place",Map.of("player",p.name,"x",pos.x(),"y",pos.y(),"z",pos.z(),"block",state.identifier()))){
+            if(requiredItem!=null)addItem(id,new ItemStack(requiredItem,1,0));return false;
+        }
+        world.setBlock(pos,state);world.broadcastBlock(pos,state);
+        emit("block.place",Map.of("player",p.name,"x",pos.x(),"y",pos.y(),"z",pos.z(),"block",state.identifier()));return true;
+    }
+    private boolean validBlockTarget(PlayerSession p,BlockPosition pos){
+        if(!world.isInsideBuildHeight(pos.y())||!world.isChunkLoaded(pos.x()>>4,pos.z()>>4)||!world.canInteract(p.id,pos))return false;
+        double dx=pos.x()+0.5-p.position.x(),dy=pos.y()+0.5-p.position.y(),dz=pos.z()+0.5-p.position.z();
+        return dx*dx+dy*dy+dz*dz<=36;
+    }
+
+    public synchronized boolean spawnEntity(String identifier,UUID id,Position pos,double maxHealth){
+        if(identifier==null||identifier.isBlank()||id==null||pos==null||maxHealth<=0||entities.containsKey(id))return false;
+        EntityState entity=new EntityState(id,identifier,pos,maxHealth,maxHealth,true);entities.put(id,entity);world.entityChanged(entity);
+        emit("entity.spawn",Map.of("id",id.toString(),"type",identifier));return true;
+    }
+    public synchronized boolean damageEntity(UUID target,double amount,UUID attacker){
+        EntityState e=entities.get(target);if(e==null||!e.alive()||!Double.isFinite(amount)||amount<=0)return false;
+        Map<String,Object> event=new LinkedHashMap<>();event.put("entity",target.toString());event.put("damage",amount);event.put("attacker",attacker==null?"":attacker.toString());
+        if(events.cancel("entity.damage",event))return false;
+        double hp=Math.max(0,e.health()-amount);EntityState updated=new EntityState(e.id(),e.identifier(),e.position(),hp,e.maxHealth(),hp>0);
+        entities.put(target,updated);world.entityChanged(updated);emit("entity.damage",event);
+        if(hp==0){emit("entity.death",Map.of("entity",target.toString(),"type",e.identifier()));entities.remove(target);}
+        return true;
+    }
+    public EntityState entity(UUID id){return entities.get(id);}
+    public Collection<EntityState> entities(){return List.copyOf(entities.values());}
+
+    public synchronized void tick(){tick++;}
+    public long currentTick(){return tick;}
+    public void dispatchPluginEvent(String event,Map<String,Object> data){phpEvents.accept(event,Map.copyOf(data));}
+    private void syncInventory(PlayerSession p){world.broadcastInventory(p.id,p.inventory());}
+    private void emit(String event,Map<String,Object> data){events.dispatch(event,data);phpEvents.accept(event,Map.copyOf(data));}
+}
