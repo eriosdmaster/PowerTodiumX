@@ -7,6 +7,8 @@ import org.powertodium.data.GameDataLoader;
 import org.powertodium.data.GameDataSet;
 import org.powertodium.protocol.BedrockProtocolProfile;
 import org.powertodium.server.entity.EntityBehaviorPackLoader;
+import org.powertodium.server.gameplay.GameplayRuntime;
+import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.net.NetherNetTransport;
 import org.powertodium.server.plugin.PhpPluginManager;
 import java.net.InetSocketAddress;
@@ -22,7 +24,7 @@ public final class PowerTodiumServer {
     private PowerTodiumServer() {}
     public static void main(String[] args)throws Exception{
         Path data=Path.of("gamedata"),identity=Path.of("identity","nethernet-operator.pem");
-        Path behaviorPacks=null,plugins=Path.of("plugins"),pluginData=Path.of("plugin_data");
+        Path behaviorPacks=null,plugins=Path.of("plugins"),pluginData=Path.of("plugin_data"),worldFile=Path.of("world","overworld.ptw");
         String release=null,name="PowerTodiumX";int port=19132,maxPlayers=20;boolean update=false;
         for(int i=0;i<args.length;i++){
             String a=args[i];
@@ -31,6 +33,7 @@ public final class PowerTodiumServer {
             else if(a.startsWith("--behavior-packs="))behaviorPacks=Path.of(a.substring(17));
             else if(a.startsWith("--plugins-dir="))plugins=Path.of(a.substring(14));
             else if(a.startsWith("--plugin-data-dir="))pluginData=Path.of(a.substring(18));
+            else if(a.startsWith("--world-file="))worldFile=Path.of(a.substring(13));
             else if(a.startsWith("--identity="))identity=Path.of(a.substring(11));
             else if(a.startsWith("--name="))name=a.substring(7);
             else if(a.startsWith("--port="))port=Integer.parseInt(a.substring(7));
@@ -54,13 +57,30 @@ public final class PowerTodiumServer {
             LOG.info("Loaded behavior packs: entities="+loaded.entityFiles()+", spawn rules="+loaded.spawnRuleFiles());
             loaded.warnings().forEach(w->LOG.warning("Behavior pack: "+w));
         }
-        try(PhpPluginManager pluginManager=new PhpPluginManager(pluginData)){
+        try(GameplayWorld world=new GameplayWorld(worldFile);PhpPluginManager pluginManager=new PhpPluginManager(pluginData)){
+            GameplayRuntime gameplay=new GameplayRuntime(world,new GameplayRuntime.Events(){
+                @Override public void dispatch(String event,Map<String,Object> payload){
+                    String eventClass=switch(event){
+                        case "player.join"->"pocketmine\\event\\player\\PlayerJoinEvent";
+                        case "player.quit"->"pocketmine\\event\\player\\PlayerQuitEvent";
+                        case "player.move"->"pocketmine\\event\\player\\PlayerMoveEvent";
+                        case "player.teleport"->"pocketmine\\event\\player\\PlayerTeleportEvent";
+                        case "block.break"->"pocketmine\\event\\block\\BlockBreakEvent";
+                        case "block.place"->"pocketmine\\event\\block\\BlockPlaceEvent";
+                        case "entity.damage"->"pocketmine\\event\\entity\\EntityDamageEvent";
+                        case "entity.death"->"pocketmine\\event\\entity\\EntityDeathEvent";
+                        default->null;
+                    };
+                    if(eventClass!=null)try{pluginManager.dispatchEvent(eventClass,payload);}catch(Exception e){LOG.log(Level.WARNING,"PHP event dispatch failed: "+event,e);}
+                }
+            },null);
+            pluginManager.attachGameplay(gameplay);
             var loaded=pluginManager.load(plugins);
             LOG.info("PHP plugins enabled: "+loaded);
             pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
-            scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
-            try(NetherNetTransport transport=new NetherNetTransport(registries)){
+            scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
+            try(NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager)){
                 transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
                 transport.awaitClose();
             }finally{

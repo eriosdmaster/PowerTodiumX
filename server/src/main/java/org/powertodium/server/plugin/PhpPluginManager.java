@@ -3,7 +3,10 @@ package org.powertodium.server.plugin;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.NullNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.powertodium.script.PhpPluginRuntime;
+import org.powertodium.server.gameplay.GameplayRuntime;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -22,7 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.logging.Logger;
 
-/** PocketMine-shaped plugin.yml loader and PHP plugin lifecycle manager. */
+/** PocketMine-shaped PHP plugin loader and live gameplay bridge. */
 public final class PhpPluginManager implements AutoCloseable {
     private static final Logger LOG=Logger.getLogger("PowerTodiumX/Plugins");
     private static final ObjectMapper JSON=new ObjectMapper();
@@ -31,9 +34,11 @@ public final class PhpPluginManager implements AutoCloseable {
     private final Map<String,List<String>> eventSubscriptions=new LinkedHashMap<>();
     private final Map<String,String> permissionDefaults=new LinkedHashMap<>();
     private PhpPluginRuntime runtime;
+    private GameplayRuntime gameplay;
     private long tick;
 
     public PhpPluginManager(Path dataRoot){this.dataRoot=dataRoot;}
+    public void attachGameplay(GameplayRuntime gameplay){this.gameplay=gameplay;}
 
     public List<String> load(Path pluginsDirectory)throws Exception{
         if(!Files.isDirectory(pluginsDirectory)){LOG.info("PHP plugins directory not found: "+pluginsDirectory);return List.of();}
@@ -112,19 +117,51 @@ public final class PhpPluginManager implements AutoCloseable {
         return switch(method){
             case "logger.info","logger.warning","logger.error","logger.debug"->{LOG.info("["+args.path("plugin").asText("PHP")+"] "+args.path("message").asText());yield NullNode.getInstance();}
             case "events.register"->{String event=args.path("event").asText();eventSubscriptions.computeIfAbsent(event,k->new ArrayList<>()).add(args.path("plugin").asText()+"::"+args.path("method").asText());yield NullNode.getInstance();}
-            case "events.cancelled"->NullNode.getInstance();
+            case "events.cancelled"->JSON.getNodeFactory().booleanNode(false);
             case "scheduler.currentTick"->JSON.getNodeFactory().numberNode(tick);
-            case "sender.hasPermission"->JSON.getNodeFactory().booleanNode(hasPermission(args.path("permission").asText(),args.path("name").asText().equalsIgnoreCase("Console"),args.path("op").asBoolean(false)));
+            case "sender.hasPermission"->JSON.getNodeFactory().booleanNode(senderHasPermission(args));
             case "sender.sendMessage"->{LOG.info("[Message to "+args.path("name").asText()+"] "+args.path("message").asText());yield NullNode.getInstance();}
             case "server.name"->JSON.getNodeFactory().textNode("PowerTodiumX");
             case "server.version"->JSON.getNodeFactory().textNode("0.2.0-SNAPSHOT");
-            case "server.onlinePlayers"->JSON.createArrayNode();
-            case "server.getPlayer"->NullNode.getInstance();
-            case "server.dispatchCommand"->JSON.getNodeFactory().booleanNode(false);
-            case "player.teleport","player.kick"->JSON.getNodeFactory().booleanNode(false);
+            case "server.onlinePlayers"->onlinePlayers();
+            case "server.getPlayer"->playerData(gameplay==null?null:gameplay.player(args.path("name").asText()));
+            case "server.dispatchCommand"->JSON.getNodeFactory().booleanNode(dispatchFromPhp(args));
+            case "player.teleport"->JSON.getNodeFactory().booleanNode(teleportFromPhp(args));
+            case "player.kick"->JSON.getNodeFactory().booleanNode(kickFromPhp(args));
             default->throw new IllegalArgumentException("Unsupported PHP host API call: "+method);
         };
     }
+    private boolean senderHasPermission(JsonNode args){
+        if(args.path("name").asText().equalsIgnoreCase("Console")||args.path("op").asBoolean(false))return true;
+        GameplayRuntime.PlayerSession p=gameplay==null?null:gameplay.player(args.path("name").asText());
+        if(p!=null&&p.hasPermission(args.path("permission").asText()))return true;
+        String fallback=permissionDefaults.getOrDefault(key(args.path("permission").asText()),"op");
+        return fallback.equalsIgnoreCase("true")||fallback.equalsIgnoreCase("not op");
+    }
+    private ArrayNode onlinePlayers(){
+        ArrayNode result=JSON.createArrayNode();
+        if(gameplay!=null)for(GameplayRuntime.PlayerSession p:gameplay.onlinePlayers())result.add(playerNode(p));
+        return result;
+    }
+    private JsonNode playerData(GameplayRuntime.PlayerSession p){return p==null?NullNode.getInstance():playerNode(p);}
+    private ObjectNode playerNode(GameplayRuntime.PlayerSession p){
+        ObjectNode node=JSON.createObjectNode();node.put("name",p.name());node.put("xuid",p.xuid());node.put("uuid",p.id().toString());
+        node.put("op",p.operator());node.put("world","world");node.put("health",p.health());
+        node.put("x",p.position().x());node.put("y",p.position().y());node.put("z",p.position().z());return node;
+    }
+    private boolean dispatchFromPhp(JsonNode args){
+        String command=args.path("command").asText("").trim();if(command.startsWith("/"))command=command.substring(1);
+        if(command.isBlank())return false;String[] parts=command.split("\\s+");
+        try{return dispatchCommand(parts[0],Map.of("name",args.path("sender").asText("Console"),"op",args.path("sender").asText("Console").equalsIgnoreCase("Console")),List.of(parts).subList(1,parts.length));}
+        catch(Exception e){LOG.warning("PHP command dispatch failed: "+e.getMessage());return false;}
+    }
+    private boolean teleportFromPhp(JsonNode args){
+        if(gameplay==null)return false;GameplayRuntime.PlayerSession p=gameplay.player(args.path("name").asText());JsonNode pos=args.path("position");
+        if(p==null||!pos.isObject())return false;
+        return gameplay.teleport(p.id(),new GameplayRuntime.Position(pos.path("x").asDouble(),pos.path("y").asDouble(),pos.path("z").asDouble(),
+                (float)pos.path("yaw").asDouble(0),(float)pos.path("pitch").asDouble(0)));
+    }
+    private boolean kickFromPhp(JsonNode args){if(gameplay==null)return false;GameplayRuntime.PlayerSession p=gameplay.player(args.path("name").asText());return p!=null&&gameplay.quit(p.id(),args.path("reason").asText("Kicked"));}
     private boolean hasPermission(String permission,boolean console,boolean op){
         if(console||op)return true;String fallback=permissionDefaults.getOrDefault(key(permission),"op");
         return fallback.equalsIgnoreCase("true")||fallback.equalsIgnoreCase("not op");

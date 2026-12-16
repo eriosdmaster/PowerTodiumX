@@ -18,7 +18,6 @@ import org.cloudburstmc.protocol.bedrock.data.ResourcePackResponse;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestChunkRadiusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket;
-import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.powertodium.data.BedrockRuntimeRegistries;
 import org.powertodium.protocol.BedrockPacketHeader;
 import org.powertodium.protocol.BedrockPacketWriter;
@@ -26,16 +25,22 @@ import org.powertodium.protocol.BedrockProtocolProfile;
 import org.powertodium.protocol.LoginPacketDecoder;
 import org.powertodium.server.auth.BedrockEncryptionSession;
 import org.powertodium.server.auth.BedrockLegacyChainAuthenticator;
+import org.powertodium.server.gameplay.BedrockGameplayPacketAdapter;
+import org.powertodium.server.gameplay.GameplayRuntime;
+import org.powertodium.server.gameplay.GameplayWorld;
+import org.powertodium.server.plugin.PhpPluginManager;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/** NetherNet transport with encrypted login, resource-pack negotiation, StartGame and chunk streaming. */
+/** NetherNet transport with encrypted login, protocol-2259 dispatch and gameplay session lifecycle. */
 public final class NetherNetTransport implements AutoCloseable {
     private static final Logger LOG=Logger.getLogger("PowerTodiumX/NetherNet");
     private static final BedrockCodec CODEC=Bedrock_v2259.CODEC;
@@ -44,10 +49,15 @@ public final class NetherNetTransport implements AutoCloseable {
     private final AtomicBoolean closed=new AtomicBoolean();
     private final BedrockLegacyChainAuthenticator authenticator=new BedrockLegacyChainAuthenticator();
     private final BedrockWorldBootstrap worldBootstrap;
+    private final GameplayRuntime gameplay;
+    private final GameplayWorld world;
+    private final PhpPluginManager plugins;
     private Channel server;
 
-    public NetherNetTransport(BedrockRuntimeRegistries registries)throws Exception{
+    public NetherNetTransport(BedrockRuntimeRegistries registries,GameplayRuntime gameplay,
+                              GameplayWorld world,PhpPluginManager plugins)throws Exception{
         this.worldBootstrap=new BedrockWorldBootstrap(registries);
+        this.gameplay=gameplay;this.world=world;this.plugins=plugins;
     }
 
     public void bind(InetSocketAddress address,String name,int maxPlayers,Path identityPem)throws Exception{
@@ -70,9 +80,13 @@ public final class NetherNetTransport implements AutoCloseable {
                             private boolean resourcePackStackSent,gameStarted,playerSpawnStatusSent;
                             private final Set<Long> sentChunks=new HashSet<>();
                             private BedrockLegacyChainAuthenticator.AuthenticatedIdentity player;
+                            private UUID sessionId;
+                            private BedrockGameplayPacketAdapter gameplayPackets;
                             private final org.powertodium.protocol.BedrockPacketDispatcher packetDispatcher =
-                                    new org.powertodium.protocol.BedrockPacketDispatcher(packet ->
-                                            LOG.fine("Decoded but not yet gameplay-handled packet: " + packet.getClass().getSimpleName()));
+                                    new org.powertodium.protocol.BedrockPacketDispatcher(packet -> {
+                                        if(gameplayPackets!=null&&gameplayPackets.handle(packet))return;
+                                        LOG.fine("Decoded packet not yet handled: "+packet.getClass().getSimpleName());
+                                    });
 
                             @Override protected void channelRead0(ChannelHandlerContext ctx,ByteBuf packet){
                                 try{
@@ -95,7 +109,6 @@ public final class NetherNetTransport implements AutoCloseable {
                                     ctx.channel().writeAndFlush(BedrockPacketWriter.playStatus(2));ctx.close();return;
                                 }
                                 networkSettingsSent=true;ctx.channel().writeAndFlush(BedrockPacketWriter.networkSettings());
-                                LOG.fine("Sent Bedrock 1.26.70 NetworkSettingsPacket");
                             }
                             private void handleLogin(ChannelHandlerContext ctx,ByteBuf body)throws Exception{
                                 if(!networkSettingsSent||loginSeen)throw new IllegalArgumentException("Login arrived before NetworkSettings or was repeated");
@@ -109,15 +122,9 @@ public final class NetherNetTransport implements AutoCloseable {
                                 BedrockEncryptionSession encryption=new BedrockEncryptionSession();
                                 ByteBuf handshake=encryption.createHandshakePacket();
                                 ctx.channel().writeAndFlush(handshake).addListener(future->{
-                                    if(!future.isSuccess()){
-                                        LOG.log(Level.WARNING,"Failed to send ServerToClientHandshake",future.cause());ctx.close();return;
-                                    }
-                                    try{
-                                        encryption.install(ctx,player.publicKey());encryptionReady=true;
-                                        LOG.info("ECDH P-384 and AES-256-CFB8 enabled for "+player.displayName());
-                                    }catch(Exception cryptoFailure){
-                                        LOG.log(Level.WARNING,"Could not initialise Bedrock encryption",cryptoFailure);ctx.close();
-                                    }
+                                    if(!future.isSuccess()){LOG.log(Level.WARNING,"Failed to send ServerToClientHandshake",future.cause());ctx.close();return;}
+                                    try{encryption.install(ctx,player.publicKey());encryptionReady=true;}
+                                    catch(Exception cryptoFailure){LOG.log(Level.WARNING,"Could not initialise Bedrock encryption",cryptoFailure);ctx.close();}
                                 });
                             }
                             private void handleClientHandshake(ChannelHandlerContext ctx,ByteBuf body)throws Exception{
@@ -125,30 +132,38 @@ public final class NetherNetTransport implements AutoCloseable {
                                     throw new IllegalArgumentException("Unexpected ClientToServerHandshakePacket");
                                 ctx.channel().writeAndFlush(BedrockPacketWriter.playStatus(0));
                                 worldBootstrap.sendResourcePacksInfo(ctx);
-                                LOG.info("Encrypted login complete; sent empty ResourcePacksInfo to "+player.displayName());
                             }
                             private void handleGamePacket(ChannelHandlerContext ctx,int packetId,ByteBuf body)throws Exception{
                                 BedrockPacket decoded=CODEC.tryDecode(CODEC.createHelper(),body,packetId,PacketRecipient.SERVER);
                                 packetDispatcher.dispatch(decoded);
                             }
+                            private void ensureGameplaySession(){
+                                if(sessionId!=null||player==null)return;
+                                sessionId=UUID.nameUUIDFromBytes(player.identity().getBytes(StandardCharsets.UTF_8));
+                                var spawn=new GameplayRuntime.Position(0.5,64,0.5,0,0);
+                                var session=gameplay.join(sessionId,player.xuid(),player.displayName(),spawn,false);
+                                if(session==null){sessionId=null;return;}
+                                gameplayPackets=new BedrockGameplayPacketAdapter(gameplay,sessionId,(name,command)->{
+                                    try{
+                                        String[] parts=command.replaceFirst("^/","").split("\\s+");
+                                        if(parts.length>0)plugins.dispatchCommand(parts[0],java.util.Map.of("name",name,"type","player","op",false),java.util.Arrays.asList(parts).subList(1,parts.length));
+                                    }catch(Exception e){LOG.log(Level.WARNING,"Command dispatch failed",e);}
+                                });
+                            }
                             private void handleResourcePackResponse(ChannelHandlerContext ctx,ResourcePackClientResponsePacket packet)throws Exception{
                                 ResourcePackResponse response=packet.getResponse();
                                 if(response==null)throw new IllegalArgumentException("ResourcePackClientResponse has no status");
                                 switch(response){
-                                    case CANCEL->{
-                                        ctx.channel().writeAndFlush(BedrockPacketWriter.disconnect("Resource pack negotiation was cancelled."));ctx.close();
-                                    }
+                                    case CANCEL->{ctx.channel().writeAndFlush(BedrockPacketWriter.disconnect("Resource pack negotiation was cancelled."));ctx.close();}
                                     case DOWNLOADING->{}
-                                    case DOWNLOADING_FINISHED->{
-                                        if(!resourcePackStackSent){worldBootstrap.sendResourcePackStack(ctx);resourcePackStackSent=true;}
-                                    }
+                                    case DOWNLOADING_FINISHED->{if(!resourcePackStackSent){worldBootstrap.sendResourcePackStack(ctx);resourcePackStackSent=true;}}
                                     case RESOURCE_PACK_STACK_FINISHED->{
                                         if(!resourcePackStackSent){worldBootstrap.sendResourcePackStack(ctx);resourcePackStackSent=true;}
                                         if(!gameStarted){
                                             worldBootstrap.sendStartGame(ctx);gameStarted=true;
-                                            worldBootstrap.sendSpawnChunk(ctx,0,0);sentChunks.add(chunkKey(0,0));
+                                            worldBootstrap.sendSpawnChunk(ctx,0,0);sentChunks.add(chunkKey(0,0));world.markChunkLoaded(0,0);
+                                            ensureGameplaySession();
                                             ctx.channel().writeAndFlush(BedrockPacketWriter.playStatus(3));playerSpawnStatusSent=true;
-                                            LOG.info("Sent StartGame, extracted registries and spawn chunk to "+player.displayName());
                                         }
                                     }
                                 }
@@ -158,18 +173,19 @@ public final class NetherNetTransport implements AutoCloseable {
                                 int radius=Math.max(2,Math.min(4,request.getChunkRadius()));
                                 worldBootstrap.sendChunkRadiusUpdated(ctx,radius);
                                 for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++){
-                                    long key=chunkKey(x,z);if(sentChunks.add(key))worldBootstrap.sendSpawnChunk(ctx,x,z);
+                                    long key=chunkKey(x,z);if(sentChunks.add(key)){worldBootstrap.sendSpawnChunk(ctx,x,z);world.markChunkLoaded(x,z);}
                                 }
                                 if(!playerSpawnStatusSent){ctx.channel().writeAndFlush(BedrockPacketWriter.playStatus(3));playerSpawnStatusSent=true;}
-                                LOG.fine("Streamed flat starter chunks at radius "+radius+" to "+player.displayName());
                             }
                             private long chunkKey(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
                             @Override public void channelActive(ChannelHandlerContext ctx)throws Exception{
-                                packetDispatcher.register(ResourcePackClientResponsePacket.class,
-                                        packet -> handleResourcePackResponse(ctx, packet));
-                                packetDispatcher.register(RequestChunkRadiusPacket.class,
-                                        packet -> handleChunkRadius(ctx, packet));
+                                packetDispatcher.register(ResourcePackClientResponsePacket.class,packet->handleResourcePackResponse(ctx,packet));
+                                packetDispatcher.register(RequestChunkRadiusPacket.class,packet->handleChunkRadius(ctx,packet));
                                 LOG.info("NetherNet channel active: "+ctx.channel().remoteAddress());super.channelActive(ctx);
+                            }
+                            @Override public void channelInactive(ChannelHandlerContext ctx)throws Exception{
+                                if(sessionId!=null)gameplay.quit(sessionId,"Disconnected");
+                                super.channelInactive(ctx);
                             }
                             @Override public void exceptionCaught(ChannelHandlerContext ctx,Throwable cause){
                                 LOG.log(Level.WARNING,"NetherNet child channel failed",cause);ctx.close();
@@ -178,13 +194,9 @@ public final class NetherNetTransport implements AutoCloseable {
                     }
                 });
         server=bootstrap.bind(address).sync().channel();
-        LOG.info("NetherNet bound at "+address+" for Bedrock "+BedrockProtocolProfile.GAME_VERSION
-                +" / protocol "+BedrockProtocolProfile.PROTOCOL_VERSION);
+        LOG.info("NetherNet bound at "+address+" for Bedrock "+BedrockProtocolProfile.GAME_VERSION+" / protocol "+BedrockProtocolProfile.PROTOCOL_VERSION);
     }
-    public void awaitClose()throws InterruptedException{
-        if(server==null)throw new IllegalStateException("NetherNet has not been bound");
-        server.closeFuture().sync();
-    }
+    public void awaitClose()throws InterruptedException{if(server==null)throw new IllegalStateException("NetherNet has not been bound");server.closeFuture().sync();}
     @Override public void close(){
         if(!closed.compareAndSet(false,true))return;
         if(server!=null)server.close().syncUninterruptibly();
