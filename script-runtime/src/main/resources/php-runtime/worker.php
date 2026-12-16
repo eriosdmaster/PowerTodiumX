@@ -75,6 +75,32 @@ namespace pocketmine\event\player {
         public function setMessage(string $m):void{$this->data["message"]=$m;}
     }
 }
+namespace pocketmine\event\block {
+    class BlockEvent extends \pocketmine\event\Event {
+        public function getBlock():array{return $this->data["block"]??[];}
+        public function getPlayer():\pocketmine\player\Player{return new \pocketmine\player\Player($this->data["player"]??[]);}
+    }
+    class BlockBreakEvent extends BlockEvent implements \pocketmine\event\Cancellable {
+        private bool $cancelled=false;
+        public function isCancelled():bool{return $this->cancelled;}
+        public function cancel():void{$this->cancelled=true;}
+    }
+    class BlockPlaceEvent extends BlockEvent implements \pocketmine\event\Cancellable {
+        private bool $cancelled=false;
+        public function isCancelled():bool{return $this->cancelled;}
+        public function cancel():void{$this->cancelled=true;}
+    }
+}
+namespace pocketmine\event\player {
+    class PlayerMoveEvent extends PlayerEvent implements \pocketmine\event\Cancellable {
+        private bool $cancelled=false;
+        public function isCancelled():bool{return $this->cancelled;}
+        public function cancel():void{$this->cancelled=true;}
+        public function getFrom():array{return $this->data["from"]??[];}
+        public function getTo():array{return $this->data["to"]??[];}
+    }
+    class PlayerTeleportEvent extends PlayerMoveEvent {}
+}
 namespace pocketmine\event\entity {
     class EntityEvent extends \pocketmine\event\Event { public function getEntity():array{return $this->data["entity"]??[];} }
     class EntitySpawnEvent extends EntityEvent {}
