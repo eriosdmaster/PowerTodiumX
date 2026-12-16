@@ -21,10 +21,12 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
     private final AtomicLong runtimeIds=new AtomicLong(10_000);
     private final Map<UUID,Long> actorRuntimeIds=new HashMap<>();
     private volatile Consumer<BedrockPacket> packetSink=packet->{};
+    private volatile java.util.function.BiConsumer<String,Map<String,Object>> eventSink=(event,data)->{};
     public GameplayEntityWorldAccess(GameplayWorld world,GameplayRuntime gameplay,EntityRuntime entities){
         this.world=Objects.requireNonNull(world);this.gameplay=Objects.requireNonNull(gameplay);this.entities=Objects.requireNonNull(entities);
     }
     public void setPacketSink(Consumer<BedrockPacket> sink){packetSink=sink==null?packet->{}:sink;}
+    public void setEventSink(java.util.function.BiConsumer<String,Map<String,Object>> sink){eventSink=sink==null?(event,data)->{}:sink;}
     @Override public boolean isPassable(int x,int y,int z){
         if(!world.isChunkLoaded(x>>4,z>>4)||!world.isInsideBuildHeight(y))return false;
         return !world.isSolid(new GameplayRuntime.BlockPosition(x,y,z));
@@ -60,11 +62,13 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
         packet.setPosition(Vector3f.from((float)actor.x(),(float)actor.y(),(float)actor.z()));
         packet.setVelocity(Vector3f.ZERO);packet.setRotation(Vector2f.from(0,0));
         packet.setHeadRotation(0);packet.setBodyRotation(0);packetSink.accept(packet);
+        eventSink.accept("entity.spawn",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier(),"x",actor.x(),"y",actor.y(),"z",actor.z(),"health",actor.health())));
     }
     @Override public void entityRemoved(EntityActor actor){
         if(actorRuntimeIds.remove(actor.id())==null)return;
         RemoveActorPacket packet=new RemoveActorPacket();packet.setTargetActorID(actor.id().getMostSignificantBits()&Long.MAX_VALUE);
         packetSink.accept(packet);
+        eventSink.accept("entity.death",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier(),"x",actor.x(),"y",actor.y(),"z",actor.z(),"health",actor.health())));
     }
     @Override public void executeAction(EntityActor actor,EntityInstance.Action action){
         switch(action.type()){

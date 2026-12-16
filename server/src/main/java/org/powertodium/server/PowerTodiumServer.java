@@ -92,6 +92,7 @@ public final class PowerTodiumServer {
                         case "block.place"->"pocketmine\\event\\block\\BlockPlaceEvent";
                         case "entity.damage"->"pocketmine\\event\\entity\\EntityDamageEvent";
                         case "entity.death"->"pocketmine\\event\\entity\\EntityDeathEvent";
+                        case "player.death"->"pocketmine\\event\\player\\PlayerDeathEvent";
                         default->null;
                     };
                     if(eventClass!=null&&!Set.of("player.move","player.teleport","block.break","block.place","entity.damage").contains(event))
@@ -104,6 +105,14 @@ public final class PowerTodiumServer {
             pluginManager.attachGameplay(gameplay,services);
             EntityRuntime entityRuntime=new EntityRuntime(entityRegistry,RandomGenerator.getDefault());
             GameplayEntityWorldAccess entityWorld=new GameplayEntityWorldAccess(world,gameplay,entityRuntime);
+            entityWorld.setEventSink((event,payload)->{
+                String eventClass=switch(event){
+                    case "entity.spawn"->"pocketmine\\event\\entity\\EntitySpawnEvent";
+                    case "entity.death"->"pocketmine\\event\\entity\\EntityDeathEvent";
+                    default->null;
+                };
+                if(eventClass!=null)try{pluginManager.dispatchEvent(eventClass,payload);}catch(Exception e){LOG.log(Level.WARNING,"PHP entity event failed",e);}
+            });
             pluginManager.attachEntities(entityRuntime,entityWorld);
             var loaded=pluginManager.load(plugins);
             LOG.info("PHP plugins enabled: "+loaded);

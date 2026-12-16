@@ -156,6 +156,9 @@ namespace pocketmine\event\player {
         public function getResponse():mixed{return $this->data["response"]??null;}
     }
 }
+namespace pocketmine\event\player {
+    class PlayerDeathEvent extends PlayerEvent {}
+}
 namespace pocketmine\event\entity {
     class EntityEvent extends \pocketmine\event\Event { public function getEntity():array{return $this->data["entity"]??[];} }
     class EntitySpawnEvent extends EntityEvent {}
