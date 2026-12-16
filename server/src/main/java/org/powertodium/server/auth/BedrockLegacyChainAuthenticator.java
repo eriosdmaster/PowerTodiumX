@@ -2,7 +2,6 @@ package org.powertodium.server.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.bitbucket.crypto.AlgorithmIdentifier;
 import org.jose4j.jws.JsonWebSignature;
 import org.powertodium.protocol.LoginPacketDecoder.LoginConnectionRequest;
 
