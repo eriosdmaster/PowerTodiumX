@@ -36,6 +36,7 @@ public final class PhpPluginManager implements AutoCloseable {
     private PhpPluginRuntime runtime;
     private GameplayRuntime gameplay;
     private volatile boolean currentEventCancelled;
+    private volatile java.util.function.BiConsumer<String,String> messageSender=(name,message)->{};
     private org.powertodium.server.gameplay.GameplayServices services;
     private org.powertodium.server.entity.EntityRuntime entityRuntime;
     private org.powertodium.server.entity.GameplayEntityWorldAccess entityWorld;
@@ -44,6 +45,7 @@ public final class PhpPluginManager implements AutoCloseable {
     public PhpPluginManager(Path dataRoot){this.dataRoot=dataRoot;}
     public void attachGameplay(GameplayRuntime gameplay,org.powertodium.server.gameplay.GameplayServices services){this.gameplay=gameplay;this.services=services;}
     public void attachEntities(org.powertodium.server.entity.EntityRuntime runtime,org.powertodium.server.entity.GameplayEntityWorldAccess world){this.entityRuntime=runtime;this.entityWorld=world;}
+    public void setMessageSender(java.util.function.BiConsumer<String,String> sender){this.messageSender=sender==null?(name,message)->{}:sender;}
 
     public List<String> load(Path pluginsDirectory)throws Exception{
         if(!Files.isDirectory(pluginsDirectory)){LOG.info("PHP plugins directory not found: "+pluginsDirectory);return List.of();}
@@ -125,7 +127,7 @@ public final class PhpPluginManager implements AutoCloseable {
             case "events.cancelled"->{currentEventCancelled|=args.path("cancelled").asBoolean(false);yield JSON.getNodeFactory().booleanNode(currentEventCancelled);}
             case "scheduler.currentTick"->JSON.getNodeFactory().numberNode(tick);
             case "sender.hasPermission"->JSON.getNodeFactory().booleanNode(senderHasPermission(args));
-            case "sender.sendMessage"->{LOG.info("[Message to "+args.path("name").asText()+"] "+args.path("message").asText());yield NullNode.getInstance();}
+            case "sender.sendMessage"->{String name=args.path("name").asText("Console"),message=args.path("message").asText();if(name.equalsIgnoreCase("Console"))LOG.info(message);else messageSender.accept(name,message);yield NullNode.getInstance();}
             case "server.name"->JSON.getNodeFactory().textNode("PowerTodiumX");
             case "server.version"->JSON.getNodeFactory().textNode("0.2.0-SNAPSHOT");
             case "server.onlinePlayers"->onlinePlayers();

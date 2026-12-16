@@ -26,6 +26,9 @@ import org.cloudburstmc.protocol.bedrock.packet.SetScorePacket;
 import org.cloudburstmc.protocol.bedrock.data.payload.scoreboard.ChangeFakePlayerScore;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
+import org.cloudburstmc.protocol.bedrock.data.TextPacketType;
+import org.cloudburstmc.protocol.bedrock.data.payload.text.MessageOnly;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NbtMap;
 import org.powertodium.data.BedrockRuntimeRegistries;
@@ -89,6 +92,14 @@ public final class NetherNetTransport implements AutoCloseable {
                 for(var ctx:playerChannels.values())if(ctx.channel().isActive())ctx.channel().writeAndFlush(encoded.retainedDuplicate());
                 encoded.release();
             }catch(Exception e){LOG.log(Level.WARNING,"Could not broadcast block update",e);}
+        });
+        this.plugins.setMessageSender((name,message)->{
+            GameplayRuntime.PlayerSession player=this.gameplay.player(name);if(player==null)return;
+            var ctx=playerChannels.get(player.id());if(ctx==null||!ctx.channel().isActive())return;
+            MessageOnly body=new MessageOnly();body.setMessage(message);
+            TextPacket packet=new TextPacket();packet.setMessageType(TextPacketType.RAW);packet.setSendersXUID("");packet.setBody(body);
+            try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
+            catch(Exception e){LOG.log(Level.WARNING,"Could not send PHP plugin message to "+name,e);}
         });
         this.services.setFormSender((playerId,form)->{
             var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
