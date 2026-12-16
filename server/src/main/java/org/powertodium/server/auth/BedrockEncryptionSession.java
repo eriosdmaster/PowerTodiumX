@@ -19,6 +19,7 @@ import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.spec.ECGenParameterSpec;
 import java.util.Base64;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -71,7 +72,7 @@ public final class BedrockEncryptionSession {
     private static Cipher cipher(int mode, byte[] key) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/CFB8/NoPadding");
         SecretKeySpec secret = new SecretKeySpec(key, "AES");
-        cipher.init(mode, secret, new IvParameterSpec(key));
+        cipher.init(mode, secret, new IvParameterSpec(Arrays.copyOf(key, 16)));
         return cipher;
     }
 
