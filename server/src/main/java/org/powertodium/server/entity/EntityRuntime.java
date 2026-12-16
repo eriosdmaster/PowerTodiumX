@@ -1,5 +1,6 @@
 package org.powertodium.server.entity;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -8,10 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 
-/**
- * Entity tick loop with target acquisition, bounded A* navigation, melee cooldowns,
- * and random stroll. World collision/damage are delegated to a world adapter.
- */
+/** Entity tick loop with target acquisition, bounded A* navigation, melee cooldowns and random stroll. */
 public final class EntityRuntime {
     private final EntityRegistry registry;
     private final Map<UUID,EntityActor> entities=new LinkedHashMap<>();
@@ -19,13 +17,20 @@ public final class EntityRuntime {
     private long tick;
 
     public EntityRuntime(EntityRegistry registry,RandomGenerator random){this.registry=registry;this.random=random;}
-
     public EntityActor spawn(String identifier,double x,double y,double z,EntityWorldAccess world){
         EntityInstance instance=registry.createForSpawn(identifier);
         EntityActor actor=new EntityActor(UUID.randomUUID(),instance,x,y,z);entities.put(actor.id(),actor);
-        if(instance.definition().events().containsKey("minecraft:entity_spawned"))
-            instance.triggerEvent("minecraft:entity_spawned",random,action->world.executeAction(actor,action));
-        world.entitySpawned(actor);return actor;
+        trigger(actor,"minecraft:entity_spawned",world);world.entitySpawned(actor);return actor;
+    }
+    public boolean damage(UUID id,double amount,EntityWorldAccess world){
+        EntityActor actor=entities.get(id);if(actor==null||!actor.alive()||amount<=0)return false;
+        actor.damage(amount);trigger(actor,"minecraft:entity_hurt",world);
+        if(!actor.alive()){trigger(actor,"minecraft:entity_die",world);remove(id,world);}
+        return true;
+    }
+    private void trigger(EntityActor actor,String event,EntityWorldAccess world){
+        if(actor.instance().definition().events().containsKey(event))
+            actor.instance().triggerEvent(event,random,action->world.executeAction(actor,action));
     }
     public boolean remove(UUID id,EntityWorldAccess world){EntityActor removed=entities.remove(id);if(removed==null)return false;world.entityRemoved(removed);return true;}
     public List<EntityActor> entities(){return List.copyOf(entities.values());}
@@ -35,16 +40,15 @@ public final class EntityRuntime {
     public void tick(EntityWorldAccess world){
         tick++;List<EntityActor> dead=new ArrayList<>();
         for(EntityActor actor:entities.values()){if(!actor.alive()){dead.add(actor);continue;}tickActor(actor,world);if(!actor.alive())dead.add(actor);}
-        for(EntityActor actor:dead)remove(actor.id(),world);
+        for(EntityActor actor:dead){trigger(actor,"minecraft:entity_die",world);remove(actor.id(),world);}
     }
-
     private void tickActor(EntityActor actor,EntityWorldAccess world){
         Map<String,com.fasterxml.jackson.databind.JsonNode> components=actor.instance().components();
         boolean hunts=components.containsKey("minecraft:behavior.nearest_attackable_target")||components.containsKey("minecraft:behavior.melee_attack");
         boolean wanders=components.containsKey("minecraft:behavior.random_stroll");
         EntityWorldAccess.LivingTarget target=findTarget(actor,world,hunts);
         if(target!=null){
-            actor.target(UUID.nameUUIDFromBytes(target.id().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            actor.target(UUID.nameUUIDFromBytes(target.id().getBytes(StandardCharsets.UTF_8)));
             double distance=distance(actor.x(),actor.z(),target.x(),target.z());
             if(distance<=1.6){
                 actor.path(List.of());
@@ -72,7 +76,6 @@ public final class EntityRuntime {
             followPath(actor);
         }
     }
-
     private EntityWorldAccess.LivingTarget findTarget(EntityActor actor,EntityWorldAccess world,boolean enabled){
         if(!enabled)return null;
         return world.livingTargets(actor.x(),actor.y(),actor.z(),16).stream()
