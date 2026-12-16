@@ -91,6 +91,8 @@ public final class PowerTodiumServer {
                 }
             },null);
             GameplayServices services=new GameplayServices(gameplay);
+            int recipesLoaded=services.loadRecipes(registries.get("recipes"));
+            LOG.info("Gameplay recipes loaded: "+recipesLoaded);
             pluginManager.attachGameplay(gameplay,services);
             var loaded=pluginManager.load(plugins);
             LOG.info("PHP plugins enabled: "+loaded);

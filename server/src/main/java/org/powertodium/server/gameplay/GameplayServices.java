@@ -1,6 +1,7 @@
 package org.powertodium.server.gameplay;
 
 import java.util.*;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 
@@ -65,6 +66,34 @@ public final class GameplayServices {
             c.slots[containerSlot]=newTarget;c.revision++;
             return true;
         }
+    }
+    /** Loads BedrockExtractor recipes; unsupported recipe schemas are skipped safely. */
+    public int loadRecipes(JsonNode root){
+        if(root==null||root.isMissingNode()||root.isNull())return 0;
+        JsonNode list=root.isArray()?root:root.path("recipes");
+        if(!list.isArray())return 0;
+        int loaded=0;
+        for(JsonNode node:list){
+            String id=node.path("recipe_id").asText(node.path("id").asText(""));
+            JsonNode ingredients=node.path("ingredients");
+            JsonNode output=node.path("result");
+            if(output.isArray()&&output.size()>0)output=output.get(0);
+            if(id.isBlank()||!ingredients.isArray()||!output.isObject())continue;
+            List<Ingredient> parsed=new ArrayList<>();
+            for(JsonNode ingredient:ingredients){
+                String item=ingredient.path("item").asText(ingredient.path("id").asText(""));
+                int count=ingredient.path("count").asInt(ingredient.path("quantity").asInt(1));
+                if(item.isBlank()||count<1||count>64){parsed.clear();break;}
+                parsed.add(new Ingredient(item,count));
+            }
+            String resultId=output.path("id").asText(output.path("item").asText(""));
+            int resultCount=output.path("count").asInt(1);
+            int damage=output.path("damage").asInt(0);
+            if(parsed.isEmpty()||resultId.isBlank()||resultCount<1||resultCount>64)continue;
+            try{registerRecipe(new Recipe(id,parsed,new GameplayRuntime.ItemStack(resultId,resultCount,Math.max(0,damage))));loaded++;}
+            catch(IllegalStateException ignored){}
+        }
+        return loaded;
     }
     public void registerRecipe(Recipe recipe){if(recipes.putIfAbsent(recipe.id(),recipe)!=null)throw new IllegalStateException("Duplicate recipe "+recipe.id());}
     public Collection<Recipe> recipes(){return List.copyOf(recipes.values());}
