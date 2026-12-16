@@ -13,6 +13,7 @@ public final class GameplayServices {
         public Recipe{if(id==null||id.isBlank()||ingredients==null||ingredients.isEmpty()||result==null)throw new IllegalArgumentException("Invalid recipe");ingredients=List.copyOf(ingredients);}
     }
     public record Form(UUID player,int id,String json){}
+    public interface ScoreboardSink{void display(UUID player,String objective,Map<String,Integer> scores);void clear(UUID player,String objective);}
     public record CommandResult(boolean handled,String message){}
 
     public static final class Container {
@@ -29,6 +30,7 @@ public final class GameplayServices {
 
     private final GameplayRuntime gameplay;
     private volatile java.util.function.BiConsumer<UUID,Form> formSender=(player,form)->{};
+    private volatile ScoreboardSink scoreboardSink=new ScoreboardSink(){public void display(UUID p,String o,Map<String,Integer>s){}public void clear(UUID p,String o){}};
     private final Map<UUID,Container> containers=new ConcurrentHashMap<>();
     private final Map<String,Recipe> recipes=new ConcurrentHashMap<>();
     private final Map<String,Map<String,Integer>> scores=new ConcurrentHashMap<>();
@@ -38,6 +40,7 @@ public final class GameplayServices {
 
     public GameplayServices(GameplayRuntime gameplay){this.gameplay=Objects.requireNonNull(gameplay);}
     public void setFormSender(java.util.function.BiConsumer<UUID,Form> sender){this.formSender=sender==null?(player,form)->{}:sender;}
+    public void setScoreboardSink(ScoreboardSink sink){this.scoreboardSink=sink==null?new ScoreboardSink(){public void display(UUID p,String o,Map<String,Integer>s){}public void clear(UUID p,String o){}}:sink;}
     public Container createContainer(UUID id,int size){
         if(size<1||size>54)throw new IllegalArgumentException("Container size must be 1..54");
         Container c=new Container(Objects.requireNonNull(id),size);
@@ -83,14 +86,15 @@ public final class GameplayServices {
     public void setScore(String objective,String entry,int score){
         if(objective==null||objective.isBlank()||entry==null||entry.isBlank())throw new IllegalArgumentException("Objective and entry are required");
         scores.computeIfAbsent(objective,k->new ConcurrentHashMap<>()).put(entry,score);
+        for(var shown:displayedObjectives.entrySet())if(shown.getValue().equals(objective))scoreboardSink.display(shown.getKey(),objective,objective(objective));
     }
     public Map<String,Integer> objective(String objective){return Map.copyOf(scores.getOrDefault(objective,Map.of()));}
     public void displayObjective(UUID player,String objective){
         if(!scores.containsKey(objective))throw new IllegalArgumentException("Unknown objective "+objective);
-        displayedObjectives.put(player,objective);
+        displayedObjectives.put(player,objective);scoreboardSink.display(player,objective,objective(objective));
     }
     public String displayedObjective(UUID player){return displayedObjectives.get(player);}
-    public void clearObjective(UUID player){displayedObjectives.remove(player);}
+    public void clearObjective(UUID player){String old=displayedObjectives.remove(player);if(old!=null)scoreboardSink.clear(player,old);}
 
     public Form openForm(UUID player,int formId,String json){
         if(gameplay.player(player)==null||formId<0||json==null||json.length()>65536)throw new IllegalArgumentException("Invalid form");

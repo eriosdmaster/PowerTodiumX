@@ -20,6 +20,10 @@ import org.cloudburstmc.protocol.bedrock.packet.RequestChunkRadiusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetDisplayObjectivePacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetScorePacket;
+import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
+import org.cloudburstmc.protocol.bedrock.data.ScoreInfo;
 import org.powertodium.data.BedrockRuntimeRegistries;
 import org.powertodium.protocol.BedrockPacketHeader;
 import org.powertodium.protocol.BedrockPacketWriter;
@@ -69,6 +73,27 @@ public final class NetherNetTransport implements AutoCloseable {
             ModalFormRequestPacket packet=new ModalFormRequestPacket();packet.setFormId(form.id());packet.setFormData(form.json());
             try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
             catch(Exception e){LOG.log(Level.WARNING,"Could not send Bedrock form to "+playerId,e);}
+        });
+        this.services.setScoreboardSink(new GameplayServices.ScoreboardSink(){
+            @Override public void display(UUID playerId,String objective,java.util.Map<String,Integer> values){
+                var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
+                SetDisplayObjectivePacket display=new SetDisplayObjectivePacket();
+                display.setDisplaySlot("sidebar");display.setObjectiveId(objective);display.setDisplayName(objective);
+                display.setCriteria("dummy");display.setSortOrder(0);
+                try{
+                    ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(display));
+                    SetScorePacket scores=new SetScorePacket();scores.setAction(SetScorePacket.Action.SET);
+                    java.util.List<ScoreInfo> infos=new java.util.ArrayList<>();
+                    values.forEach((entry,score)->infos.add(new ScoreInfo(Integer.toUnsignedLong(entry.hashCode()),objective,score,entry)));
+                    scores.setInfos(infos);ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(scores));
+                }catch(Exception e){LOG.log(Level.WARNING,"Could not update scoreboard "+objective+" for "+playerId,e);}
+            }
+            @Override public void clear(UUID playerId,String objective){
+                var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
+                RemoveObjectivePacket packet=new RemoveObjectivePacket();packet.setObjectiveId(objective);
+                try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
+                catch(Exception e){LOG.log(Level.WARNING,"Could not remove scoreboard "+objective+" for "+playerId,e);}
+            }
         });
     }
 
