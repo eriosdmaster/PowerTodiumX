@@ -38,6 +38,26 @@ class LoginPacketDecoderTest {
     }
 
     @Test
+    void decodesModernFranchiseTokenWithoutCertificateChain() throws Exception {
+        String envelope = "{\\"AuthenticationType\\":0,\\"Token\\":\\"signed.multiplayer.token\\"}";
+        byte[] clientJwt = "client.header.signature".getBytes(StandardCharsets.UTF_8);
+        byte[] envelopeBytes = envelope.getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream request = new ByteArrayOutputStream();
+        DataOutputStream little = new DataOutputStream(request);
+        writeLittleInt(little, envelopeBytes.length);
+        little.write(envelopeBytes);
+        writeLittleInt(little, clientJwt.length);
+        little.write(clientJwt);
+
+        LoginPacketDecoder.LoginConnectionRequest decoded =
+                LoginPacketDecoder.decodeConnectionRequest(request.toByteArray());
+        assertTrue(decoded.chain().isEmpty());
+        assertEquals(0, decoded.authenticationType());
+        assertEquals("signed.multiplayer.token", decoded.token());
+        assertEquals("client.header.signature", decoded.clientDataJwt());
+    }
+
+    @Test
     void rejectsTrailingBytesInOuterLoginPacket() throws Exception {
         ByteBuffer packet = ByteBuffer.allocate(10).order(ByteOrder.BIG_ENDIAN);
         packet.putInt(2259).put((byte) 1).put(new byte[]{0,0,0,0}).put((byte) 9).flip();
