@@ -58,7 +58,7 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
         packet.setTargetActorID(actor.id().getMostSignificantBits()&Long.MAX_VALUE);
         packet.setTargetRuntimeID(runtimeId);packet.setActorType(actor.identifier());
         packet.setPosition(Vector3f.from((float)actor.x(),(float)actor.y(),(float)actor.z()));
-        packet.setVelocity(Vector3f.ZERO);packet.setRotation(Vector2f.ZERO);
+        packet.setVelocity(Vector3f.ZERO);packet.setRotation(Vector2f.from(0,0));
         packet.setHeadRotation(0);packet.setBodyRotation(0);packetSink.accept(packet);
     }
     @Override public void entityRemoved(EntityActor actor){
