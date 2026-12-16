@@ -28,6 +28,7 @@ public final class GameplayServices {
     }
 
     private final GameplayRuntime gameplay;
+    private volatile java.util.function.BiConsumer<UUID,Form> formSender=(player,form)->{};
     private final Map<UUID,Container> containers=new ConcurrentHashMap<>();
     private final Map<String,Recipe> recipes=new ConcurrentHashMap<>();
     private final Map<String,Map<String,Integer>> scores=new ConcurrentHashMap<>();
@@ -36,6 +37,7 @@ public final class GameplayServices {
     private final Map<String,Command> commands=new ConcurrentHashMap<>();
 
     public GameplayServices(GameplayRuntime gameplay){this.gameplay=Objects.requireNonNull(gameplay);}
+    public void setFormSender(java.util.function.BiConsumer<UUID,Form> sender){this.formSender=sender==null?(player,form)->{}:sender;}
     public Container createContainer(UUID id,int size){
         if(size<1||size>54)throw new IllegalArgumentException("Container size must be 1..54");
         Container c=new Container(Objects.requireNonNull(id),size);
@@ -92,7 +94,7 @@ public final class GameplayServices {
 
     public Form openForm(UUID player,int formId,String json){
         if(gameplay.player(player)==null||formId<0||json==null||json.length()>65536)throw new IllegalArgumentException("Invalid form");
-        Form form=new Form(player,formId,json);forms.computeIfAbsent(player,k->new ConcurrentHashMap<>()).put(formId,form);return form;
+        Form form=new Form(player,formId,json);forms.computeIfAbsent(player,k->new ConcurrentHashMap<>()).put(formId,form);formSender.accept(player,form);return form;
     }
     public Form consumeFormResponse(UUID player,int formId){
         Map<Integer,Form> playerForms=forms.get(player);if(playerForms==null)return null;

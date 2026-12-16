@@ -18,6 +18,8 @@ import org.cloudburstmc.protocol.bedrock.data.ResourcePackResponse;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestChunkRadiusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
 import org.powertodium.data.BedrockRuntimeRegistries;
 import org.powertodium.protocol.BedrockPacketHeader;
 import org.powertodium.protocol.BedrockPacketWriter;
@@ -37,6 +39,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -54,12 +57,19 @@ public final class NetherNetTransport implements AutoCloseable {
     private final GameplayWorld world;
     private final PhpPluginManager plugins;
     private final GameplayServices services;
+    private final java.util.Map<UUID,io.netty.channel.ChannelHandlerContext> playerChannels=new ConcurrentHashMap<>();
     private Channel server;
 
     public NetherNetTransport(BedrockRuntimeRegistries registries,GameplayRuntime gameplay,
                               GameplayWorld world,PhpPluginManager plugins,GameplayServices services)throws Exception{
         this.worldBootstrap=new BedrockWorldBootstrap(registries);
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;
+        this.services.setFormSender((playerId,form)->{
+            var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
+            ModalFormRequestPacket packet=new ModalFormRequestPacket();packet.setFormId(form.id());packet.setFormData(form.json());
+            try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
+            catch(Exception e){LOG.log(Level.WARNING,"Could not send Bedrock form to "+playerId,e);}
+        });
     }
 
     public void bind(InetSocketAddress address,String name,int maxPlayers,Path identityPem)throws Exception{
@@ -86,6 +96,7 @@ public final class NetherNetTransport implements AutoCloseable {
                             private BedrockGameplayPacketAdapter gameplayPackets;
                             private final org.powertodium.protocol.BedrockPacketDispatcher packetDispatcher =
                                     new org.powertodium.protocol.BedrockPacketDispatcher(packet -> {
+                                        if(packet instanceof ModalFormResponsePacket response){handleFormResponse(response);return;}
                                         if(gameplayPackets!=null&&gameplayPackets.handle(packet))return;
                                         LOG.fine("Decoded packet not yet handled: "+packet.getClass().getSimpleName());
                                     });
@@ -139,12 +150,23 @@ public final class NetherNetTransport implements AutoCloseable {
                                 BedrockPacket decoded=CODEC.tryDecode(CODEC.createHelper(),body,packetId,PacketRecipient.SERVER);
                                 packetDispatcher.dispatch(decoded);
                             }
+                            private void handleFormResponse(ModalFormResponsePacket response){
+                                if(sessionId==null)return;
+                                var form=services.consumeFormResponse(sessionId,response.getFormId());
+                                if(form==null)return;
+                                try{
+                                    plugins.dispatchEvent("pocketmine\event\player\PlayerFormRespondedEvent",
+                                            java.util.Map.of("player",java.util.Map.of("name",player.displayName(),"xuid",player.xuid(),"uuid",sessionId.toString(),"op",false,"world","world"),
+                                                    "formId",response.getFormId(),"response",response.getFormData()==null?"null":response.getFormData()));
+                                }catch(Exception e){LOG.log(Level.WARNING,"PHP form response event failed",e);}
+                            }
                             private void ensureGameplaySession(){
                                 if(sessionId!=null||player==null)return;
                                 sessionId=UUID.nameUUIDFromBytes(player.identity().getBytes(StandardCharsets.UTF_8));
                                 var spawn=new GameplayRuntime.Position(0.5,64,0.5,0,0);
                                 var session=gameplay.join(sessionId,player.xuid(),player.displayName(),spawn,false);
                                 if(session==null){sessionId=null;return;}
+                                playerChannels.put(sessionId,ctx);
                                 gameplayPackets=new BedrockGameplayPacketAdapter(gameplay,sessionId,(name,command)->{
                                     try{
                                         String[] parts=command.replaceFirst("^/","").split("\\s+");
@@ -186,7 +208,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                 LOG.info("NetherNet channel active: "+ctx.channel().remoteAddress());super.channelActive(ctx);
                             }
                             @Override public void channelInactive(ChannelHandlerContext ctx)throws Exception{
-                                if(sessionId!=null)gameplay.quit(sessionId,"Disconnected");
+                                if(sessionId!=null){playerChannels.remove(sessionId);services.closeForms(sessionId);gameplay.quit(sessionId,"Disconnected");}
                                 super.channelInactive(ctx);
                             }
                             @Override public void exceptionCaught(ChannelHandlerContext ctx,Throwable cause){

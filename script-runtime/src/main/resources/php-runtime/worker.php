@@ -101,6 +101,12 @@ namespace pocketmine\event\player {
     }
     class PlayerTeleportEvent extends PlayerMoveEvent {}
 }
+namespace pocketmine\event\player {
+    class PlayerFormRespondedEvent extends PlayerEvent {
+        public function getFormId():int{return (int)($this->data["formId"]??-1);}
+        public function getResponse():mixed{return $this->data["response"]??null;}
+    }
+}
 namespace pocketmine\event\entity {
     class EntityEvent extends \pocketmine\event\Event { public function getEntity():array{return $this->data["entity"]??[];} }
     class EntitySpawnEvent extends EntityEvent {}
