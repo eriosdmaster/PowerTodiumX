@@ -25,6 +25,17 @@ namespace pocketmine\scoreboard {
         }
     }
 }
+namespace pocketmine\entity {
+    final class EntityAPI {
+        public static function spawn(string $identifier,float $x,float $y,float $z):?string {
+            $id=\ptx_call("entity.spawn",["identifier"=>$identifier,"x"=>$x,"y"=>$y,"z"=>$z]);
+            return is_string($id)?$id:null;
+        }
+        public static function damage(string $id,float $amount):bool {
+            return (bool)\ptx_call("entity.damage",["id"=>$id,"amount"=>$amount]);
+        }
+    }
+}
 namespace pocketmine\crafting {
     final class CraftingAPI {
         public static function craft(\pocketmine\player\Player $player,string $recipe):bool {

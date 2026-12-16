@@ -37,10 +37,13 @@ public final class PhpPluginManager implements AutoCloseable {
     private GameplayRuntime gameplay;
     private volatile boolean currentEventCancelled;
     private org.powertodium.server.gameplay.GameplayServices services;
+    private org.powertodium.server.entity.EntityRuntime entityRuntime;
+    private org.powertodium.server.entity.GameplayEntityWorldAccess entityWorld;
     private long tick;
 
     public PhpPluginManager(Path dataRoot){this.dataRoot=dataRoot;}
     public void attachGameplay(GameplayRuntime gameplay,org.powertodium.server.gameplay.GameplayServices services){this.gameplay=gameplay;this.services=services;}
+    public void attachEntities(org.powertodium.server.entity.EntityRuntime runtime,org.powertodium.server.entity.GameplayEntityWorldAccess world){this.entityRuntime=runtime;this.entityWorld=world;}
 
     public List<String> load(Path pluginsDirectory)throws Exception{
         if(!Files.isDirectory(pluginsDirectory)){LOG.info("PHP plugins directory not found: "+pluginsDirectory);return List.of();}
@@ -135,6 +138,8 @@ public final class PhpPluginManager implements AutoCloseable {
             case "scoreboard.set"->{if(services!=null)services.setScore(args.path("objective").asText(),args.path("entry").asText(),args.path("score").asInt());yield NullNode.getInstance();}
             case "scoreboard.display"->{if(services!=null)services.displayObjective(playerId(args),args.path("objective").asText());yield NullNode.getInstance();}
             case "scoreboard.clear"->{if(services!=null)services.clearObjective(playerId(args));yield NullNode.getInstance();}
+            case "entity.spawn"->spawnEntity(args);
+            case "entity.damage"->JSON.getNodeFactory().booleanNode(damageEntity(args));
             default->throw new IllegalArgumentException("Unsupported PHP host API call: "+method);
         };
     }
@@ -175,6 +180,17 @@ public final class PhpPluginManager implements AutoCloseable {
         var p=gameplay.player(args.path("name").asText());if(p==null)return JSON.getNodeFactory().numberNode(-1);
         int id=args.path("formId").asInt();if(id<0)return JSON.getNodeFactory().numberNode(-1);
         services.openForm(p.id(),id,args.path("json").asText("{}"));return JSON.getNodeFactory().numberNode(id);
+    }
+    private JsonNode spawnEntity(JsonNode args){
+        if(entityRuntime==null||entityWorld==null)return NullNode.getInstance();
+        String identifier=args.path("identifier").asText("");if(identifier.isBlank())return NullNode.getInstance();
+        var actor=entityRuntime.spawn(identifier,args.path("x").asDouble(),args.path("y").asDouble(),args.path("z").asDouble(),entityWorld);
+        return JSON.getNodeFactory().textNode(actor.id().toString());
+    }
+    private boolean damageEntity(JsonNode args){
+        if(entityRuntime==null||entityWorld==null)return false;
+        try{return entityRuntime.damage(java.util.UUID.fromString(args.path("id").asText()),args.path("amount").asDouble(),entityWorld);}
+        catch(IllegalArgumentException e){return false;}
     }
     private boolean hasPermission(String permission,boolean console,boolean op){
         if(console||op)return true;String fallback=permissionDefaults.getOrDefault(key(permission),"op");

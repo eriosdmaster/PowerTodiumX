@@ -7,6 +7,12 @@ import org.powertodium.data.GameDataLoader;
 import org.powertodium.data.GameDataSet;
 import org.powertodium.protocol.BedrockProtocolProfile;
 import org.powertodium.server.entity.EntityBehaviorPackLoader;
+import org.powertodium.server.entity.EntityRegistry;
+import org.powertodium.server.entity.EntityComponentRegistry;
+import org.powertodium.server.entity.EntitySpawnRuleRegistry;
+import org.powertodium.server.entity.EntityRuntime;
+import org.powertodium.server.entity.GameplayEntityWorldAccess;
+import java.util.random.RandomGenerator;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayServices;
@@ -54,8 +60,10 @@ public final class PowerTodiumServer {
         LOG.info("Vanilla registry entries: block states="+registries.blockCount()+", items="+registries.entryCount("itemPalette")
                 +", biomes="+registries.entryCount("biomes")+", recipes="+registries.entryCount("recipes")
                 +", creative items="+registries.entryCount("creativeItems"));
+        EntityRegistry entityRegistry=new EntityRegistry(new EntityComponentRegistry(),new EntitySpawnRuleRegistry());
         if(behaviorPacks!=null){
             EntityBehaviorPackLoader.LoadResult loaded=new EntityBehaviorPackLoader().load(behaviorPacks);
+            entityRegistry=loaded.registry();
             LOG.info("Loaded behavior packs: entities="+loaded.entityFiles()+", spawn rules="+loaded.spawnRuleFiles());
             loaded.warnings().forEach(w->LOG.warning("Behavior pack: "+w));
         }
@@ -94,11 +102,14 @@ public final class PowerTodiumServer {
             int recipesLoaded=services.loadRecipes(registries.get("recipes"));
             LOG.info("Gameplay recipes loaded: "+recipesLoaded);
             pluginManager.attachGameplay(gameplay,services);
+            EntityRuntime entityRuntime=new EntityRuntime(entityRegistry,RandomGenerator.getDefault());
+            GameplayEntityWorldAccess entityWorld=new GameplayEntityWorldAccess(world,gameplay,entityRuntime);
+            pluginManager.attachEntities(entityRuntime,entityWorld);
             var loaded=pluginManager.load(plugins);
             LOG.info("PHP plugins enabled: "+loaded);
             pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
-            scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
+            scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.syncActors();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
             try(NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services)){
                 transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
                 transport.awaitClose();
