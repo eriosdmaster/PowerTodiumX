@@ -92,7 +92,8 @@ public final class BedrockGameplayPacketAdapter {
             int slot=(int)number(action,"getSlot");
             GameplayRuntime.ItemStack from=stack(first(action,"getFromItem"));
             GameplayRuntime.ItemStack to=stack(first(action,"getToItem"));
-            if(expected.putIfAbsent(slot,from)!=null)return false;
+            if(expected.containsKey(slot))return false;
+            expected.put(slot,from);
             updates.put(slot,to);
         }
         return !updates.isEmpty()&&gameplay.applyInventoryTransaction(playerId,expected,updates);

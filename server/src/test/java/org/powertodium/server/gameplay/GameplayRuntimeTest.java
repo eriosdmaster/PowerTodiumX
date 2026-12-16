@@ -30,6 +30,17 @@ class GameplayRuntimeTest {
         assertEquals("minecraft:dirt",world.block(pos).identifier());
         assertTrue(game.removeItem(id,"minecraft:dirt",3));
     }
+    @Test void inventoryTransactionChecksAllSourceSlotsBeforeApplying(){
+        World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
+        UUID id=UUID.randomUUID();game.join(id,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        game.setSlot(id,0,new GameplayRuntime.ItemStack("minecraft:stone",5,0));
+        Map<Integer,GameplayRuntime.ItemStack> expected=Map.of(0,new GameplayRuntime.ItemStack("minecraft:stone",5,0));
+        Map<Integer,GameplayRuntime.ItemStack> updates=Map.of(0,new GameplayRuntime.ItemStack("minecraft:stone",2,0),1,new GameplayRuntime.ItemStack("minecraft:stone",3,0));
+        assertTrue(game.applyInventoryTransaction(id,expected,updates));
+        assertEquals(2,game.player(id).inventory().get(0).count());
+        assertEquals(3,game.player(id).inventory().get(1).count());
+        assertFalse(game.applyInventoryTransaction(id,expected,updates));
+    }
     @Test void damageCanKillAndRemoveEntity(){
         World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
         UUID id=UUID.randomUUID();assertTrue(game.spawnEntity("minecraft:pig",id,new GameplayRuntime.Position(0,64,0,0,0),10));
