@@ -88,11 +88,11 @@ public final class GameplayRuntime {
         if(players.values().stream().anyMatch(p->p.xuid.equals(xuid)&&p.connected))throw new IllegalStateException("XUID already online");
         PlayerSession p=new PlayerSession(id,xuid==null?"":xuid,name,spawn,operator);
         if(events.cancel("player.join",Map.of("player",name)))return null;
-        players.put(id,p);emit("player.join",Map.of("player",name,"xuid",p.xuid));return p;
+        players.put(id,p);emit("player.join",Map.of("player",playerPayload(p),"joinMessage",""));return p;
     }
     public synchronized boolean quit(UUID id,String reason){
         PlayerSession p=players.remove(id);if(p==null)return false;p.connected=false;
-        emit("player.quit",Map.of("player",p.name,"reason",reason==null?"":reason));return true;
+        emit("player.quit",Map.of("player",playerPayload(p),"reason",reason==null?"":reason));return true;
     }
     public PlayerSession player(UUID id){return players.get(id);}
     public PlayerSession player(String name){return players.values().stream().filter(p->p.name.equalsIgnoreCase(name)).findFirst().orElse(null);}
@@ -111,7 +111,7 @@ public final class GameplayRuntime {
         if(old.distanceSquared(requested)>maxDistanceSquared||!world.canMove(old,requested))return false;
         if(events.cancel("player.move",Map.of("player",p.name,"from",old,"to",requested)))return false;
         p.position=requested;p.lastMovementTick=tick;world.broadcastPosition(id,requested);
-        emit("player.move",Map.of("player",p.name,"x",requested.x(),"y",requested.y(),"z",requested.z()));
+        emit("player.move",Map.of("player",playerPayload(p),"from",Map.of("x",old.x(),"y",old.y(),"z",old.z()),"to",Map.of("x",requested.x(),"y",requested.y(),"z",requested.z())));
         return true;
     }
     public synchronized boolean teleport(UUID id,Position destination){
@@ -120,7 +120,7 @@ public final class GameplayRuntime {
         if(!world.isChunkLoaded(cx,cz)||!world.isInsideBuildHeight((int)Math.floor(destination.y())))return false;
         if(events.cancel("player.teleport",Map.of("player",p.name,"to",destination)))return false;
         p.position=destination;world.broadcastPosition(id,destination);
-        emit("player.teleport",Map.of("player",p.name,"x",destination.x(),"y",destination.y(),"z",destination.z()));return true;
+        emit("player.teleport",Map.of("player",playerPayload(p),"to",Map.of("x",destination.x(),"y",destination.y(),"z",destination.z())));return true;
     }
 
     public synchronized boolean setSlot(UUID id,int slot,ItemStack stack){
@@ -169,7 +169,7 @@ public final class GameplayRuntime {
     public synchronized boolean breakBlock(UUID id,BlockPosition pos){
         PlayerSession p=players.get(id);if(p==null||pos==null||!validBlockTarget(p,pos)||!world.isSolid(pos))return false;
         if(events.cancel("block.break",Map.of("player",p.name,"x",pos.x(),"y",pos.y(),"z",pos.z())))return false;
-        world.setBlock(pos,air);world.broadcastBlock(pos,air);emit("block.break",Map.of("player",p.name,"x",pos.x(),"y",pos.y(),"z",pos.z()));return true;
+        world.setBlock(pos,air);world.broadcastBlock(pos,air);emit("block.break",Map.of("player",playerPayload(p),"block",Map.of("x",pos.x(),"y",pos.y(),"z",pos.z())));return true;
     }
     public synchronized boolean placeBlock(UUID id,BlockPosition pos,BlockState state,String requiredItem){
         PlayerSession p=players.get(id);if(p==null||pos==null||state==null||state.identifier().equals("minecraft:air")
@@ -179,7 +179,7 @@ public final class GameplayRuntime {
             if(requiredItem!=null)addItem(id,new ItemStack(requiredItem,1,0));return false;
         }
         world.setBlock(pos,state);world.broadcastBlock(pos,state);
-        emit("block.place",Map.of("player",p.name,"x",pos.x(),"y",pos.y(),"z",pos.z(),"block",state.identifier()));return true;
+        emit("block.place",Map.of("player",playerPayload(p),"block",Map.of("x",pos.x(),"y",pos.y(),"z",pos.z(),"type",state.identifier())));return true;
     }
     private boolean validBlockTarget(PlayerSession p,BlockPosition pos){
         if(!world.isInsideBuildHeight(pos.y())||!world.isChunkLoaded(pos.x()>>4,pos.z()>>4)||!world.canInteract(p.id,pos))return false;
@@ -207,6 +207,10 @@ public final class GameplayRuntime {
     public synchronized void tick(){tick++;}
     public long currentTick(){return tick;}
     public void dispatchPluginEvent(String event,Map<String,Object> data){phpEvents.accept(event,Map.copyOf(data));}
+    private Map<String,Object> playerPayload(PlayerSession p){
+        return Map.of("name",p.name,"xuid",p.xuid,"uuid",p.id.toString(),"op",p.operator,"world","world",
+                "health",p.health,"x",p.position.x(),"y",p.position.y(),"z",p.position.z());
+    }
     private void syncInventory(PlayerSession p){world.broadcastInventory(p.id,p.inventory());}
     private void emit(String event,Map<String,Object> data){events.dispatch(event,data);phpEvents.accept(event,Map.copyOf(data));}
 }
