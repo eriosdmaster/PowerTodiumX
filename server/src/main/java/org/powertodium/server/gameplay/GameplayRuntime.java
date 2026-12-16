@@ -127,6 +127,21 @@ public final class GameplayRuntime {
         PlayerSession p=players.get(id);if(p==null||slot<0||slot>=p.inventory.length)return false;
         p.inventory[slot]=stack;syncInventory(p);return true;
     }
+    /** Applies a complete client inventory transaction only when every source slot still matches. */
+    public synchronized boolean applyInventoryTransaction(UUID id,Map<Integer,ItemStack> expected,Map<Integer,ItemStack> updates){
+        PlayerSession p=players.get(id);if(p==null||expected==null||updates==null||updates.isEmpty())return false;
+        for(var entry:expected.entrySet()){
+            int slot=entry.getKey();if(slot<0||slot>=p.inventory.length||!Objects.equals(p.inventory[slot],entry.getValue()))return false;
+        }
+        for(var entry:updates.entrySet()){
+            int slot=entry.getKey();ItemStack stack=entry.getValue();
+            if(slot<0||slot>=p.inventory.length)return false;
+            if(stack!=null&&(stack.count()<1||stack.count()>64))return false;
+        }
+        updates.forEach((slot,stack)->p.inventory[slot]=stack);
+        syncInventory(p);return true;
+    }
+
     public synchronized boolean addItem(UUID id,ItemStack incoming){
         PlayerSession p=players.get(id);if(p==null||incoming==null)return false;
         int remaining=incoming.count();

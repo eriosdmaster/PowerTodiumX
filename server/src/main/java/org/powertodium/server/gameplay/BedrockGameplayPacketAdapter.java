@@ -77,12 +77,36 @@ public final class BedrockGameplayPacketAdapter {
     }
 
     private boolean inventoryTransaction(Object packet)throws ReflectiveOperationException {
-        // Inventory actions require a complete transaction decode and validation.
-        // Do not apply partial client-supplied slot changes here.
-        Object type=first(packet,"getTransactionType");
-        LOG.fine("Received inventory transaction "+(type==null?"unknown":type.toString())+
-                "; awaiting validated action conversion");
-        return false;
+        Object raw=first(packet,"getActions");
+        if(!(raw instanceof Iterable<?> actions))return false;
+        java.util.Map<Integer,GameplayRuntime.ItemStack> expected=new java.util.LinkedHashMap<>();
+        java.util.Map<Integer,GameplayRuntime.ItemStack> updates=new java.util.LinkedHashMap<>();
+        for(Object action:actions){
+            Object source=first(action,"getSource");
+            if(source==null)return false;
+            Object sourceType=first(source,"getType");
+            Object container=first(source,"getContainerId");
+            String sourceName=String.valueOf(sourceType).toUpperCase(Locale.ROOT);
+            String containerName=String.valueOf(container).toUpperCase(Locale.ROOT);
+            if(!sourceName.contains("CONTAINER")||!(containerName.contains("INVENTORY")||"0".equals(containerName)))return false;
+            int slot=(int)number(action,"getSlot");
+            GameplayRuntime.ItemStack from=stack(first(action,"getFromItem"));
+            GameplayRuntime.ItemStack to=stack(first(action,"getToItem"));
+            if(expected.putIfAbsent(slot,from)!=null)return false;
+            updates.put(slot,to);
+        }
+        return !updates.isEmpty()&&gameplay.applyInventoryTransaction(playerId,expected,updates);
+    }
+
+    private static GameplayRuntime.ItemStack stack(Object item)throws ReflectiveOperationException{
+        if(item==null)return null;
+        int count=(int)number(item,"getCount");if(count<=0)return null;
+        Object definition=first(item,"getDefinition");
+        if(definition==null)return null;
+        Object identifier=first(definition,"getIdentifier");
+        if(identifier==null)return null;
+        int damage=(int)number(item,"getDamage");
+        return new GameplayRuntime.ItemStack(identifier.toString(),count,Math.max(0,damage));
     }
 
     private boolean interact(Object packet)throws ReflectiveOperationException {
