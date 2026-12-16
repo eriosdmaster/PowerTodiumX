@@ -35,10 +35,11 @@ public final class PhpPluginManager implements AutoCloseable {
     private final Map<String,String> permissionDefaults=new LinkedHashMap<>();
     private PhpPluginRuntime runtime;
     private GameplayRuntime gameplay;
+    private org.powertodium.server.gameplay.GameplayServices services;
     private long tick;
 
     public PhpPluginManager(Path dataRoot){this.dataRoot=dataRoot;}
-    public void attachGameplay(GameplayRuntime gameplay){this.gameplay=gameplay;}
+    public void attachGameplay(GameplayRuntime gameplay,org.powertodium.server.gameplay.GameplayServices services){this.gameplay=gameplay;this.services=services;}
 
     public List<String> load(Path pluginsDirectory)throws Exception{
         if(!Files.isDirectory(pluginsDirectory)){LOG.info("PHP plugins directory not found: "+pluginsDirectory);return List.of();}
@@ -128,6 +129,11 @@ public final class PhpPluginManager implements AutoCloseable {
             case "server.dispatchCommand"->JSON.getNodeFactory().booleanNode(dispatchFromPhp(args));
             case "player.teleport"->JSON.getNodeFactory().booleanNode(teleportFromPhp(args));
             case "player.kick"->JSON.getNodeFactory().booleanNode(kickFromPhp(args));
+            case "player.sendForm"->sendForm(args);
+            case "crafting.craft"->JSON.getNodeFactory().booleanNode(services!=null&&services.craft(playerId(args),args.path("recipe").asText()));
+            case "scoreboard.set"->{if(services!=null)services.setScore(args.path("objective").asText(),args.path("entry").asText(),args.path("score").asInt());yield NullNode.getInstance();}
+            case "scoreboard.display"->{if(services!=null)services.displayObjective(playerId(args),args.path("objective").asText());yield NullNode.getInstance();}
+            case "scoreboard.clear"->{if(services!=null)services.clearObjective(playerId(args));yield NullNode.getInstance();}
             default->throw new IllegalArgumentException("Unsupported PHP host API call: "+method);
         };
     }
@@ -162,6 +168,13 @@ public final class PhpPluginManager implements AutoCloseable {
                 (float)pos.path("yaw").asDouble(0),(float)pos.path("pitch").asDouble(0)));
     }
     private boolean kickFromPhp(JsonNode args){if(gameplay==null)return false;GameplayRuntime.PlayerSession p=gameplay.player(args.path("name").asText());return p!=null&&gameplay.quit(p.id(),args.path("reason").asText("Kicked"));}
+    private java.util.UUID playerId(JsonNode args){GameplayRuntime.PlayerSession p=gameplay==null?null:gameplay.player(args.path("name").asText());return p==null?new java.util.UUID(0,0):p.id();}
+    private JsonNode sendForm(JsonNode args){
+        if(services==null||gameplay==null)return JSON.getNodeFactory().numberNode(-1);
+        var p=gameplay.player(args.path("name").asText());if(p==null)return JSON.getNodeFactory().numberNode(-1);
+        int id=args.path("formId").asInt();if(id<0)return JSON.getNodeFactory().numberNode(-1);
+        services.openForm(p.id(),id,args.path("json").asText("{}"));return JSON.getNodeFactory().numberNode(id);
+    }
     private boolean hasPermission(String permission,boolean console,boolean op){
         if(console||op)return true;String fallback=permissionDefaults.getOrDefault(key(permission),"op");
         return fallback.equalsIgnoreCase("true")||fallback.equalsIgnoreCase("not op");

@@ -28,6 +28,7 @@ import org.powertodium.server.auth.BedrockLegacyChainAuthenticator;
 import org.powertodium.server.gameplay.BedrockGameplayPacketAdapter;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
+import org.powertodium.server.gameplay.GameplayServices;
 import org.powertodium.server.plugin.PhpPluginManager;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
@@ -52,12 +53,13 @@ public final class NetherNetTransport implements AutoCloseable {
     private final GameplayRuntime gameplay;
     private final GameplayWorld world;
     private final PhpPluginManager plugins;
+    private final GameplayServices services;
     private Channel server;
 
     public NetherNetTransport(BedrockRuntimeRegistries registries,GameplayRuntime gameplay,
-                              GameplayWorld world,PhpPluginManager plugins)throws Exception{
+                              GameplayWorld world,PhpPluginManager plugins,GameplayServices services)throws Exception{
         this.worldBootstrap=new BedrockWorldBootstrap(registries);
-        this.gameplay=gameplay;this.world=world;this.plugins=plugins;
+        this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;
     }
 
     public void bind(InetSocketAddress address,String name,int maxPlayers,Path identityPem)throws Exception{

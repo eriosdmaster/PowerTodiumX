@@ -9,6 +9,7 @@ import org.powertodium.protocol.BedrockProtocolProfile;
 import org.powertodium.server.entity.EntityBehaviorPackLoader;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
+import org.powertodium.server.gameplay.GameplayServices;
 import org.powertodium.server.net.NetherNetTransport;
 import org.powertodium.server.plugin.PhpPluginManager;
 import java.net.InetSocketAddress;
@@ -74,13 +75,14 @@ public final class PowerTodiumServer {
                     if(eventClass!=null)try{pluginManager.dispatchEvent(eventClass,payload);}catch(Exception e){LOG.log(Level.WARNING,"PHP event dispatch failed: "+event,e);}
                 }
             },null);
-            pluginManager.attachGameplay(gameplay);
+            GameplayServices services=new GameplayServices(gameplay);
+            pluginManager.attachGameplay(gameplay,services);
             var loaded=pluginManager.load(plugins);
             LOG.info("PHP plugins enabled: "+loaded);
             pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
             scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
-            try(NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager)){
+            try(NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services)){
                 transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
                 transport.awaitClose();
             }finally{
