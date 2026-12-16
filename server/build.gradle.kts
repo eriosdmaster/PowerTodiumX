@@ -6,6 +6,7 @@ dependencies {
     implementation(project(":script-runtime"))
     implementation("org.cloudburstmc.netty:netty-transport-nethernet:2.0.0.CR6-SNAPSHOT")
     implementation("org.bitbucket.b_c:jose4j:0.9.6")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.19.2")
     runtimeOnly("dev.opencollab:libdatachannel-java-arch-detect:0.24.6.0-20261211.180842-17")
 }
 application { mainClass.set("org.powertodium.server.PowerTodiumServer") }
