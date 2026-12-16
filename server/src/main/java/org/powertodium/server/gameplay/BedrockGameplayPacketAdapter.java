@@ -65,6 +65,10 @@ public final class BedrockGameplayPacketAdapter {
         Object block=first(packet,"getBlockPosition","getBlockPos");
         if(action==null)return false;
         String name=action.toString().toUpperCase(Locale.ROOT);
+        if(name.equals("START_SPRINT")||name.equals("START_SPRINTING"))return gameplay.setPlayerFlags(playerId,true,null);
+        if(name.equals("STOP_SPRINT")||name.equals("STOP_SPRINTING"))return gameplay.setPlayerFlags(playerId,false,null);
+        if(name.equals("START_SNEAK")||name.equals("START_SNEAKING"))return gameplay.setPlayerFlags(playerId,null,true);
+        if(name.equals("STOP_SNEAK")||name.equals("STOP_SNEAKING"))return gameplay.setPlayerFlags(playerId,null,false);
         if(!name.contains("BREAK")||block==null)return false;
         int x=(int)number(block,"getX"),y=(int)number(block,"getY"),z=(int)number(block,"getZ");
         if(name.equals("STOP_BREAK")||name.equals("CRACK_BREAK"))
