@@ -30,7 +30,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         return air;
     }
     public void setBlock(GameplayRuntime.BlockPosition p,GameplayRuntime.BlockState state){
-        if(state.identifier().equals("minecraft:air"))blocks.remove(p);else blocks.put(p,state);
+        blocks.put(p,state);
     }
     public boolean canMove(GameplayRuntime.Position from,GameplayRuntime.Position to){
         int x=(int)Math.floor(to.x()),y=(int)Math.floor(to.y()),z=(int)Math.floor(to.z());
