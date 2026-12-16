@@ -1,6 +1,7 @@
 package org.powertodium.server;
 import org.powertodium.data.BedrockExtractorUpdater;
 import org.powertodium.data.BedrockDataAccess;
+import org.powertodium.data.BedrockRuntimeRegistries;
 import org.powertodium.data.GameDataLoader;
 import org.powertodium.data.GameDataSet;
 import org.powertodium.protocol.BedrockProtocolProfile;
@@ -35,8 +36,12 @@ public final class PowerTodiumServer {
         if(!BedrockProtocolProfile.supports(gameData.protocolVersion()))
             throw new IllegalStateException("Extractor protocol "+gameData.protocolVersion()+" does not match "+BedrockProtocolProfile.PROTOCOL_VERSION);
         BedrockDataAccess extractedData = new BedrockDataAccess(gameData);
-        LOG.info("Verified "+extractedData.assetNames().size()+" BedrockExtractor assets from BDS "+gameData.bdsVersion());
-        LOG.info("BedrockExtractor data is mounted read-only for runtime registries; JSON and JSON.GZ assets can be decoded on demand.");
+        BedrockRuntimeRegistries registries = BedrockRuntimeRegistries.load(extractedData);
+        LOG.info("Loaded verified BedrockExtractor registries: "+registries.names());
+        LOG.info("Vanilla registry entries: blocks="+registries.entryCount("blocks")
+                +", items="+registries.entryCount("items")+", biomes="+registries.entryCount("biomes")
+                +", entities="+registries.entryCount("entities"));
+        LOG.info("Block palette available: "+registries.hasBlockPalette());
         try(NetherNetTransport transport=new NetherNetTransport()) {
             transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
             transport.awaitClose();
