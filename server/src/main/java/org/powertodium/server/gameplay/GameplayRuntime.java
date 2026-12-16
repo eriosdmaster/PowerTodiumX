@@ -192,6 +192,15 @@ public final class GameplayRuntime {
         EntityState entity=new EntityState(id,identifier,pos,maxHealth,maxHealth,true);entities.put(id,entity);world.entityChanged(entity);
         emit("entity.spawn",Map.of("id",id.toString(),"type",identifier));return true;
     }
+    public synchronized boolean damagePlayer(UUID id,double amount,UUID attacker){
+        PlayerSession player=players.get(id);if(player==null||!player.connected||!Double.isFinite(amount)||amount<=0||player.health<=0)return false;
+        Map<String,Object> event=new LinkedHashMap<>();event.put("entity",playerPayload(player));event.put("damage",amount);
+        event.put("attacker",attacker==null?"":attacker.toString());event.put("cause","entity_attack");
+        if(events.cancel("entity.damage",event))return false;
+        player.health=Math.max(0,player.health-amount);emit("entity.damage",event);
+        if(player.health==0)emit("player.death",Map.of("player",playerPayload(player)));
+        return true;
+    }
     public synchronized boolean damageEntity(UUID target,double amount,UUID attacker){
         EntityState e=entities.get(target);if(e==null||!e.alive()||!Double.isFinite(amount)||amount<=0)return false;
         Map<String,Object> event=new LinkedHashMap<>();event.put("entity",Map.of("id",e.id().toString(),"type",e.identifier(),"health",e.health()));event.put("damage",amount);event.put("attacker",attacker==null?"":attacker.toString());event.put("cause","custom");

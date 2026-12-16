@@ -74,6 +74,10 @@ public final class NetherNetTransport implements AutoCloseable {
         this.worldBootstrap=new BedrockWorldBootstrap(registries);
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
+        this.world.setEntityPacketSink(packet->{
+            try{ByteBuf encoded=BedrockCodecPacketEncoder.encode(packet);for(var ctx:playerChannels.values())if(ctx.channel().isActive())ctx.channel().writeAndFlush(encoded.retainedDuplicate());encoded.release();}
+            catch(Exception e){LOG.log(Level.WARNING,"Could not broadcast entity packet",e);}
+        });
         this.world.setBlockUpdateSink((position,state)->{
             UpdateBlockPacket packet=new UpdateBlockPacket();
             packet.setBlockPosition(Vector3i.from(position.x(),position.y(),position.z()));
