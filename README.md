@@ -48,3 +48,6 @@ See [CloudburstMC Network](https://github.com/CloudburstMC/Network), [NetherNet 
 The current pre-game pipeline implements the Bedrock 1.26.70 (protocol 2259) request-network-settings exchange, strict Login packet parsing, ES384 verification for the legacy three-token Mojang certificate chain, and the P-384 ECDH / AES-256-CFB8 server handshake. Modern multiplayer OIDC tokens are deliberately rejected until a live OIDC/JWKS verifier is configured; they are never trusted from their claims alone.
 
 After the encrypted ClientToServerHandshake, the server currently confirms LoginSuccess but does not yet send the resource-pack negotiation, StartGame, chunks, or gameplay packets. The login transport is therefore an implementation milestone, not a playable server.
+
+
+CI validation branch for the current Bedrock login, authentication and encryption implementation.
