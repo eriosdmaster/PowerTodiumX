@@ -9,6 +9,7 @@ import org.cloudburstmc.nbt.NbtUtils;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -59,8 +60,9 @@ public final class BedrockRuntimeRegistries {
         }
 
         NbtMap paletteRoot = readGzipNbtMap(data, "block_palette.nbt");
-        NbtList<NbtMap> palette = paletteRoot.getList("blocks", NbtType.COMPOUND);
-        if (palette == null || palette.isEmpty()) throw new IOException("block_palette.nbt contains no block states");
+        List<NbtMap> paletteEntries = paletteRoot.getList("blocks", NbtType.COMPOUND);
+        if (paletteEntries == null || paletteEntries.isEmpty()) throw new IOException("block_palette.nbt contains no block states");
+        NbtList<NbtMap> palette = new NbtList<>(NbtType.COMPOUND, paletteEntries);
 
         NbtMap blockDefinitions = readOptionalGzipNbtMap(data, "block_definitions.nbt");
         NbtMap biomeDefinitions = readOptionalGzipNbtMap(data, "biome_definitions.nbt");
