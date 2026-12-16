@@ -12,6 +12,26 @@ namespace {
         if(!($reply["ok"]??false)) throw new \RuntimeException($reply["error"]??"Host API call failed"); return $reply["value"]??null;
     }
 }
+namespace pocketmine\scoreboard {
+    final class ScoreboardAPI {
+        public static function set(string $objective,string $entry,int $score):void {
+            \ptx_call("scoreboard.set",["objective"=>$objective,"entry"=>$entry,"score"=>$score]);
+        }
+        public static function display(string $player,string $objective):void {
+            \ptx_call("scoreboard.display",["name"=>$player,"objective"=>$objective]);
+        }
+        public static function clear(string $player):void {
+            \ptx_call("scoreboard.clear",["name"=>$player]);
+        }
+    }
+}
+namespace pocketmine\crafting {
+    final class CraftingAPI {
+        public static function craft(\pocketmine\player\Player $player,string $recipe):bool {
+            return (bool)\ptx_call("crafting.craft",["name"=>$player->getName(),"recipe"=>$recipe]);
+        }
+    }
+}
 namespace pocketmine\event {
     class Event { public function __construct(protected array $data=[]){} public function getData():array{return $this->data;} }
     interface Listener {}
@@ -40,6 +60,9 @@ namespace pocketmine\player {
         public function getWorldName():string{return (string)($this->data["world"]??"");}
         public function teleport(array $position):bool{return (bool)\ptx_call("player.teleport",["name"=>$this->getName(),"position"=>$position]);}
         public function kick(string $reason):void{\ptx_call("player.kick",["name"=>$this->getName(),"reason"=>$reason]);}
+        public function sendForm(array $form,int $formId):int {
+            return (int)\ptx_call("player.sendForm",["name"=>$this->getName(),"json"=>json_encode($form,JSON_THROW_ON_ERROR),"formId"=>$formId]);
+        }
     }
 }
 namespace pocketmine\event\player {
