@@ -2,20 +2,20 @@
 
 Independent Minecraft: Bedrock Edition server foundation in Java.
 
-> **Status: early networking/data foundation.** BedrockExtractor release ingestion and a NetherNet listener are wired in. Full login, packet serialization, world simulation and gameplay are not implemented yet; this is not yet a playable survival server.
+> **Status: early networking/data foundation; not yet a playable survival server.**
 
 ## Baseline
 - Java 25 / Gradle 9.2.1+
 - Bedrock 1.26.70 and 1.26.71: protocol **2259**
-- NetherNet (WebRTC) as the primary transport. No RakNet listener is configured.
+- NetherNet (WebRTC) is the transport. The PowerNukkitX codec is used only for packet serialization; its RakNet connection module is not included.
 - BedrockExtractor release assets are downloaded and SHA-256 verified.
 
 ## Modules
 | Module | Responsibility |
 |---|---|
-| `:server` | Lifecycle and NetherNet listener |
-| `:bedrock-data` | Extractor release downloader and integrity verification |
-| `:bedrock-protocol` | Protocol 2259 profile and packet primitives |
+| `:server` | Lifecycle, NetherNet listener, login and protocol packet serialization |
+| `:bedrock-data` | Extractor release downloader, integrity verification and runtime registries |
+| `:bedrock-protocol` | Protocol 2259 profile and initial packet primitives |
 | `:plugin-api` | Java plugin contracts |
 | `:script-runtime` | JavaScript runtime boundary |
 
@@ -29,7 +29,9 @@ gradle clean test build
 ```sh
 gradle :server:run --args="--update-data 1.26.70"
 ```
-Use `--update-data latest` for the latest stable extractor release. The updater downloads all release assets into a staging directory, reads the real manifest fields (`bdsVersion`, `releaseTag`, `protocol`, `sha256`), verifies each file, and only then swaps the active data directory.
+Use `--update-data latest` for the latest stable extractor release. The updater downloads release assets into a staging directory, reads the manifest fields (`bdsVersion`, `releaseTag`, `protocol`, `sha256`), verifies each file, and only then swaps the active data directory.
+
+At startup, the server verifies and loads the extracted JSON registries for blocks and items, plus biomes, entities, recipes, enchantments, attributes and commands when those assets are present. The block palette NBT is detected and retained as verified source data; it is not yet decoded into the live chunk serializer.
 
 ## Start
 ```sh
@@ -37,14 +39,20 @@ gradle :server:run --args="--data-dir=gamedata --port=19132 --name=PowerTodiumX 
 ```
 NetherNet uses HTTP signaling and WebRTC/ICE/DTLS/SCTP. Open both TCP and UDP on the configured port. The operator key is generated at `identity/nethernet-operator.pem`; keep it between restarts so clients retain the same trust identity.
 
-## Honest protocol status
-The listener advertises protocol 2259 and currently reads the first VarInt packet ID for diagnostics. It does not yet implement login JWT validation, encryption handshake, compression negotiation, resource-pack negotiation, chunk delivery or gameplay. These protocol layers are the next implementation work, not claimed features.
+## Current login and packet pipeline
 
-See [CloudburstMC Network](https://github.com/CloudburstMC/Network), [NetherNet onboarding guide](https://mojang.github.io/bedrock-protocol-docs/guides/nether-net-onboarding-guide/) and [BedrockExtractor](https://github.com/PowerNukkitX/BedrockExtractor).
+The current pre-game pipeline implements the Bedrock 1.26.70 (protocol 2259) RequestNetworkSettings exchange, strict Login packet parsing, ES384 verification for the legacy three-token Mojang certificate chain, and the P-384 ECDH / AES-256-CFB8 server handshake. Modern multiplayer OIDC tokens are deliberately rejected until a trusted OIDC/JWKS verifier is configured.
 
+The server now includes the PowerNukkitX protocol-2259 codec as a packet serializer, without importing its RakNet connection pipeline. This provides the correct version-specific serializers for upcoming ResourcePacksInfo, ResourcePackStack and StartGame packets.
 
-## Current login implementation
+## Still not implemented
 
-The current pre-game pipeline implements the Bedrock 1.26.70 (protocol 2259) request-network-settings exchange, strict Login packet parsing, ES384 verification for the legacy three-token Mojang certificate chain, and the P-384 ECDH / AES-256-CFB8 server handshake. Modern multiplayer OIDC tokens are deliberately rejected until a live OIDC/JWKS verifier is configured; they are never trusted from their claims alone.
+- Modern Xbox Live multiplayer OIDC/JWKS verification.
+- Resource-pack negotiation and response handling.
+- Sending StartGame and the required biome/item/block component registries to clients.
+- Decoding the BedrockExtractor block palette NBT into runtime block definitions.
+- Chunk generation/serialization, movement, inventory, commands and gameplay.
 
-After the encrypted ClientToServerHandshake, the server currently confirms LoginSuccess but does not yet send the resource-pack negotiation, StartGame, chunks, or gameplay packets. The login transport is therefore an implementation milestone, not a playable server.
+The encrypted login handshake currently ends at LoginSuccess. This repository milestone is not a claim of successful in-game joining or a playable server.
+
+See [PowerNukkitX Protocol](https://github.com/PowerNukkitX/Protocol), [Mojang's Bedrock protocol reference](https://mojang.github.io/bedrock-protocol-docs/1.26.70/) and [BedrockExtractor](https://github.com/PowerNukkitX/BedrockExtractor).
