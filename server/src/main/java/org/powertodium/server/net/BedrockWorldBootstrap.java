@@ -22,6 +22,7 @@ import org.cloudburstmc.protocol.bedrock.data.payload.pack.PackIdVersion;
 import org.cloudburstmc.protocol.bedrock.packet.*;
 import org.cloudburstmc.protocol.common.util.OptionalBoolean;
 import org.powertodium.data.BedrockRuntimeRegistries;
+import org.powertodium.server.gameplay.GameplayWorld;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,9 +32,10 @@ import java.util.UUID;
 public final class BedrockWorldBootstrap {
     private final BedrockRuntimeRegistries registries;
     private final BedrockFlatChunkGenerator chunks;
+    private final GameplayWorld world;
 
-    public BedrockWorldBootstrap(BedrockRuntimeRegistries registries)throws Exception{
-        this.registries=registries;
+    public BedrockWorldBootstrap(BedrockRuntimeRegistries registries,GameplayWorld world)throws Exception{
+        this.registries=registries;this.world=world;
         if(registries.biomeDefinitions().isEmpty())throw new IllegalStateException("BedrockExtractor biome_definitions.nbt is required for StartGame");
         if(registries.entityIdentifiers().isEmpty())throw new IllegalStateException("BedrockExtractor entity_identifiers.nbt is required for StartGame");
         this.chunks=new BedrockFlatChunkGenerator(registries);
@@ -63,7 +65,7 @@ public final class BedrockWorldBootstrap {
         send(ctx,createCreativeContent());
     }
     public void sendSpawnChunk(ChannelHandlerContext ctx,int chunkX,int chunkZ)throws Exception{
-        send(ctx,chunks.create(chunkX,chunkZ));
+        send(ctx,chunks.create(chunkX,chunkZ,world));
     }
     public void sendChunkRadiusUpdated(ChannelHandlerContext ctx,int radius)throws Exception{
         ChunkRadiusUpdatedPacket packet=new ChunkRadiusUpdatedPacket();

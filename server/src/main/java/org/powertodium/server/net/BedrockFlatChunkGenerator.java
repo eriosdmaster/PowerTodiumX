@@ -11,6 +11,8 @@ import org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType;
 import org.cloudburstmc.protocol.bedrock.packet.LevelChunkPacket;
 import org.cloudburstmc.protocol.common.util.VarInts;
 import org.powertodium.data.BedrockRuntimeRegistries;
+import org.powertodium.server.gameplay.GameplayWorld;
+import org.powertodium.server.gameplay.GameplayRuntime;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
@@ -21,9 +23,10 @@ import java.util.TreeMap;
 /** Protocol-2259 flat starter-world chunk serializer based on the extracted block-state NBT. */
 public final class BedrockFlatChunkGenerator {
     private static final int MIN_SECTION_Y=-4;
-    private static final int SUBCHUNK_COUNT=8;
+    private static final int SUBCHUNK_COUNT=24;
     private static final int BIOME_SECTION_COUNT=24;
     private final int airHash,stoneHash,bedrockHash,plainsBiomeId;
+    private final Map<String,Integer> stateHashes;
 
     public BedrockFlatChunkGenerator(BedrockRuntimeRegistries registries)throws IOException{
         Map<String,Integer> hashes=new LinkedHashMap<>();
@@ -31,6 +34,7 @@ public final class BedrockFlatChunkGenerator {
             String name=state.getString("name");
             hashes.putIfAbsent(name,hashBlockState(state));
         }
+        stateHashes=Map.copyOf(hashes);
         airHash=require(hashes,"minecraft:air");
         stoneHash=require(hashes,"minecraft:stone");
         bedrockHash=hashes.getOrDefault("minecraft:bedrock",stoneHash);
@@ -60,18 +64,26 @@ public final class BedrockFlatChunkGenerator {
         for(byte value:bytes.toByteArray()){hash^=value&0xff;hash*=0x01000193;}
         return hash;
     }
-    public LevelChunkPacket create(int chunkX,int chunkZ){
+    public LevelChunkPacket create(int chunkX,int chunkZ){return create(chunkX,chunkZ,null);}
+    public LevelChunkPacket create(int chunkX,int chunkZ,GameplayWorld world){
         ByteBuf data=Unpooled.buffer();boolean transferred=false;
         try{
             for(int section=0;section<SUBCHUNK_COUNT;section++){
                 int sectionY=MIN_SECTION_Y+section;
                 data.writeByte(9);data.writeByte(2);data.writeByte(sectionY);
                 int[] primary=new int[4096];Arrays.fill(primary,airHash);
-                if(section==0)for(int x=0;x<16;x++)for(int z=0;z<16;z++)primary[index(x,z,0)]=bedrockHash;
-                if(section==SUBCHUNK_COUNT-1)for(int x=0;x<16;x++)for(int z=0;z<16;z++)primary[index(x,z,15)]=stoneHash;
+                for(int x=0;x<16;x++)for(int z=0;z<16;z++)for(int y=0;y<16;y++){
+                    int worldY=(sectionY<<4)+y;
+                    int hash;
+                    if(world==null)hash=worldY==-64?bedrockHash:worldY==63?stoneHash:airHash;
+                    else{
+                        GameplayRuntime.BlockState state=world.block(new GameplayRuntime.BlockPosition((chunkX<<4)+x,worldY,(chunkZ<<4)+z));
+                        hash=stateHashes.getOrDefault(state.identifier(),state.identifier().equals("minecraft:air")?airHash:stoneHash);
+                    }
+                    primary[index(x,z,y)]=hash;
+                }
                 writePaletteStorage(data,primary);
-                int[] secondary=new int[4096];Arrays.fill(secondary,airHash);
-                writePaletteStorage(data,secondary);
+                int[] secondary=new int[4096];Arrays.fill(secondary,airHash);writePaletteStorage(data,secondary);
             }
             for(int i=0;i<BIOME_SECTION_COUNT;i++){data.writeByte(1);VarInts.writeInt(data,plainsBiomeId);}
             data.writeByte(0);data.writeByte(0);

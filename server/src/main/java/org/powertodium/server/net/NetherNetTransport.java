@@ -76,7 +76,7 @@ public final class NetherNetTransport implements AutoCloseable {
 
     public NetherNetTransport(BedrockRuntimeRegistries registries,GameplayRuntime gameplay,
                               GameplayWorld world,PhpPluginManager plugins,GameplayServices services,GameplayEntityWorldAccess entityWorld)throws Exception{
-        this.worldBootstrap=new BedrockWorldBootstrap(registries);
+        this.worldBootstrap=new BedrockWorldBootstrap(registries,world);
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
         this.world.setEntityPacketSink(packet->{
