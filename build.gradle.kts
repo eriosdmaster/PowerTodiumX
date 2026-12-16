@@ -17,5 +17,8 @@ subprojects {
         options.release.set(25)
     }
     tasks.withType<Test>().configureEach { useJUnitPlatform() }
-    dependencies { "testImplementation"("org.junit.jupiter:junit-jupiter:5.12.2") }
+    dependencies {
+        "testImplementation"("org.junit.jupiter:junit-jupiter:5.12.2")
+        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    }
 }
