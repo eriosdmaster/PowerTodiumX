@@ -1,5 +1,6 @@
 package org.powertodium.server;
 import org.powertodium.data.BedrockExtractorUpdater;
+import org.powertodium.data.BedrockDataAccess;
 import org.powertodium.data.GameDataLoader;
 import org.powertodium.data.GameDataSet;
 import org.powertodium.protocol.BedrockProtocolProfile;
@@ -33,7 +34,9 @@ public final class PowerTodiumServer {
         GameDataSet gameData=new GameDataLoader().load(data);
         if(!BedrockProtocolProfile.supports(gameData.protocolVersion()))
             throw new IllegalStateException("Extractor protocol "+gameData.protocolVersion()+" does not match "+BedrockProtocolProfile.PROTOCOL_VERSION);
-        LOG.info("Verified "+gameData.sha256().size()+" extracted assets from BDS "+gameData.bdsVersion());
+        BedrockDataAccess extractedData = new BedrockDataAccess(gameData);
+        LOG.info("Verified "+extractedData.assetNames().size()+" BedrockExtractor assets from BDS "+gameData.bdsVersion());
+        LOG.info("BedrockExtractor data is mounted read-only for runtime registries; JSON and JSON.GZ assets can be decoded on demand.");
         try(NetherNetTransport transport=new NetherNetTransport()) {
             transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
             transport.awaitClose();
