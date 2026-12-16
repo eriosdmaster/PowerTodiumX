@@ -197,7 +197,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                 var form=services.consumeFormResponse(sessionId,response.getFormId());
                                 if(form==null)return;
                                 try{
-                                    plugins.dispatchEvent("pocketmine\event\player\PlayerFormRespondedEvent",
+                                    plugins.dispatchEvent("pocketmine\\event\\player\\PlayerFormRespondedEvent",
                                             java.util.Map.of("player",java.util.Map.of("name",player.displayName(),"xuid",player.xuid(),"uuid",sessionId.toString(),"op",false,"world","world"),
                                                     "formId",response.getFormId(),"response",response.getFormData()==null?"null":response.getFormData()));
                                 }catch(Exception e){LOG.log(Level.WARNING,"PHP form response event failed",e);}
