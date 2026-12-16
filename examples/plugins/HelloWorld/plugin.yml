@@ -1,0 +1,13 @@
+name: HelloWorld
+main: example\\helloworld\\Main
+version: 1.0.0
+api: 5.0.0
+load: POSTWORLD
+commands:
+  hello:
+    description: Sends a greeting
+    usage: "/hello"
+    permission: helloworld.command
+permissions:
+  helloworld.command:
+    default: true

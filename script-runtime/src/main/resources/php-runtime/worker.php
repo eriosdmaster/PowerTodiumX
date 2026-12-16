@@ -1,0 +1,170 @@
+<?php
+declare(strict_types=1);
+
+/* PowerTodiumX PHP plugin worker. PHP plugins are trusted code, not sandboxed. */
+namespace {
+    function ptx_write(array $v): void { fwrite(STDOUT, json_encode($v, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)."\n"); fflush(STDOUT); }
+    function ptx_read(): array { $line=fgets(STDIN); if($line===false) throw new \RuntimeException("Host disconnected"); return json_decode($line,true,512,JSON_THROW_ON_ERROR); }
+    function ptx_call(string $method,array $args=[]): mixed {
+        static $id=0; $request=++$id; ptx_write(["type"=>"host_call","id"=>$request,"method"=>$method,"arguments"=>$args]);
+        $reply=ptx_read(); if(($reply["type"]??"")!=="host_result"||($reply["id"]??null)!==$request) throw new \RuntimeException("Invalid host RPC reply");
+        if(!($reply["ok"]??false)) throw new \RuntimeException($reply["error"]??"Host API call failed"); return $reply["value"]??null;
+    }
+}
+namespace pocketmine\event {
+    class Event { public function __construct(protected array $data=[]){} public function getData():array{return $this->data;} }
+    interface Listener {}
+    interface Cancellable { public function isCancelled():bool; public function cancel():void; }
+    class CancellableEvent extends Event implements Cancellable { private bool $cancelled=false; public function isCancelled():bool{return $this->cancelled;} public function cancel():void{$this->cancelled=true;} }
+}
+namespace pocketmine\command {
+    class CommandSender {
+        public function __construct(protected array $data=[]){}
+        public function getName():string{return (string)($this->data["name"]??"Console");}
+        public function sendMessage(string $message):void{\ptx_call("sender.sendMessage",["name"=>$this->getName(),"message"=>$message]);}
+        public function hasPermission(string $permission):bool{return (bool)\ptx_call("sender.hasPermission",["name"=>$this->getName(),"permission"=>$permission,"op"=>$this->isOp()]);}
+        public function isOp():bool{return (bool)($this->data["op"]??false);}
+    }
+    class Command {
+        public function __construct(protected string $name,protected string $description="",protected string $usage="",protected array $aliases=[],protected ?string $permission=null){}
+        public function getName():string{return $this->name;} public function getDescription():string{return $this->description;}
+        public function getUsage():string{return $this->usage;} public function getAliases():array{return $this->aliases;}
+        public function getPermission():?string{return $this->permission;}
+    }
+}
+namespace pocketmine\player {
+    class Player extends \pocketmine\command\CommandSender {
+        public function getXuid():string{return (string)($this->data["xuid"]??"");}
+        public function getUniqueId():string{return (string)($this->data["uuid"]??"");}
+        public function getWorldName():string{return (string)($this->data["world"]??"");}
+        public function teleport(array $position):bool{return (bool)\ptx_call("player.teleport",["name"=>$this->getName(),"position"=>$position]);}
+        public function kick(string $reason):void{\ptx_call("player.kick",["name"=>$this->getName(),"reason"=>$reason]);}
+    }
+}
+namespace pocketmine\event\player {
+    class PlayerEvent extends \pocketmine\event\Event { public function getPlayer():\pocketmine\player\Player{return new \pocketmine\player\Player($this->data["player"]??[]);} }
+    class PlayerJoinEvent extends PlayerEvent { public function getJoinMessage():string{return (string)($this->data["joinMessage"]??"");} public function setJoinMessage(string $m):void{$this->data["joinMessage"]=$m;} }
+    class PlayerQuitEvent extends PlayerEvent {}
+    class PlayerChatEvent extends \pocketmine\event\CancellableEvent {
+        public function getPlayer():\pocketmine\player\Player{return new \pocketmine\player\Player($this->data["player"]??[]);}
+        public function getMessage():string{return (string)($this->data["message"]??"");}
+        public function setMessage(string $m):void{$this->data["message"]=$m;}
+    }
+}
+namespace pocketmine\event\entity {
+    class EntityEvent extends \pocketmine\event\Event { public function getEntity():array{return $this->data["entity"]??[];} }
+    class EntitySpawnEvent extends EntityEvent {}
+    class EntityDamageEvent extends \pocketmine\event\CancellableEvent {
+        public function getEntity():array{return $this->data["entity"]??[];}
+        public function getFinalDamage():float{return (float)($this->data["damage"]??0);}
+        public function getCause():string{return (string)($this->data["cause"]??"custom");}
+    }
+}
+namespace pocketmine\event\server {
+    class ServerStartedEvent extends \pocketmine\event\Event {}
+    class ServerStopEvent extends \pocketmine\event\Event {}
+}
+namespace pocketmine\plugin {
+    class PluginDescription {
+        public function __construct(private array $data){}
+        public function getName():string{return (string)$this->data["name"];}
+        public function getVersion():string{return (string)($this->data["version"]??"1.0.0");}
+        public function getMain():string{return (string)$this->data["main"];}
+        public function getApi():string{return (string)($this->data["api"]??"1.0.0");}
+        public function getCommands():array{return $this->data["commands"]??[];}
+        public function getPermissions():array{return $this->data["permissions"]??[];}
+    }
+    class PluginLogger {
+        public function __construct(private string $name){}
+        public function info(string $m):void{\ptx_call("logger.info",["plugin"=>$this->name,"message"=>$m]);}
+        public function warning(string $m):void{\ptx_call("logger.warning",["plugin"=>$this->name,"message"=>$m]);}
+        public function error(string $m):void{\ptx_call("logger.error",["plugin"=>$this->name,"message"=>$m]);}
+        public function debug(string $m):void{\ptx_call("logger.debug",["plugin"=>$this->name,"message"=>$m]);}
+    }
+    class PluginScheduler {
+        private array $tasks=[]; private int $nextId=1;
+        public function __construct(private string $plugin){}
+        private function add(callable $call,int $delay,int $period):int{$id=$this->nextId++;$now=(int)\ptx_call("scheduler.currentTick");$this->tasks[$id]=["call"=>$call,"next"=>$now+$delay,"period"=>$period];return $id;}
+        public function scheduleTask(callable $task):int{return $this->add($task,1,0);}
+        public function scheduleDelayedTask(callable $task,int $delay):int{return $this->add($task,max(1,$delay),0);}
+        public function scheduleRepeatingTask(callable $task,int $period):int{return $this->add($task,max(1,$period),max(1,$period));}
+        public function cancelTask(int $id):void{unset($this->tasks[$id]);}
+        public function cancelAllTasks():void{$this->tasks=[];}
+        public function __ptxTick(int $tick):void{foreach($this->tasks as $id=>$task){if($tick<$task["next"])continue;try{($task["call"])();}catch(\Throwable $e){\ptx_call("logger.error",["plugin"=>$this->plugin,"message"=>"Task error: ".$e->getMessage()]);}if($task["period"]===0)unset($this->tasks[$id]);else{$this->tasks[$id]["next"]=$tick+$task["period"];}}}
+    }
+    class PluginManager {
+        private array $listeners=[];
+        public function registerEvents(\pocketmine\event\Listener $listener,PluginBase $plugin):void{
+            foreach((new \ReflectionObject($listener))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method){
+                if($method->isStatic()||$method->getNumberOfParameters()<1)continue;
+                $type=$method->getParameters()[0]->getType();
+                if(!$type instanceof \ReflectionNamedType||$type->isBuiltin())continue;
+                $event=$type->getName();if(!is_a($event,\pocketmine\event\Event::class,true))continue;
+                $this->listeners[$event][]=[$listener,$method->getName()];
+                \ptx_call("events.register",["plugin"=>$plugin->getName(),"event"=>$event,"method"=>$method->getName()]);
+            }
+        }
+        public function getPlugin(string $name):?PluginBase{return $GLOBALS["ptx_plugins"][strtolower($name)]??null;}
+        public function getPlugins():array{return array_values($GLOBALS["ptx_plugins"]??[]);}
+        public function __ptxDispatch(string $event,array $data):void{
+            foreach($this->listeners[$event]??[] as [$listener,$method]){
+                $instance=new $event($data);$listener->$method($instance);
+                if($instance instanceof \pocketmine\event\Cancellable&&$instance->isCancelled())\ptx_call("events.cancelled",["event"=>$event]);
+            }
+        }
+    }
+    class Server {
+        private static ?Server $instance=null; private PluginManager $manager;
+        public function __construct(){$this->manager=new PluginManager();self::$instance=$this;}
+        public static function getInstance():Server{return self::$instance??new Server();}
+        public function getPluginManager():PluginManager{return $this->manager;}
+        public function getName():string{return (string)\ptx_call("server.name");}
+        public function getVersion():string{return (string)\ptx_call("server.version");}
+        public function getOnlinePlayers():array{return \ptx_call("server.onlinePlayers")??[];}
+        public function getPlayerExact(string $name):?\pocketmine\player\Player{$p=\ptx_call("server.getPlayer",["name"=>$name]);return is_array($p)?new \pocketmine\player\Player($p):null;}
+        public function dispatchCommand(\pocketmine\command\CommandSender $sender,string $command):bool{return (bool)\ptx_call("server.dispatchCommand",["sender"=>$sender->getName(),"command"=>$command]);}
+    }
+    abstract class PluginBase {
+        private bool $enabled=false;private string $name="";private string $dataFolder="";
+        private PluginDescription $description;private PluginLogger $logger;private PluginScheduler $scheduler;
+        final public function __ptxInit(array $description,string $dataFolder):void{
+            $this->description=new PluginDescription($description);$this->name=$this->description->getName();$this->dataFolder=$dataFolder;
+            $this->logger=new PluginLogger($this->name);$this->scheduler=new PluginScheduler($this->name);
+            if(!is_dir($dataFolder))mkdir($dataFolder,0775,true);Server::getInstance();$this->onLoad();
+        }
+        final public function __ptxEnable():void{$this->enabled=true;$this->onEnable();}
+        final public function __ptxDisable():void{if($this->enabled)$this->onDisable();$this->enabled=false;$this->scheduler->cancelAllTasks();}
+        final public function __ptxTick(int $tick):void{$this->scheduler->__ptxTick($tick);}
+        protected function onLoad():void{} protected function onEnable():void{} protected function onDisable():void{}
+        public function onCommand(\pocketmine\command\CommandSender $sender,\pocketmine\command\Command $command,string $label,array $args):bool{return false;}
+        final public function isEnabled():bool{return $this->enabled;} final public function isDisabled():bool{return !$this->enabled;}
+        final public function getName():string{return $this->name;} final public function getDescription():PluginDescription{return $this->description;}
+        final public function getDataFolder():string{return $this->dataFolder;} final public function getLogger():PluginLogger{return $this->logger;}
+        final public function getScheduler():PluginScheduler{return $this->scheduler;} final public function getServer():Server{return Server::getInstance();}
+        public function getConfig():array{return [];} public function saveDefaultConfig():bool{return false;} public function saveConfig():void{} public function reloadConfig():void{}
+    }
+}
+namespace {
+    $plugins=[];$boot=ptx_read();if(($boot["type"]??"")!=="boot")throw new \RuntimeException("Expected boot frame");
+    foreach($boot["plugins"]??[] as $meta){
+        try{
+            $root=rtrim((string)$meta["path"],DIRECTORY_SEPARATOR);$src=$root.DIRECTORY_SEPARATOR."src";
+            if(is_dir($src)){ $it=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src,\FilesystemIterator::SKIP_DOTS));foreach($it as $file)if($file->isFile()&&strtolower($file->getExtension())==="php")require_once $file->getPathname(); }
+            $class=(string)$meta["main"];if(!class_exists($class))throw new \RuntimeException("Main class not found: ".$class);
+            $plugin=new $class();if(!$plugin instanceof \pocketmine\plugin\PluginBase)throw new \RuntimeException("Main class must extend pocketmine\\plugin\\PluginBase");
+            $plugin->__ptxInit($meta,(string)$meta["dataFolder"]);$plugins[strtolower($plugin->getName())]=$plugin;$GLOBALS["ptx_plugins"]=$plugins;$plugin->__ptxEnable();
+            ptx_write(["type"=>"plugin_loaded","name"=>$plugin->getName()]);
+        }catch(\Throwable $e){ptx_write(["type"=>"plugin_error","name"=>$meta["name"]??"unknown","error"=>$e->getMessage()]);}
+    }
+    $GLOBALS["ptx_plugins"]=$plugins;ptx_write(["type"=>"boot_result","loaded"=>array_keys($plugins)]);
+    while(($line=fgets(STDIN))!==false){
+        $id=null;
+        try{$msg=json_decode($line,true,512,JSON_THROW_ON_ERROR);$id=$msg["id"]??null;$action=$msg["action"]??"";
+            if($action==="dispatch_event"){\pocketmine\plugin\Server::getInstance()->getPluginManager()->__ptxDispatch((string)$msg["event"],$msg["data"]??[]);ptx_write(["type"=>"result","id"=>$id,"ok"=>true,"value"=>null]);}
+            elseif($action==="dispatch_command"){$sender=new \pocketmine\command\CommandSender($msg["sender"]??[]);$command=new \pocketmine\command\Command((string)$msg["name"]);$handled=false;foreach($plugins as $plugin){if(isset($msg["owner"])&&strtolower($plugin->getName())!==strtolower((string)$msg["owner"]))continue;if($plugin->onCommand($sender,$command,(string)$msg["name"],$msg["args"]??[])){$handled=true;break;}}ptx_write(["type"=>"result","id"=>$id,"ok"=>true,"value"=>$handled]);}
+            elseif($action==="tick"){foreach($plugins as $plugin)$plugin->__ptxTick((int)$msg["tick"]);ptx_write(["type"=>"result","id"=>$id,"ok"=>true,"value"=>null]);}
+            elseif($action==="shutdown"){foreach(array_reverse($plugins) as $plugin)$plugin->__ptxDisable();ptx_write(["type"=>"result","id"=>$id,"ok"=>true,"value"=>null]);break;}
+            else ptx_write(["type"=>"result","id"=>$id,"ok"=>false,"error"=>"Unknown action"]);
+        }catch(\Throwable $e){ptx_write(["type"=>"result","id"=>$id,"ok"=>false,"error"=>$e->getMessage()]);}
+    }
+}

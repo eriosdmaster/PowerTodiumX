@@ -1,75 +1,76 @@
 # PowerTodiumX
 
-Independent Minecraft: Bedrock Edition server foundation in Java.
+Independent Minecraft: Bedrock Edition server foundation in Java, targeting Bedrock 1.26.70 / protocol 2259.
 
-> **Status: early networking/data/entity-runtime foundation; not yet a playable survival server.**
+> **Status:** networking, extracted game data, behavior-pack entity runtime and a PHP plugin foundation are under active development. This is not yet a playable survival server.
 
-## Baseline
-- Java 25 / Gradle 9.2.1+
-- Bedrock 1.26.70 and 1.26.71: protocol **2259**
-- NetherNet (WebRTC) is the transport. The PowerNukkitX codec is used only for packet serialization; its RakNet connection module is not included.
-- BedrockExtractor release assets are downloaded and SHA-256 verified.
-
-## Modules
-| Module | Responsibility |
-|---|---|
-| `:server` | Lifecycle, NetherNet listener, login, entity runtime and protocol packet serialization |
-| `:bedrock-data` | Extractor release downloader, integrity verification and runtime registries |
-| `:bedrock-protocol` | Protocol 2259 profile and initial packet primitives |
-| `:plugin-api` | Java plugin contracts |
-| `:script-runtime` | JavaScript runtime boundary |
+## Requirements
+- JDK 25 and Gradle 9.2.1+
+- PHP CLI 8.2+ to load PHP plugins (optional if no PHP plugins are installed)
+- BedrockExtractor data for the exact target protocol
 
 ## Build
-Requires JDK 25 and Gradle 9.2.1+.
 ```sh
 gradle clean test build
 ```
 
-## Download BedrockExtractor data
+## Bedrock data
+Download and verify the matching BedrockExtractor release:
 ```sh
 gradle :server:run --args="--update-data 1.26.70"
 ```
-Use `--update-data latest` for the latest stable extractor release. The updater downloads the flat GitHub release assets, restores each file to the exact path recorded in the manifest (for example `gamedata/block_palette.nbt`), verifies SHA-256, and only then swaps the active data directory.
+The updater restores flat GitHub release assets to manifest paths, verifies SHA-256, then atomically swaps the data directory. Runtime registries load the real block palette NBT and JSON assets (items, biomes, recipes, creative inventory, tags, trim data, voxel shapes and disconnect messages).
 
-At startup, the server verifies and loads the real BedrockExtractor 1.26.70 release assets: biomes.json, item_palette.json, creative_items.json, recipes.json, block_tags.json, item_tags.json, mappings_biomes.json, trim_data.json, voxel_shapes.json and disconnection_error_messaging.json. It also parses block_palette.nbt and loads block_definitions.nbt, biome_definitions.nbt, entity_identifiers.nbt and item_components.nbt when present. This is the actual release schema; assets are not assumed to be compressed JSON.
-
-## Behavior-pack entity runtime
-
-The server now has a data-driven entity foundation that loads `entities/**/*.json` and `spawn_rules/**/*.json` from a Behavior Pack folder (or a folder containing multiple packs). Enable it with:
-
-```sh
-gradle :server:run --args="--data-dir=gamedata --behavior-packs=behavior_packs --port=19132"
-```
-
-The entity runtime includes:
-1. Entity definition validation and identifier registry, including spawnable/summonable flags and runtime identifiers.
-2. Component and component-group storage. Component handlers are registered centrally; health, movement, attack, scale, variant, mark_variant, skin_id and type_family currently update runtime state. Unknown component JSON is preserved rather than silently discarded.
-3. Attribute state for health, movement, attack and scale, plus declared entity properties with defaults, type checks and allowed-value validation.
-4. Event execution for sequence/randomize, component-group add/remove, nested event triggers, property changes and action responses (queue_command, spawn_entity, play_sound, emit_particle and transform_to) through an explicit action sink.
-5. Spawn-rule loading and weighted candidate selection with biome/tag, brightness, difficulty, height, surface/underground and block filters, plus herd and spawn-event metadata.
-
-**Important runtime boundary:** this is not the complete Bedrock entity simulation. Components without a runtime handler are retained and reported at startup; AI goals, navigation, damage simulation, filters not listed above, density limits, world integration and actual entity network spawning are not implemented yet. Event action responses are emitted to an action sink; they do not execute server commands or spawn network entities by themselves.
-
-## Start
+## Run
 ```sh
 gradle :server:run --args="--data-dir=gamedata --port=19132 --name=PowerTodiumX --max-players=20"
 ```
-NetherNet uses HTTP signaling and WebRTC/ICE/DTLS/SCTP. Open both TCP and UDP on the configured port. The operator key is generated at `identity/nethernet-operator.pem`; keep it between restarts so clients retain the same trust identity.
+Optional behavior packs:
+```sh
+gradle :server:run --args="--data-dir=gamedata --behavior-packs=behavior_packs"
+```
+Optional PHP plugins:
+```sh
+gradle :server:run --args="--data-dir=gamedata --plugins-dir=plugins --plugin-data-dir=plugin_data"
+```
+See [docs/plugins-php.md](docs/plugins-php.md) for the PHP API and complete starter plugin example.
 
-## Current login and packet pipeline
+## Entity runtime
 
-The current pre-game pipeline implements the Bedrock 1.26.70 (protocol 2259) RequestNetworkSettings exchange, strict Login envelope parsing, ES384 verification for the legacy Mojang certificate chain, and modern Franchise multiplayer token verification. The modern verifier fetches RSA signing keys from the Franchise JWKS endpoint, enforces RS256, issuer, audience, expiry and not-before claims, then verifies the client-data JWT with the token-bound cpk public key. The P-384 ECDH / AES-256-CFB8 handshake uses that verified cpk, binding the authenticated identity to possession of the private key.
+Behavior Pack loading supports `entities/**/*.json` and `spawn_rules/**/*.json`, with duplicate-identifier checks, component/group state, entity properties, nested event execution, event response dispatch, weighted spawn rules and basic filters.
 
-The server now includes the PowerNukkitX protocol-2259 codec as a packet serializer, without importing its RakNet connection pipeline. This provides the correct version-specific serializers for upcoming ResourcePacksInfo, ResourcePackStack and StartGame packets.
+The runtime now also includes:
+- Entity actors with per-instance position and health state.
+- Bounded A* navigation on a horizontal block grid, including diagonal corner-cut prevention.
+- Basic target acquisition, melee attack cooldowns and random-stroll behavior when those behavior components are declared.
+- Herd-size selection and global/per-identifier spawn caps.
+- `EntityWorldAccess`, an adapter boundary for block collision, living targets, damage, entity lifecycle and event actions.
 
-## Still not implemented
+The world adapter is deliberate: the repository does not yet contain a complete chunk/world/player implementation. The AI and spawn controllers are testable runtime foundations, but they are **not yet connected to live Bedrock chunks, player sessions, world ticking or entity network packets**. Advanced Bedrock AI goals, navigation modes, line-of-sight, vertical pathfinding, sensors, target filters, equipment, damage sources and all component semantics remain incomplete.
 
+## PHP plugin API
+
+PHP is the intended high-level plugin language. The loader reads `plugin.yml`, resolves hard dependencies, creates per-plugin data directories, starts a PHP CLI worker, and provides a PocketMine-shaped API in the `pocketmine\\*` namespaces. Implemented areas include PluginBase lifecycle hooks, typed event listeners, basic commands, player wrappers, permissions checks, logging and repeating/delayed tasks.
+
+The PHP worker runs as a separate process and communicates with Java over line-delimited JSON RPC. This is a process boundary, **not a security sandbox**: plugins execute with the server process user's operating-system permissions. Install only trusted PHP code.
+
+The API is currently a compatibility subset, not a promise that arbitrary PocketMine-MP 5 plugins will run unchanged. The actual NetherNet server still lacks a complete player/world API, so online-player lookup, real player message delivery, teleport/kick, inventory, forms, world/block/item APIs, full permissions, YAML Config, PHAR loading, async tasks and many event sources are pending. The current transport does not yet route in-game commands or all player/entity events to plugins. See the PHP API documentation for the exact boundary.
+
+## Protocol and networking status
+
+The current pre-game pipeline supports Bedrock protocol 2259 RequestNetworkSettings, Login envelope parsing, legacy Mojang ES384 chain validation, modern Franchise multiplayer JWT/JWKS verification, P-384 ECDH and AES-256-CFB8 encryption. NetherNet provides the transport; the PowerNukkitX protocol codec is used as a serializer dependency, not as a RakNet listener.
+
+Still required for an in-game join and playable server:
 - Resource-pack negotiation and response handling.
-- Sending StartGame and the required biome/item/block component registries to clients.
-- Decoding the BedrockExtractor block palette NBT into runtime block definitions.
-- Chunk generation/serialization, movement, inventory, commands and gameplay.
-- Full Bedrock component/AI/filter execution and integration of entity instances with world ticking and network spawning.
+- StartGame and all required runtime registries sent to clients.
+- Chunk serialization, world generation and chunk streaming.
+- Player session, movement, inventory, commands, blocks and gameplay integration.
+- Entity runtime integration with live worlds and Bedrock entity packets.
 
-The encrypted login handshake is verified, but the current transport still does not complete resource-pack negotiation, send the required StartGame registries, or stream chunks. This repository milestone is not a claim of successful in-game joining or a playable server.
+An encrypted login handshake is not equivalent to a completed Bedrock join. This project milestone does not claim a playable server.
 
-See [PowerNukkitX Protocol](https://github.com/PowerNukkitX/Protocol), [Mojang's Bedrock protocol reference](https://mojang.github.io/bedrock-protocol-docs/1.26.70/) and [BedrockExtractor](https://github.com/PowerNukkitX/BedrockExtractor).
+## References
+- [PocketMine-MP API documentation](https://apidoc.pmmp.io/)
+- [PocketMine-MP plugin documentation](https://doc.pmmp.io/en/rtfd/developers/plugin-docs/)
+- [BedrockExtractor](https://github.com/PowerNukkitX/BedrockExtractor)
+- [PowerNukkitX Protocol](https://github.com/PowerNukkitX/Protocol)

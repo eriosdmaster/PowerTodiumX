@@ -1,0 +1,92 @@
+package org.powertodium.server.entity;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.random.RandomGenerator;
+
+/**
+ * Entity tick loop with target acquisition, bounded A* navigation, melee cooldowns,
+ * and random stroll. World collision/damage are delegated to a world adapter.
+ */
+public final class EntityRuntime {
+    private final EntityRegistry registry;
+    private final Map<UUID,EntityActor> entities=new LinkedHashMap<>();
+    private final RandomGenerator random;
+    private long tick;
+
+    public EntityRuntime(EntityRegistry registry,RandomGenerator random){this.registry=registry;this.random=random;}
+
+    public EntityActor spawn(String identifier,double x,double y,double z,EntityWorldAccess world){
+        EntityInstance instance=registry.createForSpawn(identifier);
+        EntityActor actor=new EntityActor(UUID.randomUUID(),instance,x,y,z);entities.put(actor.id(),actor);
+        if(instance.definition().events().containsKey("minecraft:entity_spawned"))
+            instance.triggerEvent("minecraft:entity_spawned",random,action->world.executeAction(actor,action));
+        world.entitySpawned(actor);return actor;
+    }
+    public boolean remove(UUID id,EntityWorldAccess world){EntityActor removed=entities.remove(id);if(removed==null)return false;world.entityRemoved(removed);return true;}
+    public List<EntityActor> entities(){return List.copyOf(entities.values());}
+    public EntityActor entity(UUID id){return entities.get(id);}
+    public int count(String identifier){return (int)entities.values().stream().filter(e->e.alive()&&e.identifier().equals(identifier)).count();}
+
+    public void tick(EntityWorldAccess world){
+        tick++;List<EntityActor> dead=new ArrayList<>();
+        for(EntityActor actor:entities.values()){if(!actor.alive()){dead.add(actor);continue;}tickActor(actor,world);if(!actor.alive())dead.add(actor);}
+        for(EntityActor actor:dead)remove(actor.id(),world);
+    }
+
+    private void tickActor(EntityActor actor,EntityWorldAccess world){
+        Map<String,com.fasterxml.jackson.databind.JsonNode> components=actor.instance().components();
+        boolean hunts=components.containsKey("minecraft:behavior.nearest_attackable_target")||components.containsKey("minecraft:behavior.melee_attack");
+        boolean wanders=components.containsKey("minecraft:behavior.random_stroll");
+        EntityWorldAccess.LivingTarget target=findTarget(actor,world,hunts);
+        if(target!=null){
+            actor.target(UUID.nameUUIDFromBytes(target.id().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            double distance=distance(actor.x(),actor.z(),target.x(),target.z());
+            if(distance<=1.6){
+                actor.path(List.of());
+                if(tick>=actor.nextAttackTick()){
+                    double damage=actor.instance().attribute("minecraft:attack",0);
+                    if(damage>0)world.applyDamage(target.id(),damage,actor.id());
+                    actor.nextAttackTick(tick+20);
+                }
+            }else{
+                if(tick>=actor.nextPathTick()){
+                    actor.path(EntityNavigator.findPath(world,(int)Math.floor(actor.x()),(int)Math.floor(actor.y()),
+                            (int)Math.floor(actor.z()),(int)Math.floor(target.x()),(int)Math.floor(target.z()),24));
+                    actor.nextPathTick(tick+10);
+                }
+                followPath(actor);
+            }
+        }else{
+            actor.target(null);
+            if(wanders&&tick>=actor.nextWanderTick()){
+                int dx=random.nextInt(-6,7),dz=random.nextInt(-6,7);
+                actor.path(EntityNavigator.findPath(world,(int)Math.floor(actor.x()),(int)Math.floor(actor.y()),
+                        (int)Math.floor(actor.z()),(int)Math.floor(actor.x())+dx,(int)Math.floor(actor.z())+dz,8));
+                actor.nextWanderTick(tick+60);
+            }
+            followPath(actor);
+        }
+    }
+
+    private EntityWorldAccess.LivingTarget findTarget(EntityActor actor,EntityWorldAccess world,boolean enabled){
+        if(!enabled)return null;
+        return world.livingTargets(actor.x(),actor.y(),actor.z(),16).stream()
+                .filter(t->t.alive()&&t.attackable()&&t.health()>0)
+                .filter(t->t.family()==null||!actor.instance().families().contains(t.family()))
+                .min(Comparator.comparingDouble(t->distance(actor.x(),actor.z(),t.x(),t.z()))).orElse(null);
+    }
+    private void followPath(EntityActor actor){
+        List<EntityNavigator.Node> path=actor.path();if(actor.pathIndex()>=path.size())return;
+        EntityNavigator.Node node=path.get(actor.pathIndex());
+        double dx=node.x()+0.5-actor.x(),dz=node.z()+0.5-actor.z(),distance=Math.hypot(dx,dz);
+        double speed=Math.max(0.02,actor.instance().attribute("minecraft:movement",0.1));
+        if(distance<=speed){actor.position(node.x()+0.5,actor.y(),node.z()+0.5);actor.advancePath();}
+        else actor.position(actor.x()+dx/distance*speed,actor.y(),actor.z()+dz/distance*speed);
+    }
+    private static double distance(double x1,double z1,double x2,double z2){return Math.hypot(x1-x2,z1-z2);}
+}

@@ -1,0 +1,155 @@
+package org.powertodium.server.plugin;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.NullNode;
+import org.powertodium.script.PhpPluginRuntime;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.logging.Logger;
+
+/** PocketMine-shaped plugin.yml loader and PHP plugin lifecycle manager. */
+public final class PhpPluginManager implements AutoCloseable {
+    private static final Logger LOG=Logger.getLogger("PowerTodiumX/Plugins");
+    private static final ObjectMapper JSON=new ObjectMapper();
+    private final Path dataRoot;
+    private final Map<String,CommandOwner> commands=new LinkedHashMap<>();
+    private final Map<String,List<String>> eventSubscriptions=new LinkedHashMap<>();
+    private final Map<String,String> permissionDefaults=new LinkedHashMap<>();
+    private PhpPluginRuntime runtime;
+    private long tick;
+
+    public PhpPluginManager(Path dataRoot){this.dataRoot=dataRoot;}
+
+    public List<String> load(Path pluginsDirectory)throws Exception{
+        if(!Files.isDirectory(pluginsDirectory)){LOG.info("PHP plugins directory not found: "+pluginsDirectory);return List.of();}
+        List<Descriptor> descriptors=new ArrayList<>();
+        try(var paths=Files.list(pluginsDirectory)){
+            for(Path folder:paths.filter(Files::isDirectory).sorted().toList()){
+                Path manifest=folder.resolve("plugin.yml");if(Files.isRegularFile(manifest))descriptors.add(readDescriptor(folder,manifest));
+            }
+        }
+        Map<String,Descriptor> byName=new HashMap<>();
+        for(Descriptor d:descriptors)if(byName.putIfAbsent(key(d.name()),d)!=null)throw new IOException("Duplicate plugin name: "+d.name());
+        validateDependencies(descriptors,byName);
+        List<Descriptor> ordered=topologicalOrder(descriptors,byName);
+        List<Map<String,Object>> boot=new ArrayList<>();
+        for(Descriptor d:ordered){
+            Path pluginData=dataRoot.resolve(safeFolderName(d.name()));
+            Map<String,Object> item=new LinkedHashMap<>();
+            item.put("name",d.name());item.put("version",d.version());item.put("main",d.main());item.put("api",d.api());
+            item.put("path",d.path().toAbsolutePath().toString());item.put("dataFolder",pluginData.toAbsolutePath().toString());
+            item.put("commands",d.commands());item.put("permissions",d.permissions());boot.add(item);
+            d.permissions().forEach((name,definition)->permissionDefaults.put(key(name),String.valueOf(asMap(definition).getOrDefault("default","op"))));
+            for(Map.Entry<String,Object> command:d.commands().entrySet()){
+                if(commands.putIfAbsent(key(command.getKey()),new CommandOwner(d.name(),command.getValue()))!=null)
+                    throw new IOException("Duplicate command: "+command.getKey());
+                for(String alias:stringList(asMap(command.getValue()).get("aliases")))
+                    if(commands.putIfAbsent(key(alias),new CommandOwner(d.name(),command.getValue()))!=null)
+                        throw new IOException("Duplicate command alias: "+alias);
+            }
+        }
+        if(boot.isEmpty())return List.of();
+        Path root=dataRoot.toAbsolutePath().getParent();if(root==null)root=Path.of(".").toAbsolutePath();
+        runtime=new PhpPluginRuntime(root,this::handleHostCall);
+        return runtime.boot(boot);
+    }
+
+    private Descriptor readDescriptor(Path folder,Path manifest)throws IOException{
+        LoaderOptions options=new LoaderOptions();options.setAllowDuplicateKeys(false);options.setMaxAliasesForCollections(20);
+        Object value;try(BufferedReader reader=Files.newBufferedReader(manifest)){value=new Yaml(new SafeConstructor(options)).load(reader);}
+        if(!(value instanceof Map<?,?> raw))throw new IOException("plugin.yml must be a YAML object: "+manifest);
+        Map<String,Object> map=stringMap(raw);String name=required(map,"name"),main=required(map,"main");
+        if(!validClassName(main))throw new IOException("Invalid PHP main class: "+main);
+        String load=String.valueOf(map.getOrDefault("load","POSTWORLD")).toUpperCase(Locale.ROOT);
+        if(!Set.of("STARTUP","POSTWORLD").contains(load))throw new IOException("Unsupported plugin load phase: "+load);
+        return new Descriptor(name,String.valueOf(map.getOrDefault("version","1.0.0")),main,
+                String.valueOf(map.getOrDefault("api","1.0.0")),folder,asMap(map.get("commands")),
+                asMap(map.get("permissions")),stringList(map.get("depend")),stringList(map.get("softdepend")),load);
+    }
+    private static boolean validClassName(String name){
+        if(name==null||name.isBlank())return false;
+        for(String part:name.split("\\\\"))if(!part.matches("[A-Za-z_][A-Za-z0-9_]*"))return false;
+        return true;
+    }
+    private void validateDependencies(List<Descriptor> descriptors,Map<String,Descriptor> all)throws IOException{
+        for(Descriptor d:descriptors)for(String dep:d.depend())if(!all.containsKey(key(dep)))throw new IOException("Plugin "+d.name()+" requires missing dependency "+dep);
+        Set<String> visited=new LinkedHashSet<>(),active=new LinkedHashSet<>();
+        for(Descriptor d:descriptors)visit(d,all,visited,active);
+    }
+    private void visit(Descriptor d,Map<String,Descriptor> all,Set<String> visited,Set<String> active)throws IOException{
+        String id=key(d.name());if(visited.contains(id))return;if(!active.add(id))throw new IOException("Plugin dependency cycle at "+d.name());
+        for(String dep:d.depend())visit(all.get(key(dep)),all,visited,active);active.remove(id);visited.add(id);
+    }
+    private List<Descriptor> topologicalOrder(List<Descriptor> descriptors,Map<String,Descriptor> all){
+        List<Descriptor> sorted=new ArrayList<>(descriptors);
+        sorted.sort(Comparator.comparingInt((Descriptor d)->"STARTUP".equals(d.load())?0:1).thenComparing(d->key(d.name())));
+        List<Descriptor> result=new ArrayList<>();Set<String> visited=new LinkedHashSet<>();
+        for(Descriptor d:sorted)append(d,all,visited,result);return result;
+    }
+    private void append(Descriptor d,Map<String,Descriptor> all,Set<String> visited,List<Descriptor> result){
+        if(!visited.add(key(d.name())))return;
+        for(String dep:d.depend())append(all.get(key(dep)),all,visited,result);
+        for(String dep:d.softDepend())if(all.containsKey(key(dep)))append(all.get(key(dep)),all,visited,result);
+        result.add(d);
+    }
+
+    private JsonNode handleHostCall(String method,JsonNode args){
+        return switch(method){
+            case "logger.info","logger.warning","logger.error","logger.debug"->{LOG.info("["+args.path("plugin").asText("PHP")+"] "+args.path("message").asText());yield NullNode.getInstance();}
+            case "events.register"->{String event=args.path("event").asText();eventSubscriptions.computeIfAbsent(event,k->new ArrayList<>()).add(args.path("plugin").asText()+"::"+args.path("method").asText());yield NullNode.getInstance();}
+            case "events.cancelled"->NullNode.getInstance();
+            case "scheduler.currentTick"->JSON.getNodeFactory().numberNode(tick);
+            case "sender.hasPermission"->JSON.getNodeFactory().booleanNode(hasPermission(args.path("permission").asText(),args.path("name").asText().equalsIgnoreCase("Console"),args.path("op").asBoolean(false)));
+            case "sender.sendMessage"->{LOG.info("[Message to "+args.path("name").asText()+"] "+args.path("message").asText());yield NullNode.getInstance();}
+            case "server.name"->JSON.getNodeFactory().textNode("PowerTodiumX");
+            case "server.version"->JSON.getNodeFactory().textNode("0.2.0-SNAPSHOT");
+            case "server.onlinePlayers"->JSON.createArrayNode();
+            case "server.getPlayer"->NullNode.getInstance();
+            case "server.dispatchCommand"->JSON.getNodeFactory().booleanNode(false);
+            case "player.teleport","player.kick"->JSON.getNodeFactory().booleanNode(false);
+            default->throw new IllegalArgumentException("Unsupported PHP host API call: "+method);
+        };
+    }
+    private boolean hasPermission(String permission,boolean console,boolean op){
+        if(console||op)return true;String fallback=permissionDefaults.getOrDefault(key(permission),"op");
+        return fallback.equalsIgnoreCase("true")||fallback.equalsIgnoreCase("not op");
+    }
+    public boolean dispatchCommand(String name,Map<String,Object> sender,List<String> args)throws Exception{
+        if(runtime==null)return false;CommandOwner owner=commands.get(key(name));if(owner==null)return false;
+        Map<String,Object> senderData=sender==null?Map.of("name","Console","op",true):sender;
+        String permission=String.valueOf(asMap(owner.definition()).getOrDefault("permission",""));
+        if(!permission.isBlank()&&!hasPermission(permission,"Console".equalsIgnoreCase(String.valueOf(senderData.get("name"))),Boolean.TRUE.equals(senderData.get("op"))))return false;
+        return runtime.dispatchCommand(name,JSON.valueToTree(senderData),args,owner.plugin());
+    }
+    public void dispatchEvent(String eventClass,Map<String,Object> payload)throws Exception{
+        if(runtime!=null&&eventSubscriptions.containsKey(eventClass))runtime.dispatchEvent(eventClass,JSON.valueToTree(payload),tick);
+    }
+    public void tick()throws Exception{tick++;if(runtime!=null)runtime.tick(tick);}
+    public Map<String,List<String>> eventSubscriptions(){Map<String,List<String>> copy=new LinkedHashMap<>();eventSubscriptions.forEach((k,v)->copy.put(k,List.copyOf(v)));return Map.copyOf(copy);}
+    public Set<String> permissions(){return Set.copyOf(permissionDefaults.keySet());}
+    @Override public void close()throws Exception{if(runtime!=null)runtime.close();}
+
+    private static String key(String s){return s.toLowerCase(Locale.ROOT);}
+    private static String safeFolderName(String s){return s.replaceAll("[^A-Za-z0-9_.-]","_");}
+    private static String required(Map<String,Object> map,String key)throws IOException{Object v=map.get(key);if(!(v instanceof String s)||s.isBlank())throw new IOException("plugin.yml requires "+key);return s;}
+    private static Map<String,Object> stringMap(Map<?,?> raw){Map<String,Object> m=new LinkedHashMap<>();raw.forEach((k,v)->m.put(String.valueOf(k),v));return m;}
+    private static Map<String,Object> asMap(Object value){return value instanceof Map<?,?> m?stringMap(m):Map.of();}
+    private static List<String> stringList(Object value){if(value instanceof String s)return List.of(s);if(!(value instanceof List<?> l))return List.of();return l.stream().map(String::valueOf).toList();}
+    private record Descriptor(String name,String version,String main,String api,Path path,Map<String,Object> commands,Map<String,Object> permissions,List<String> depend,List<String> softDepend,String load){}
+    private record CommandOwner(String plugin,Object definition){}
+}

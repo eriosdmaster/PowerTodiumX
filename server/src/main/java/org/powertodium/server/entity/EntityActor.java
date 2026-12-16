@@ -1,0 +1,39 @@
+package org.powertodium.server.entity;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Live world instance of a data-driven Bedrock entity. */
+public final class EntityActor {
+    private final UUID id;
+    private final EntityInstance instance;
+    private double x, y, z, health;
+    private UUID target;
+    private List<EntityNavigator.Node> path = List.of();
+    private int pathIndex;
+    private long nextPathTick;
+    private long nextAttackTick;
+    private long nextWanderTick;
+
+    EntityActor(UUID id, EntityInstance instance, double x, double y, double z) {
+        this.id=id; this.instance=instance; this.x=x; this.y=y; this.z=z;
+        this.health=Math.max(0, instance.health());
+    }
+    public UUID id(){return id;}
+    public EntityInstance instance(){return instance;}
+    public String identifier(){return instance.identifier();}
+    public double x(){return x;} public double y(){return y;} public double z(){return z;}
+    public double health(){return health;}
+    public boolean alive(){return health>0;}
+    public UUID target(){return target;}
+    void position(double x,double y,double z){this.x=x;this.y=y;this.z=z;}
+    void damage(double amount){health=Math.max(0,health-Math.max(0,amount));}
+    void target(UUID target){this.target=target;}
+    List<EntityNavigator.Node> path(){return path;}
+    int pathIndex(){return pathIndex;}
+    void path(List<EntityNavigator.Node> path){this.path=path;this.pathIndex=0;}
+    void advancePath(){pathIndex++;}
+    long nextPathTick(){return nextPathTick;} void nextPathTick(long v){nextPathTick=v;}
+    long nextAttackTick(){return nextAttackTick;} void nextAttackTick(long v){nextAttackTick=v;}
+    long nextWanderTick(){return nextWanderTick;} void nextWanderTick(long v){nextWanderTick=v;}
+}
