@@ -1,5 +1,5 @@
 name: HelloWorld
-main: example\\helloworld\\Main
+main: example\helloworld\Main
 version: 1.0.0
 api: 5.0.0
 load: POSTWORLD

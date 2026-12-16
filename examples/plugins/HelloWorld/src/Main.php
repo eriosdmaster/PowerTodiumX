@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 
-namespace example\\helloworld;
+namespace example\helloworld;
 
-use pocketmine\\command\\Command;
-use pocketmine\\command\\CommandSender;
-use pocketmine\\event\\Listener;
-use pocketmine\\event\\player\\PlayerJoinEvent;
-use pocketmine\\plugin\\PluginBase;
+use pocketmine\command\Command;
+use pocketmine\command\CommandSender;
+use pocketmine\event\Listener;
+use pocketmine\event\player\PlayerJoinEvent;
+use pocketmine\plugin\PluginBase;
 
 final class Main extends PluginBase implements Listener{
     protected function onEnable() : void{

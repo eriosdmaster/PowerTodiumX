@@ -1,18 +1,18 @@
 # PHP plugins — PocketMine-style API
 
-PowerTodiumX loads PHP plugins from folders in `plugins/`. Each plugin has a `plugin.yml` manifest and PHP source under `src/`. The public PHP namespace intentionally follows PocketMine conventions (`pocketmine\\plugin\\PluginBase`, `pocketmine\\event\\Listener`, `pocketmine\\player\\Player`, `pocketmine\\command\\Command`).
+PowerTodiumX loads PHP plugins from folders in \`plugins/\`. Each plugin has a \`plugin.yml\` manifest and PHP source under \`src/\`. The public PHP namespace intentionally follows PocketMine conventions (\`pocketmine\plugin\PluginBase\`, \`pocketmine\event\Listener\`, \`pocketmine\player\Player\`, \`pocketmine\command\Command\`).
 
 ## Requirements
 
-- PHP CLI 8.2 or newer available as `php` on PATH.
+- PHP CLI 8.2 or newer available as \`php\` on PATH.
 - Java 25 and the normal PowerTodiumX runtime requirements.
 - PHP plugins are trusted server-side code. They execute in a separate PHP process, but this is **not** an OS sandbox. Only install plugins whose source you trust.
 
-Override the PHP executable with `-Dpowertodium.php=/path/to/php`.
+Override the PHP executable with \`-Dpowertodium.php=/path/to/php\`.
 
 ## Folder layout
 
-```text
+\`\`\`text
 plugins/
 └── HelloWorld/
     ├── plugin.yml
@@ -20,13 +20,13 @@ plugins/
         └── Main.php
 plugin_data/
 └── HelloWorld/
-```
+\`\`\`
 
 ## plugin.yml
 
-```yaml
+\`\`\`yaml
 name: HelloWorld
-main: example\\helloworld\\Main
+main: example\helloworld\Main
 version: 1.0.0
 api: 5.0.0
 load: POSTWORLD
@@ -38,23 +38,21 @@ commands:
 permissions:
   helloworld.command:
     default: true
-```
-
-Supported manifest fields: `name`, `main`, `version`, `api`, `load` (`STARTUP` / `POSTWORLD`), `depend`, `softdepend`, `commands` and `permissions`. Hard dependencies are validated and ordered before dependent plugins. Command aliases are registered from the manifest.
+\`\`\`
 
 ## Example plugin
 
-```php
+\`\`\`php
 <?php
 declare(strict_types=1);
 
-namespace example\\helloworld;
+namespace example\helloworld;
 
-use pocketmine\\command\\Command;
-use pocketmine\\command\\CommandSender;
-use pocketmine\\event\\Listener;
-use pocketmine\\event\\player\\PlayerJoinEvent;
-use pocketmine\\plugin\\PluginBase;
+use pocketmine\command\Command;
+use pocketmine\command\CommandSender;
+use pocketmine\event\Listener;
+use pocketmine\event\player\PlayerJoinEvent;
+use pocketmine\plugin\PluginBase;
 
 final class Main extends PluginBase implements Listener{
     protected function onEnable() : void{
@@ -74,15 +72,15 @@ final class Main extends PluginBase implements Listener{
         return true;
     }
 }
-```
+\`\`\`
 
 ## Implemented API surface
 
-- `PluginBase`: `onLoad`, `onEnable`, `onDisable`, `onCommand`, `getServer`, `getName`, `getDescription`, `getDataFolder`, `getLogger`, `getScheduler`, enabled state.
-- `PluginManager`: `registerEvents()`, `getPlugin()`, `getPlugins()`.
-- Events: `Event`, `CancellableEvent`, `PlayerJoinEvent`, `PlayerQuitEvent`, `PlayerChatEvent`, `EntitySpawnEvent`, `EntityDamageEvent`, `ServerStartedEvent`, `ServerStopEvent`.
-- Commands: `Command`, `CommandSender`, manifest command registration and `onCommand()`.
-- Players: `Player` name/XUID/UUID/world accessors, message, permission, teleport and kick API methods.
+- \`PluginBase\`: \`onLoad\`, \`onEnable\`, \`onDisable\`, \`onCommand\`, \`getServer\`, \`getName\`, \`getDescription\`, \`getDataFolder\`, \`getLogger\`, \`getScheduler\`, enabled state.
+- \`PluginManager\`: \`registerEvents()\`, \`getPlugin()\`, \`getPlugins()\`.
+- Events: \`Event\`, \`CancellableEvent\`, \`PlayerJoinEvent\`, \`PlayerQuitEvent\`, \`PlayerChatEvent\`, \`EntitySpawnEvent\`, \`EntityDamageEvent\`, \`ServerStartedEvent\`, \`ServerStopEvent\`.
+- Commands: \`Command\`, \`CommandSender\`, manifest command registration and \`onCommand()\`.
+- Players: \`Player\` name/XUID/UUID/world accessors, message, permission, teleport and kick API methods.
 - Scheduler: immediate-next-tick, delayed and repeating tasks, cancellation.
 - Logging and per-plugin data directories.
 - Java host hooks for event dispatch, command dispatch and scheduler ticks.
