@@ -41,8 +41,8 @@ public final class BedrockLegacyChainAuthenticator {
                                         String playFabId, String titleId, PublicKey publicKey) {}
 
     public AuthenticatedIdentity authenticate(LoginConnectionRequest request) throws Exception {
-        if (request.authenticationType() == 2) {
-            throw new SecurityException("Offline multiplayer authentication is disabled");
+        if (request.authenticationType() != 0) {
+            throw new SecurityException("Unsupported or offline Bedrock authentication type: " + request.authenticationType());
         }
         if (!request.token().isBlank()) return authenticateFranchiseToken(request);
         return authenticateLegacyChain(request);
