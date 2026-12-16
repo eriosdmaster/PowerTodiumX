@@ -4,7 +4,14 @@ import io.netty.buffer.ByteBuf;
 public final class BedrockPacketHeader {
     private BedrockPacketHeader() {}
     public static int readPacketId(ByteBuf input) {
-        ByteBuf buffer=input.duplicate(); int value=0, shift=0;
+        return read(input.duplicate());
+    }
+    /** Reads the packet ID and advances the input reader index to the packet body. */
+    public static int readPacketIdAndAdvance(ByteBuf input) {
+        return read(input);
+    }
+    private static int read(ByteBuf buffer) {
+        int value=0, shift=0;
         while (shift<35) {
             if (!buffer.isReadable()) throw new IllegalArgumentException("Truncated Bedrock packet ID");
             int b=buffer.readUnsignedByte(); value|=(b&0x7f)<<shift;
