@@ -26,6 +26,7 @@ import org.cloudburstmc.protocol.bedrock.data.payload.scoreboard.ChangeFakePlaye
 import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.nbt.NbtMap;
 import org.powertodium.data.BedrockRuntimeRegistries;
 import org.powertodium.protocol.BedrockPacketHeader;
 import org.powertodium.protocol.BedrockPacketWriter;
@@ -63,6 +64,7 @@ public final class NetherNetTransport implements AutoCloseable {
     private final GameplayWorld world;
     private final PhpPluginManager plugins;
     private final GameplayServices services;
+    private final java.util.Map<String,Integer> blockRuntimeIds=new java.util.HashMap<>();
     private final java.util.Map<UUID,io.netty.channel.ChannelHandlerContext> playerChannels=new ConcurrentHashMap<>();
     private Channel server;
 
@@ -70,6 +72,7 @@ public final class NetherNetTransport implements AutoCloseable {
                               GameplayWorld world,PhpPluginManager plugins,GameplayServices services)throws Exception{
         this.worldBootstrap=new BedrockWorldBootstrap(registries);
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;
+        for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
         this.world.setBlockUpdateSink((position,state)->{
             UpdateBlockPacket packet=new UpdateBlockPacket();
             packet.setBlockPosition(Vector3i.from(position.x(),position.y(),position.z()));
@@ -215,7 +218,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                         String[] parts=command.replaceFirst("^/","").split("\\s+");
                                         if(parts.length>0)plugins.dispatchCommand(parts[0],java.util.Map.of("name",name,"type","player","op",false),java.util.Arrays.asList(parts).subList(1,parts.length));
                                     }catch(Exception e){LOG.log(Level.WARNING,"Command dispatch failed",e);}
-                                });
+                                },identifier->blockRuntimeIds.getOrDefault(identifier,-1));
                             }
                             private void handleResourcePackResponse(ChannelHandlerContext ctx,ResourcePackClientResponsePacket packet)throws Exception{
                                 ResourcePackResponse response=packet.getResponse();

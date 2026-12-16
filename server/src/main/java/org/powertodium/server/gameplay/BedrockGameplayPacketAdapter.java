@@ -17,12 +17,15 @@ public final class BedrockGameplayPacketAdapter {
     private final GameplayRuntime gameplay;
     private final UUID playerId;
     private final BiConsumer<String,String> commandExecutor;
+    private final java.util.function.ToIntFunction<String> blockRuntimeIdResolver;
 
     public BedrockGameplayPacketAdapter(GameplayRuntime gameplay, UUID playerId,
-                                        BiConsumer<String,String> commandExecutor) {
+                                        BiConsumer<String,String> commandExecutor,
+                                        java.util.function.ToIntFunction<String> blockRuntimeIdResolver) {
         this.gameplay=Objects.requireNonNull(gameplay);
         this.playerId=Objects.requireNonNull(playerId);
         this.commandExecutor=commandExecutor==null?(name,command)->{}:commandExecutor;
+        this.blockRuntimeIdResolver=blockRuntimeIdResolver==null?id->-1:blockRuntimeIdResolver;
     }
 
     public boolean handle(Object packet) {
@@ -77,15 +80,12 @@ public final class BedrockGameplayPacketAdapter {
     }
 
     private boolean inventoryTransaction(Object packet)throws ReflectiveOperationException {
-        Object transactionType=first(packet,"getTransactionType");
-        if(transactionType!=null&&transactionType.toString().equals("ITEM_USE")){
-            int actionType=(int)number(packet,"getActionType");
-            Object block=first(packet,"getBlockPosition");
-            if(actionType==2&&block!=null)return gameplay.breakBlock(playerId,new GameplayRuntime.BlockPosition(
-                    (int)number(block,"getX"),(int)number(block,"getY"),(int)number(block,"getZ")));
-            if(actionType==0&&block!=null)return placeBlockFromTransaction(packet,block);
+        Object transaction=first(packet,"getTransaction");
+        if(transaction!=null){
+            Object type=first(transaction,"getType");
+            if(type!=null&&type.toString().equals("ITEM_USE"))return itemUseTransaction(transaction);
         }
-        Object raw=first(packet,"getActions");
+        Object raw=first(transaction==null?packet:transaction,"getActions");
         if(!(raw instanceof Iterable<?> actions))return false;
         java.util.Map<Integer,GameplayRuntime.ItemStack> expected=new java.util.LinkedHashMap<>();
         java.util.Map<Integer,GameplayRuntime.ItemStack> updates=new java.util.LinkedHashMap<>();
@@ -105,6 +105,26 @@ public final class BedrockGameplayPacketAdapter {
             updates.put(slot,to);
         }
         return !updates.isEmpty()&&gameplay.applyInventoryTransaction(playerId,expected,updates);
+    }
+
+    private boolean itemUseTransaction(Object transaction)throws ReflectiveOperationException{
+        Object action=first(transaction,"getActionType");
+        Object position=first(transaction,"getPosition");
+        if(action==null||position==null)return false;
+        String actionName=action.toString().toUpperCase(Locale.ROOT);
+        var blockPos=new GameplayRuntime.BlockPosition((int)number(position,"getX"),(int)number(position,"getY"),(int)number(position,"getZ"));
+        if(actionName.equals("DESTROY"))return gameplay.breakBlock(playerId,blockPos);
+        if(!actionName.equals("PLACE"))return false;
+        Object item=first(transaction,"getItem");
+        GameplayRuntime.ItemStack held=stack(item);
+        if(held==null)return false;
+        int runtimeId=blockRuntimeIdResolver.applyAsInt(held.identifier());
+        if(runtimeId<0)return false;
+        int x=blockPos.x(),y=blockPos.y(),z=blockPos.z();
+        int face=(int)number(transaction,"getFace");
+        switch(face){case 0->y--;case 1->y++;case 2->z--;case 3->z++;case 4->x--;case 5->x++;default->{return false;}}
+        return gameplay.placeBlock(playerId,new GameplayRuntime.BlockPosition(x,y,z),
+                new GameplayRuntime.BlockState(held.identifier(),runtimeId),held.identifier());
     }
 
     private boolean placeBlockFromTransaction(Object packet,Object block)throws ReflectiveOperationException{

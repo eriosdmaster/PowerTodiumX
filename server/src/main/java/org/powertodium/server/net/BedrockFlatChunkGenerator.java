@@ -48,7 +48,7 @@ public final class BedrockFlatChunkGenerator {
         if(value==null)throw new IOException("block_palette.nbt is missing required block state "+name);
         return value;
     }
-    private static int hashBlockState(NbtMap state)throws IOException{
+    public static int hashBlockState(NbtMap state)throws IOException{
         NbtMap source=state.getCompound("states");
         NbtMapBuilder sorted=NbtMap.builder();
         new TreeMap<String,Object>(source).forEach(sorted::put);
