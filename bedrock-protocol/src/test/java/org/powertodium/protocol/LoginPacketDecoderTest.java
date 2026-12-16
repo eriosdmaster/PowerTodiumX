@@ -39,7 +39,7 @@ class LoginPacketDecoderTest {
 
     @Test
     void decodesModernFranchiseTokenWithoutCertificateChain() throws Exception {
-        String envelope = "{\\"AuthenticationType\\":0,\\"Token\\":\\"signed.multiplayer.token\\"}";
+        String envelope = "{\"AuthenticationType\":0,\"Token\":\"signed.multiplayer.token\"}";
         byte[] clientJwt = "client.header.signature".getBytes(StandardCharsets.UTF_8);
         byte[] envelopeBytes = envelope.getBytes(StandardCharsets.UTF_8);
         ByteArrayOutputStream request = new ByteArrayOutputStream();
