@@ -23,15 +23,10 @@ public final class BedrockRuntimeRegistries {
             "commands", "commands.json.gz"
     );
 
-    private final String releaseTag;
-    private final int protocolVersion;
     private final Map<String, JsonNode> registries;
     private final boolean hasBlockPalette;
 
-    private BedrockRuntimeRegistries(String releaseTag, int protocolVersion,
-                                     Map<String, JsonNode> registries, boolean hasBlockPalette) {
-        this.releaseTag = releaseTag;
-        this.protocolVersion = protocolVersion;
+    private BedrockRuntimeRegistries(Map<String, JsonNode> registries, boolean hasBlockPalette) {
         this.registries = Map.copyOf(registries);
         this.hasBlockPalette = hasBlockPalette;
     }
@@ -50,7 +45,7 @@ public final class BedrockRuntimeRegistries {
         if (!loaded.containsKey("blocks") || !loaded.containsKey("items")) {
             throw new IOException("BedrockExtractor release must include blocks.json.gz and items.json.gz");
         }
-        return new BedrockRuntimeRegistries("verified", 0, loaded, data.hasAsset("block_palette.nbt"));
+        return new BedrockRuntimeRegistries(loaded, data.hasAsset("block_palette.nbt"));
     }
 
     public JsonNode get(String registryName) {
