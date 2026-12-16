@@ -31,7 +31,7 @@ gradle :server:run --args="--update-data 1.26.70"
 ```
 Use `--update-data latest` for the latest stable extractor release. The updater downloads release assets into a staging directory, reads the manifest fields (`bdsVersion`, `releaseTag`, `protocol`, `sha256`), verifies each file, and only then swaps the active data directory.
 
-At startup, the server verifies and loads the extracted JSON registries for blocks and items, plus biomes, entities, recipes, enchantments, attributes and commands when those assets are present. The block palette NBT is detected and retained as verified source data; it is not yet decoded into the live chunk serializer.
+At startup, the server verifies and loads the real BedrockExtractor 1.26.70 release assets: biomes.json, item_palette.json, creative_items.json, recipes.json, block_tags.json, item_tags.json, mappings_biomes.json, trim_data.json, voxel_shapes.json and disconnection_error_messaging.json. It also parses block_palette.nbt and loads block_definitions.nbt, biome_definitions.nbt, entity_identifiers.nbt and item_components.nbt when present. This is the actual release schema; assets are not assumed to be compressed JSON.
 
 ## Start
 ```sh
