@@ -36,6 +36,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default Object entityProperty(String id,String propertyId){return null;}
         default boolean setEntityProperty(String id,String propertyId,Object value){return false;}
         default List<String> entityPropertyIds(String id){return List.of();}
+        default boolean triggerEntityEvent(String id,String event){return false;}
         void log(String level, String message);
     }
     public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
@@ -569,6 +570,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             for(String component:ids){Object value=getter.call(Context.getCurrentContext(),scope,wrapped,new Object[]{component});if(value!=null&&value!=Undefined.instance)a.put(i++,a,value);}
             return a;
         }));
+        put(wrapped,"triggerEvent",function(args -> args.length>0&&host.triggerEntityEvent(entity.id(),Context.toString(args[0]))));
         put(wrapped,"getProperty",function(args -> {
             if(args.length==0)return null;String propertyId=Context.toString(args[0]);Object current=host.entityProperty(entity.id(),propertyId);
             return toScriptValue(current!=null?current:entity.properties().get(propertyId));
