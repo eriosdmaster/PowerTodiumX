@@ -6,6 +6,7 @@ import org.cloudburstmc.protocol.bedrock.data.PackType;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackChunkDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackChunkRequestPacket;
 import io.netty.buffer.Unpooled;
+import org.yaml.snakeyaml.Yaml;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -32,10 +33,11 @@ public final class ResourcePackManager {
     private final List<Pack> behaviorPacks = new ArrayList<>();
     private final int chunkSize;
     private final boolean required;
+    private final Map<UUID, String> sourceNames = new HashMap<>();
 
     public record Pack(UUID id, String name, String version, byte[] content, byte[] sha256,
-                       String subPackName, boolean scripts, boolean raytracing,
-                       boolean addonPack, PackType type, String cdnUrl) {
+                       String subPackName, String contentKey, List<UUID> dependencies,
+                       boolean scripts, boolean raytracing, boolean addonPack, PackType type, String cdnUrl) {
         public long size() { return content.length; }
         public int chunkCount(int size) { return (content.length + size - 1) / size; }
         public byte[] chunk(int index, int size) {
@@ -50,12 +52,21 @@ public final class ResourcePackManager {
     public ResourcePackManager(Path resourceDirectory, Path behaviorDirectory, int chunkSize, boolean required) throws IOException {
         if (chunkSize < 1024 || chunkSize > 1024 * 1024) throw new IllegalArgumentException("Resource-pack chunk size must be 1 KiB..1 MiB");
         this.chunkSize = chunkSize;
-        this.required = required;
+        boolean configuredRequired = required;
+        Path config = resourceDirectory.resolve("resource_packs.yml");
+        if (!Files.exists(config)) Files.writeString(config, "# PowerTodiumX resource pack configuration\\nforce_resources: false\\nresource_stack: []\\nbehavior_stack: []\\n");
+        try (var input = Files.newInputStream(config)) {
+            Object parsed = new Yaml().load(input);
+            if (parsed instanceof Map<?, ?> map) configuredRequired |= Boolean.TRUE.equals(map.get("force_resources"));
+        } catch (RuntimeException e) { LOG.warning("Could not parse resource_packs.yml: " + e.getMessage()); }
+        this.required = configuredRequired;
         loadDirectory(resourceDirectory);
         if (behaviorDirectory != null && !behaviorDirectory.toAbsolutePath().normalize().equals(resourceDirectory.toAbsolutePath().normalize()))
             loadDirectory(behaviorDirectory);
+        applyConfiguredOrder(config);
+        orderByDependencies();
         LOG.info("Resource packs loaded: resource=" + resourcePacks.size() + ", behavior=" + behaviorPacks.size()
-                + ", chunkSize=" + chunkSize + ", required=" + required);
+                + ", chunkSize=" + chunkSize + ", required=" + this.required);
     }
 
     private void loadDirectory(Path directory) throws IOException {
@@ -91,7 +102,13 @@ public final class ResourcePackManager {
             byte[] manifestBytes = entries.get("manifest.json");
             if (manifestBytes == null) {
                 String prefix = commonRoot(entries.keySet());
-                if (prefix != null) manifestBytes = entries.get(prefix + "manifest.json");
+                if (prefix != null) {
+                    Map<String, byte[]> normalized = new HashMap<>();
+                    for (var entry : entries.entrySet()) if (entry.getKey().startsWith(prefix)) normalized.put(entry.getKey().substring(prefix.length()), entry.getValue());
+                    entries = normalized;
+                    manifestBytes = entries.get("manifest.json");
+                    if (manifestBytes != null) bytes = zipEntries(entries);
+                }
             }
             if (manifestBytes == null) throw new IllegalArgumentException("manifest.json is missing");
             JsonNode root = JSON.readTree(manifestBytes);
@@ -107,13 +124,83 @@ public final class ResourcePackManager {
                 if (type.equals("script") || type.equals("javascript")) scripts = true;
             }
             for (JsonNode capability : root.path("capabilities")) if (capability.asText().equalsIgnoreCase("raytraced")) raytracing = true;
+            List<UUID> dependencies = new ArrayList<>();
+            for (JsonNode dependency : root.path("dependencies")) {
+                try { if (dependency.hasNonNull("uuid")) dependencies.add(UUID.fromString(dependency.path("uuid").asText())); }
+                catch (IllegalArgumentException ignored) { LOG.warning("Ignoring invalid pack dependency in " + source); }
+            }
+            String contentKey = "";
+            Path keyFile = Path.of(source + ".key");
+            if (Files.isRegularFile(keyFile)) {
+                contentKey = Files.readString(keyFile).strip();
+                if (contentKey.getBytes(java.nio.charset.StandardCharsets.UTF_8).length != 32) throw new IllegalArgumentException("pack key must be exactly 32 bytes");
+            }
             Pack pack = new Pack(id, name, version, bytes, MessageDigest.getInstance("SHA-256").digest(bytes),
-                    "", scripts, raytracing, false, behavior ? PackType.BEHAVIOR : PackType.RESOURCES, "");
+                    "", contentKey, List.copyOf(dependencies), scripts, raytracing, source.contains("!"),
+                    behavior ? PackType.BEHAVIOR : PackType.RESOURCES, "");
             Pack previous = byId.putIfAbsent(id, pack);
             if (previous != null) throw new IllegalArgumentException("duplicate UUID " + id + " (already " + previous.name() + ")");
+            sourceNames.put(id, Path.of(source.contains("!") ? source.substring(source.lastIndexOf('!') + 1) : source).getFileName().toString());
             (behavior ? behaviorPacks : resourcePacks).add(pack);
             LOG.info("Loaded " + pack.type() + " pack " + name + " " + version + " (" + bytes.length + " bytes) from " + source);
         } catch (Exception e) { LOG.warning("Skipping invalid pack " + source + ": " + e.getMessage()); }
+    }
+
+    private void applyConfiguredOrder(Path config) {
+        try (var input = Files.newInputStream(config)) {
+            Object parsed = new Yaml().load(input);
+            if (!(parsed instanceof Map<?, ?> map)) return;
+            reorder(resourcePacks, map.get("resource_stack"));
+            reorder(behaviorPacks, map.get("behavior_stack"));
+        } catch (Exception e) { LOG.warning("Could not apply resource pack stack order: " + e.getMessage()); }
+    }
+
+    private void reorder(List<Pack> packs, Object configured) {
+        if (!(configured instanceof List<?> names) || names.isEmpty()) return;
+        List<Pack> ordered = new ArrayList<>();
+        Set<UUID> used = new HashSet<>();
+        for (Object name : names) {
+            String requested = String.valueOf(name);
+            for (Pack pack : packs) {
+                if (!used.contains(pack.id()) && (sourceNames.getOrDefault(pack.id(), "").equalsIgnoreCase(requested)
+                        || pack.id().toString().equalsIgnoreCase(requested))) {
+                    ordered.add(pack); used.add(pack.id());
+                }
+            }
+        }
+        for (Pack pack : packs) if (used.add(pack.id())) ordered.add(pack);
+        packs.clear(); packs.addAll(ordered);
+    }
+
+    private void orderByDependencies() {
+        List<Pack> all = new ArrayList<>(behaviorPacks); all.addAll(resourcePacks);
+        List<Pack> ordered = new ArrayList<>();
+        Set<UUID> visited = new HashSet<>(), visiting = new HashSet<>();
+        for (Pack pack : all) visit(pack, visited, visiting, ordered);
+        behaviorPacks.clear(); resourcePacks.clear();
+        for (Pack pack : ordered) (pack.type() == PackType.BEHAVIOR ? behaviorPacks : resourcePacks).add(pack);
+    }
+
+    private void visit(Pack pack, Set<UUID> visited, Set<UUID> visiting, List<Pack> ordered) {
+        if (visited.contains(pack.id()) || !visiting.add(pack.id())) return;
+        for (UUID dependency : pack.dependencies()) {
+            Pack requiredPack = byId.get(dependency);
+            if (requiredPack != null) visit(requiredPack, visited, visiting, ordered);
+        }
+        visiting.remove(pack.id());
+        if (visited.add(pack.id())) ordered.add(pack);
+    }
+
+    private static byte[] zipEntries(Map<String, byte[]> entries) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(output)) {
+            for (var entry : new TreeMap<>(entries).entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue());
+                zip.closeEntry();
+            }
+        }
+        return output.toByteArray();
     }
 
     private static String version(JsonNode node) {
