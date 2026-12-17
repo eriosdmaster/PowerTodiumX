@@ -308,6 +308,27 @@ public final class NetherNetTransport implements AutoCloseable {
                             }
                             private void handleGamePacket(ChannelHandlerContext ctx,int packetId,ByteBuf body)throws Exception{
                                 BedrockPacket decoded=CODEC.tryDecode(CODEC.createHelper(),body,packetId,PacketRecipient.SERVER);
+                                // Every serverbound packet decoded by the v2259 codec is exposed to PHP
+                                // plugins before the built-in gameplay dispatcher. Plugins can observe
+                                // protocol families that PowerTodiumX has not implemented natively yet,
+                                // and cancel a packet when their own validation requires it.
+                                if(plugins!=null){
+                                    java.util.Map<String,Object> packetEvent=new java.util.LinkedHashMap<>();
+                                    packetEvent.put("protocol",BedrockProtocolProfile.PROTOCOL_VERSION);
+                                    packetEvent.put("gameVersion",BedrockProtocolProfile.GAME_VERSION);
+                                    packetEvent.put("packetId",packetId);
+                                    packetEvent.put("packetClass",decoded.getClass().getName());
+                                    packetEvent.put("direction","SERVERBOUND");
+                                    packetEvent.put("player",player==null?java.util.Map.of():java.util.Map.of(
+                                            "name",player.displayName(),"xuid",player.xuid(),
+                                            "uuid",sessionId==null?"":sessionId.toString()));
+                                    try{
+                                        if(plugins.dispatchCancellableEvent(
+                                                "powertodium\\event\\protocol\\BedrockPacketReceiveEvent",packetEvent))return;
+                                    }catch(Exception pluginFailure){
+                                        LOG.log(Level.WARNING,"PHP BedrockPacketReceiveEvent listener failed; continuing packet dispatch",pluginFailure);
+                                    }
+                                }
                                 packetDispatcher.dispatch(decoded);
                             }
                             private void handleFormResponse(ModalFormResponsePacket response){
