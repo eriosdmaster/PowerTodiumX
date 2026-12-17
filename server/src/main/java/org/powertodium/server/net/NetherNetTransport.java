@@ -71,6 +71,7 @@ import org.powertodium.server.auth.BedrockEncryptionSession;
 import org.powertodium.server.auth.BedrockLegacyChainAuthenticator;
 import org.powertodium.server.gameplay.BedrockGameplayPacketAdapter;
 import org.powertodium.server.behavior.BehaviorCommandDispatcher;
+import org.powertodium.script.RhinoBedrockScriptRuntime;
 import org.powertodium.server.gameplay.BedrockItemStackRequestHandler;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
@@ -118,6 +119,7 @@ public final class NetherNetTransport implements AutoCloseable {
     private final GameplayServices services;
     private final GameplayEntityWorldAccess entityWorld;
     private volatile BehaviorCommandDispatcher behaviorCommands;
+    private volatile RhinoBedrockScriptRuntime scriptRuntime;
     private final BedrockPlayerReplicator playerReplicator;
     private final BedrockVirtualContainerManager virtualContainers;
     private final DataDrivenUiManager dataDrivenUi;
@@ -285,6 +287,7 @@ public final class NetherNetTransport implements AutoCloseable {
     }
 
     public void setBehaviorCommands(BehaviorCommandDispatcher dispatcher){this.behaviorCommands=dispatcher;}
+    public void setScriptRuntime(RhinoBedrockScriptRuntime runtime){this.scriptRuntime=runtime;}
 
     public void bind(InetSocketAddress address,String name,int maxPlayers,Path identityPem)throws Exception{
         OperatorIdentity identity=OperatorIdentity.fromPemOrCreate(identityPem.toFile(),"PowerTodiumX");
@@ -412,6 +415,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                 var session=gameplay.join(sessionId,player.xuid(),player.displayName(),spawn,false);
                                 if(session==null){sessionId=null;return;}
                                 playerChannels.put(sessionId,ctx);
+                                if(scriptRuntime!=null)scriptRuntime.emitPlayerSpawn(sessionId.toString());
                                 gameplay.syncInventory(sessionId);gameplay.syncPlayerState(sessionId);
                                 itemStackRequests=new BedrockItemStackRequestHandler(
                                         gameplay,services,sessionId,response->sendPlayerPacket(sessionId,response));
