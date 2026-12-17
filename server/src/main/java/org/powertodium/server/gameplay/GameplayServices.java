@@ -26,10 +26,11 @@ public final class GameplayServices {
         private final GameplayRuntime.ItemStack[] slots;
         private final int[] networkIds;
         private long revision;
-        private Container(UUID id,int size){this.id=id;this.size=size;this.slots=new GameplayRuntime.ItemStack[size];}
+        private Container(UUID id,int size){this.id=id;this.size=size;this.slots=new GameplayRuntime.ItemStack[size];this.networkIds=new int[size];}
         public UUID id(){return id;} public int size(){return size;} public long revision(){return revision;}
         public synchronized List<GameplayRuntime.ItemStack> contents(){return Collections.unmodifiableList(Arrays.asList(slots.clone()));}
         public synchronized GameplayRuntime.ItemStack get(int slot){check(slot);return slots[slot];}
+        public synchronized int networkId(int slot){check(slot);return networkIds[slot];}
         private void check(int slot){if(slot<0||slot>=size)throw new IndexOutOfBoundsException("Container slot "+slot);}
     }
 
