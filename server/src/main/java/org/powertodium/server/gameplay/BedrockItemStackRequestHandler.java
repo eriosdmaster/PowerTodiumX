@@ -46,6 +46,7 @@ public final class BedrockItemStackRequestHandler {
             List<GameplayRuntime.ItemStack> working=player==null?List.of():new ArrayList<>(player.inventory());
             LinkedHashMap<FullContainerName,LinkedHashSet<Integer>> touched=new LinkedHashMap<>();
             boolean accepted=player!=null&&request.getActions()!=null&&request.getActions().length>0;
+            boolean crafted=false;
             List<ItemStackResponseContainerInfo> containerResponse=null;
             if(accepted){
                 for(var action:request.getActions()){
@@ -137,9 +138,13 @@ public final class BedrockItemStackRequestHandler {
                             GameplayRuntime.ItemStack value=working.get(from);
                             if(value==null||value.count()<amount){accepted=false;break;}
                             working.set(from,value.withCount(value.count()-amount));touch(touched,source,from);
+                        }else if(type.equals("CRAFT_RECIPE")||type.equals("CRAFT_RECIPE_AUTO")){
+                            if(services==null){accepted=false;break;}
+                            int recipeNetworkId=readInt(action,"getRecipeNetworkId",-1);
+                            accepted=recipeNetworkId>0&&services.craftByNetworkId(playerId,recipeNetworkId);
+                            if(!accepted)break;
+                            crafted=true;
                         }else{
-                            // DROP, crafting, creative output and specialized actions require their
-                            // own world/recipe semantics; never acknowledge them as if they worked.
                             accepted=false;break;
                         }
                     }catch(ReflectiveOperationException|RuntimeException invalid){
@@ -147,7 +152,7 @@ public final class BedrockItemStackRequestHandler {
                     }
                 }
             }
-            if(accepted&&containerResponse==null)accepted=gameplay.replaceInventory(playerId,working);
+            if(accepted&&containerResponse==null&&!crafted)accepted=gameplay.replaceInventory(playerId,working);
             List<ItemStackResponseContainerInfo> containers=accepted?(containerResponse!=null?containerResponse:buildResponseContainers(touched,working)):List.of();
             responsePacket.getResponses().add(new ItemStackResponseInfo(
                     accepted?ItemStackNetResult.SUCCESS:ItemStackNetResult.ERROR,
