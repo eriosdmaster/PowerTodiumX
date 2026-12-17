@@ -78,6 +78,7 @@ public final class NetherNetTransport implements AutoCloseable {
     private final PhpPluginManager plugins;
     private final GameplayServices services;
     private final GameplayEntityWorldAccess entityWorld;
+    private final BedrockPlayerReplicator playerReplicator;
     private final java.util.Map<String,Integer> blockRuntimeIds=new java.util.HashMap<>();
     private final java.util.Map<UUID,io.netty.channel.ChannelHandlerContext> playerChannels=new ConcurrentHashMap<>();
     private Channel server;
@@ -86,6 +87,7 @@ public final class NetherNetTransport implements AutoCloseable {
                               GameplayWorld world,PhpPluginManager plugins,GameplayServices services,GameplayEntityWorldAccess entityWorld)throws Exception{
         this.worldBootstrap=new BedrockWorldBootstrap(registries,world);
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
+        this.playerReplicator=new BedrockPlayerReplicator(this::sendPlayerPacket);
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
         this.world.setInventoryUpdateSink((playerId,contents)->{
             var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
@@ -161,6 +163,12 @@ public final class NetherNetTransport implements AutoCloseable {
                 catch(Exception e){LOG.log(Level.WARNING,"Could not remove scoreboard "+objective+" for "+playerId,e);}
             }
         });
+    }
+
+    private void sendPlayerPacket(UUID playerId,BedrockPacket packet){
+        var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
+        try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
+        catch(Exception e){LOG.log(Level.WARNING,"Could not send player replication packet to "+playerId,e);}
     }
 
     public void bind(InetSocketAddress address,String name,int maxPlayers,Path identityPem)throws Exception{
@@ -308,7 +316,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                 LOG.info("NetherNet channel active: "+ctx.channel().remoteAddress());super.channelActive(ctx);
                             }
                             @Override public void channelInactive(ChannelHandlerContext ctx)throws Exception{
-                                if(sessionId!=null){playerChannels.remove(sessionId);services.closeForms(sessionId);gameplay.quit(sessionId,"Disconnected");}
+                                if(sessionId!=null){playerReplicator.quit(sessionId);playerChannels.remove(sessionId);services.closeForms(sessionId);gameplay.quit(sessionId,"Disconnected");}
                                 super.channelInactive(ctx);
                             }
                             @Override public void exceptionCaught(ChannelHandlerContext ctx,Throwable cause){
