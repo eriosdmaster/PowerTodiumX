@@ -225,7 +225,7 @@ public final class EntityInstance {
         if(any.isArray()&&!any.isEmpty()){boolean found=false;for(JsonNode filter:any)if(matchesFilters(filter)){found=true;break;}if(!found)return false;}
         JsonNode not=filters.path("none_of");
         if(not.isArray())not=filters.path("not");
-        if(not.isArray())for(JsonNode filter:not)if(matchesFilters(filter))return false;
+        if(not.isArray()){for(JsonNode filter:not)if(matchesFilters(filter))return false;}
         else if(not.isObject()&&!not.isMissingNode()&&matchesFilters(not))return false;
         String test=filters.path("test").asText("");
         if(test.isBlank())return true;
