@@ -67,6 +67,7 @@ public final class PhpPluginManager implements AutoCloseable {
     public void attachResourcePacks(ResourcePackManager manager){this.resourcePackManager=manager;}
     public void setMessageSender(java.util.function.BiConsumer<String,String> sender){this.messageSender=sender==null?(name,message)->{}:sender;}
     public void broadcastMessage(String message){messageSender.accept("*",message);}
+    public void sendMessage(String playerName,String message){messageSender.accept(playerName,message);}
 
     public List<String> load(Path pluginsDirectory)throws Exception{
         if(!Files.isDirectory(pluginsDirectory)){LOG.info("PHP plugins directory not found: "+pluginsDirectory);return List.of();}
