@@ -84,6 +84,33 @@ public final class GameplayServices {
             return true;
         }
     }
+    public synchronized boolean swapContainerSlots(UUID containerId,int first,int second,long expectedRevision){
+        Container c=containers.get(containerId);if(c==null||first==second)return false;
+        synchronized(c){
+            if(c.revision!=expectedRevision||first<0||second<0||first>=c.size||second>=c.size)return false;
+            GameplayRuntime.ItemStack value=c.slots[first];c.slots[first]=c.slots[second];c.slots[second]=value;
+            c.revision++;notifyContainerViewers(c);return true;
+        }
+    }
+    public synchronized boolean swapPlayerContainerSlots(UUID playerId,UUID containerId,int playerSlot,int containerSlot,long expectedRevision){
+        GameplayRuntime.PlayerSession player=gameplay.player(playerId);Container c=containers.get(containerId);
+        if(player==null||c==null)return false;
+        synchronized(c){
+            if(c.revision!=expectedRevision||playerSlot<0||playerSlot>=36||containerSlot<0||containerSlot>=c.size)return false;
+            GameplayRuntime.ItemStack value=player.inventory().get(playerSlot);
+            if(!gameplay.setSlot(playerId,playerSlot,c.slots[containerSlot]))return false;
+            c.slots[containerSlot]=value;c.revision++;notifyContainerViewers(c);return true;
+        }
+    }
+    public synchronized boolean removeFromContainer(UUID containerId,int slot,int amount,long expectedRevision){
+        Container c=containers.get(containerId);if(c==null||amount<1)return false;
+        synchronized(c){
+            if(c.revision!=expectedRevision||slot<0||slot>=c.size)return false;
+            GameplayRuntime.ItemStack value=c.slots[slot];if(value==null||value.count()<amount)return false;
+            c.slots[slot]=value.withCount(value.count()-amount);c.revision++;notifyContainerViewers(c);return true;
+        }
+    }
+
     /** Loads BedrockExtractor recipes; unsupported recipe schemas are skipped safely. */
     public int loadRecipes(JsonNode root){
         if(root==null||root.isMissingNode()||root.isNull())return 0;

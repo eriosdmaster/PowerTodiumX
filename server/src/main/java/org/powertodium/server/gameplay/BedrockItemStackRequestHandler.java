@@ -74,6 +74,41 @@ public final class BedrockItemStackRequestHandler {
                             containerResponse.add(responseContainer(windowSlot,container.get(cslot),cslot));
                             break;
                         }
+                        if(type.equals("SWAP")&&source!=null&&destination!=null&&(isWindow(source)||isWindow(destination))){
+                            if(request.getActions().length!=1||services==null){accepted=false;break;}
+                            boolean sourceWindow=isWindow(source),destinationWindow=isWindow(destination);
+                            GameplayServices.Container container=resolveWindow(sourceWindow?source:destination);
+                            if(container==null){accepted=false;break;}
+                            if(sourceWindow&&destinationWindow){
+                                if(!sameWindow(source,destination)){accepted=false;break;}
+                                accepted=services.swapContainerSlots(container.id(),source.getSlot(),destination.getSlot(),container.revision());
+                            }else{
+                                ItemStackRequestSlotInfo playerSlot=sourceWindow?destination:source;
+                                ItemStackRequestSlotInfo windowSlot=sourceWindow?source:destination;
+                                int playerIndex=inventoryIndex(playerSlot);
+                                accepted=playerIndex>=0&&services.swapPlayerContainerSlots(playerId,container.id(),playerIndex,windowSlot.getSlot(),container.revision());
+                            }
+                            if(!accepted)break;
+                            containerResponse=new ArrayList<>();
+                            if(!sourceWindow||!destinationWindow){
+                                ItemStackRequestSlotInfo playerSlot=sourceWindow?destination:source;
+                                int playerIndex=inventoryIndex(playerSlot);
+                                containerResponse.add(responseContainer(playerSlot,gameplay.player(playerId).inventory().get(playerIndex),playerSlot.getSlot()));
+                            }
+                            ItemStackRequestSlotInfo windowSlot=sourceWindow?source:destination;
+                            containerResponse.add(responseContainer(windowSlot,container.get(windowSlot.getSlot()),windowSlot.getSlot()));
+                            if(sourceWindow&&destinationWindow)containerResponse.add(responseContainer(destination,container.get(destination.getSlot()),destination.getSlot()));
+                            break;
+                        }
+                        if((type.equals("DESTROY")||type.equals("CONSUME"))&&source!=null&&isWindow(source)){
+                            if(request.getActions().length!=1||services==null){accepted=false;break;}
+                            GameplayServices.Container container=resolveWindow(source);
+                            int amount=readInt(action,"getAmount",1);
+                            accepted=container!=null&&services.removeFromContainer(container.id(),source.getSlot(),amount,container.revision());
+                            if(!accepted)break;
+                            containerResponse=List.of(responseContainer(source,container.get(source.getSlot()),source.getSlot()));
+                            break;
+                        }
                         if(type.equals("TAKE")||type.equals("PLACE")){
                             if(source==null||destination==null){accepted=false;break;}
                             int from=inventoryIndex(source),to=inventoryIndex(destination);
