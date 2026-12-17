@@ -49,7 +49,7 @@ public final class BedrockItemStackRequestHandler {
             boolean accepted=player!=null&&request.getActions()!=null&&request.getActions().length>0;
             List<ItemStackResponseContainerInfo> containerResponse=null;
             if(accepted){
-                for(var action:request.getActions(){
+                for(var action:request.getActions()){
                     try{
                         String type=action.getType().name();
                         ItemStackRequestSlotInfo source=readSlot(action,"getSource");
