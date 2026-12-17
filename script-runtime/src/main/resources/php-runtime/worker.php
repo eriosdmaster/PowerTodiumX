@@ -47,6 +47,12 @@ namespace pocketmine\inventory {
         public static function deposit(\pocketmine\player\Player $player,string $container,int $playerSlot,int $containerSlot,int $amount,int $revision):bool {
             return (bool)\ptx_call("container.transfer",["name"=>$player->getName(),"container"=>$container,"playerSlot"=>$playerSlot,"containerSlot"=>$containerSlot,"amount"=>$amount,"revision"=>$revision]);
         }
+        public static function open(\pocketmine\player\Player $player,string $container,int $windowId=1):bool {
+            return (bool)\ptx_call("container.open",["name"=>$player->getName(),"id"=>$container,"windowId"=>$windowId]);
+        }
+        public static function closeWindow(\pocketmine\player\Player $player,int $windowId):bool {
+            return (bool)\ptx_call("container.closeWindow",["name"=>$player->getName(),"windowId"=>$windowId]);
+        }
         public static function close(string $container):bool {
             return (bool)\ptx_call("container.close",["id"=>$container]);
         }
