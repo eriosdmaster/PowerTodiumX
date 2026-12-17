@@ -7,12 +7,14 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Persistent authoritative overworld with deterministic seeded terrain and block edits. */
 public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoCloseable {
-    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, CHUNK_MAGIC=0x50544331;
+    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, MAGIC_V5=0x50545735, CHUNK_MAGIC=0x50544331;
     private static final long DEFAULT_SEED=0x5054585F574F524CL;
     private final Set<Long> loadedChunks=ConcurrentHashMap.newKeySet();
     private final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new ConcurrentHashMap<>();
     private final Map<String,Boolean> customBlockSolidity=new ConcurrentHashMap<>();
     private final Map<String,Object> dynamicProperties=new ConcurrentHashMap<>();
+    public record WorldClockData(long time,boolean paused) {}
+    private final Map<String,WorldClockData> worldClockStates=new ConcurrentHashMap<>();
     private final Map<Long,Integer> surfaceHeightCache=new ConcurrentHashMap<>();
     private final Path file;
     private final Path chunkDirectory;
@@ -55,6 +57,13 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         dynamicProperties.put(identifier,stored);return true;
     }
     public synchronized void clearDynamicProperties(){dynamicProperties.clear();}
+    public WorldClockData worldClockState(String name){return worldClockStates.get(name);}
+    public Map<String,WorldClockData> worldClockStates(){return Map.copyOf(worldClockStates);}
+    public synchronized boolean setWorldClockState(String name,long time,boolean paused){
+        if(name==null||!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||time<0)return false;
+        if(!worldClockStates.containsKey(name)&&worldClockStates.size()>=256)return false;
+        worldClockStates.put(name,new WorldClockData(time,paused));return true;
+    }
     public void markChunkLoaded(int x,int z){loadedChunks.add(key(x,z));}
     public Set<Long> loadedChunkKeys(){return Set.copyOf(loadedChunks);}
     public void setBlockUpdateSink(java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> sink){this.blockUpdateSink=sink==null?(p,s)->{}:sink;}
@@ -146,7 +155,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         Path parent=file.toAbsolutePath().getParent();if(parent!=null)Files.createDirectories(parent);
         Path temp=file.resolveSibling(file.getFileName()+".tmp");
         try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temp)))){
-            out.writeInt(MAGIC_V4);out.writeLong(seed);out.writeInt(chunks.size());
+            out.writeInt(MAGIC_V5);out.writeLong(seed);out.writeInt(chunks.size());
             for(long packed:chunks){out.writeInt((int)(packed>>32));out.writeInt((int)packed);}
             List<String> propertyIds=dynamicProperties.keySet().stream().sorted().toList();
             out.writeInt(propertyIds.size());
@@ -158,6 +167,9 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                 else if(value instanceof Map<?,?> vector){out.writeByte(4);out.writeDouble(((Number)vector.get("x")).doubleValue());out.writeDouble(((Number)vector.get("y")).doubleValue());out.writeDouble(((Number)vector.get("z")).doubleValue());}
                 else throw new IOException("Unsupported world dynamic property type for "+id);
             }
+            List<String> clockNames=worldClockStates.keySet().stream().sorted().toList();
+            out.writeInt(clockNames.size());
+            for(String name:clockNames){WorldClockData clock=worldClockStates.get(name);out.writeUTF(name);out.writeLong(clock.time());out.writeBoolean(clock.paused());}
         }
         moveAtomically(temp,file);
     }
@@ -188,11 +200,11 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         if(!Files.isRegularFile(file))return;
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))){
             int magic=in.readInt();
-            if(magic==MAGIC_V4||magic==MAGIC_V3){
+            if(magic==MAGIC_V5||magic==MAGIC_V4||magic==MAGIC_V3){
                 seed=in.readLong();int count=in.readInt();
                 if(count<0||count>1_000_000)throw new IOException("Invalid chunk count in world metadata");
                 for(int i=0;i<count;i++){int cx=in.readInt(),cz=in.readInt();loadedChunks.add(key(cx,cz));readChunk(cx,cz,chunkDirectory.resolve(chunkName(cx,cz)));}
-                if(magic==MAGIC_V4){
+                if(magic==MAGIC_V4||magic==MAGIC_V5){
                     int propertyCount=in.readInt();if(propertyCount<0||propertyCount>10000)throw new IOException("Invalid world dynamic property count");
                     for(int i=0;i<propertyCount;i++){
                         String id=in.readUTF();int type=in.readUnsignedByte();Object value=switch(type){
@@ -203,6 +215,14 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                             default -> throw new IOException("Unknown world dynamic property type "+type);
                         };
                         if(id.isBlank()||dynamicProperties.putIfAbsent(id,value)!=null)throw new IOException("Invalid or duplicate world dynamic property "+id);
+                    }
+                }
+                if(magic==MAGIC_V5){
+                    int clockCount=in.readInt();if(clockCount<0||clockCount>256)throw new IOException("Invalid world clock count");
+                    for(int i=0;i<clockCount;i++){
+                        String name=in.readUTF();long time=in.readLong();boolean paused=in.readBoolean();
+                        if(!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||time<0||worldClockStates.putIfAbsent(name,new WorldClockData(time,paused))!=null)
+                            throw new IOException("Invalid or duplicate world clock "+name);
                     }
                 }
             }else if(magic==MAGIC_V2||magic==MAGIC_V1){
