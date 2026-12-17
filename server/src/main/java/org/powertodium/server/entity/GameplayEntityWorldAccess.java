@@ -179,6 +179,11 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
         packetSink.accept(packet);
         eventSink.accept("entity.death",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier(),"x",actor.x(),"y",actor.y(),"z",actor.z(),"health",actor.health())));
     }
+    @Override public void entityDespawned(EntityActor actor){
+        Long runtimeId=actorRuntimeIds.remove(actor.id());
+        if(runtimeId!=null){RemoveActorPacket packet=new RemoveActorPacket();packet.setTargetActorID(actor.id().getMostSignificantBits()&Long.MAX_VALUE);packetSink.accept(packet);}
+        eventSink.accept("entity.despawn",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier(),"x",actor.x(),"y",actor.y(),"z",actor.z())));
+    }
     @Override public void executeAction(EntityActor actor,EntityInstance.Action action){
         switch(action.type()){
             case "spawn_entity"->{
