@@ -232,10 +232,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
 
     private String preprocessModule(String source) {
-        // Bedrock packs use ES module imports. Rhino executes scripts in a shared sandbox,
-        // so bind imported names to the explicit host exports instead of discarding imports.
+        // Bedrock packs use ES module imports. Bind named and namespace imports to host exports.
         java.util.regex.Pattern namespaceImport = java.util.regex.Pattern.compile(
-                "(?m)^\\\\s*import\\\\s+\\\\*\\\\s+as\\\\s+([A-Za-z_$][\\\\w$]*)\\\\s+from\\\\s+['\\\"]@minecraft/server['\\\"];?\\\\s*$");
+                "(?m)^\\s*import\\s+\\*\\s+as\\s+([A-Za-z_$][\\w$]*)\\s+from\\s+['\"]@minecraft/server['\"];?\\s*$");
         java.util.regex.Matcher namespaceMatcher = namespaceImport.matcher(source);
         StringBuffer rewritten = new StringBuffer();
         while (namespaceMatcher.find()) {
@@ -245,26 +244,26 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         source = rewritten.toString();
 
         java.util.regex.Pattern namedImport = java.util.regex.Pattern.compile(
-                "(?m)^\\\\s*import\\\\s*\\\\{([^}]+)}\\\\s*from\\\\s*['\\\"]@minecraft/server['\\\"];?\\\\s*$");
+                "(?m)^\\s*import\\s*\\{([^}]+)}\\s*from\\s*['\"]@minecraft/server['\"];?\\s*$");
         java.util.regex.Matcher namedMatcher = namedImport.matcher(source);
         rewritten = new StringBuffer();
         while (namedMatcher.find()) {
             StringBuilder declarations = new StringBuilder();
             for (String raw : namedMatcher.group(1).split(",")) {
-                String[] alias = raw.trim().split("\\\\s+as\\\\s+");
+                String[] alias = raw.trim().split("\\s+as\\s+");
                 String exported = alias[0].trim();
                 String local = alias.length > 1 ? alias[1].trim() : exported;
-                if (!exported.matches("[A-Za-z_$][\\\\w$]*") || !local.matches("[A-Za-z_$][\\\\w$]*"))
+                if (!exported.matches("[A-Za-z_$][\\w$]*") || !local.matches("[A-Za-z_$][\\w$]*"))
                     throw new IllegalArgumentException("Invalid @minecraft/server import: " + raw);
-                declarations.append("const ").append(local).append(" = ").append(exported).append(";\\n");
+                declarations.append("const ").append(local).append(" = ").append(exported).append(";\n");
             }
             namedMatcher.appendReplacement(rewritten, java.util.regex.Matcher.quoteReplacement(declarations.toString()));
         }
         namedMatcher.appendTail(rewritten);
         source = rewritten.toString();
-        source = source.replaceAll("(?m)^\\\\s*import\\\\s*['\\\"]@minecraft/server['\\\"];?\\\\s*$", "");
-        source = source.replaceAll("(?m)^\\\\s*export\\\\s+(?=(const|let|var|function|class)\\\\b)", "");
-        source = source.replaceAll("(?m)^\\\\s*export\\\\s+default\\\\s+", "");
+        source = source.replaceAll("(?m)^\\s*import\\s*['\"]@minecraft/server['\"];?\\s*$", "");
+        source = source.replaceAll("(?m)^\\s*export\\s+(?=(const|let|var|function|class)\\b)", "");
+        source = source.replaceAll("(?m)^\\s*export\\s+default\\s+", "");
         return source;
     }
 
