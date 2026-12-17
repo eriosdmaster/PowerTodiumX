@@ -184,13 +184,13 @@ public final class PowerTodiumServer {
                                 result.add(new RhinoBedrockScriptRuntime.Entity(player.id().toString(),"minecraft:player",pos.x(),pos.y(),pos.z(),player.health(),20,true,java.util.List.of(),new java.util.ArrayList<>(player.tags())));
                             }
                             for(var actor:entityRuntime.entities())
-                                result.add(new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,actor.instance().families(),new java.util.ArrayList<>(actor.tags())));
+                                result.add(new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,new java.util.ArrayList<>(actor.instance().families()),new java.util.ArrayList<>(actor.tags())));
                             return result;
                         }
                         @Override public RhinoBedrockScriptRuntime.Entity spawnEntity(String dimension,String typeId,double x,double y,double z) {
                             if(!"minecraft:overworld".equals(dimension)) return null;
                             var actor=entityRuntime.spawn(typeId,x,y,z,entityWorld);
-                            return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,actor.instance().families(),new java.util.ArrayList<>(actor.tags()));
+                            return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,new java.util.ArrayList<>(actor.instance().families()),new java.util.ArrayList<>(actor.tags()));
                         }
                         @Override public boolean damageEntity(String id,double amount,String cause) {
                             try {
