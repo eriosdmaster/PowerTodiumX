@@ -103,5 +103,11 @@ class GameplayServicesTest {
         var services=new GameplayServices(game);services.setScore("kills","Alex",4);services.displayObjective(player,"kills");
         assertEquals("kills",services.displayedObjective(player));
         services.openForm(player,1,"{}");assertNotNull(services.consumeFormResponse(player,1));assertNull(services.consumeFormResponse(player,1));
+        assertTrue(services.removeScore("kills","Alex"));
+        assertFalse(services.removeScore("kills","Alex"));
+        services.setScore("deaths","Alex",2);
+        services.displayObjective(player,"deaths");
+        assertTrue(services.removeObjective("deaths"));
+        assertNull(services.displayedObjective(player));
     }
 }

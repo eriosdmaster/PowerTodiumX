@@ -27,10 +27,25 @@ class ResourcePackManagerTest {
         Path behavior=Files.createDirectories(behaviors.resolve("behavior-demo"));
         Files.write(behavior.resolve("manifest.json"), manifest(behaviorId,"Behavior Demo","data"));
 
+        Files.writeString(resources.resolve("resource_packs.yml"), """
+                force_resources: true
+                resource_stack:
+                  - ui.mcpack
+                behavior_stack:
+                  - behavior-demo
+                subpacks:
+                  ui.mcpack: hd
+                cdn_url: "https://cdn.example.test"
+                cdn_bind: "127.0.0.1"
+                cdn_port: 0
+                """);
         ResourcePackManager manager=new ResourcePackManager(resources,behaviors,1024,false);
 
         assertTrue(Files.exists(resources.resolve("resource_packs.yml")));
+        assertTrue(manager.required());
         assertEquals(1,manager.resourcePacks().size());
+        assertEquals("hd",manager.get(resourceId).subPackName());
+        assertEquals("https://cdn.example.test/packs/"+resourceId+"/1.0.0",manager.get(resourceId).cdnUrl());
         assertEquals(1,manager.behaviorPacks().size());
         assertEquals(PackType.RESOURCES,manager.get(resourceId).type());
         assertEquals(PackType.BEHAVIOR,manager.get(behaviorId).type());
@@ -49,6 +64,9 @@ class ResourcePackManagerTest {
         } finally { chunk.release(); }
 
         assertNotNull(manager.packFromClientId(resourceId+"_1.0.0"));
+        Files.write(resources.resolve("second.mcpack"),packZip(UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),"Second","resources"));
+        assertEquals(3,manager.reload());
+        assertEquals(2,manager.resourcePacks().size());
         assertThrows(IllegalArgumentException.class,()->{
             request.setChunk(999);
             manager.createChunk(request);
