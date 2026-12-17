@@ -190,7 +190,7 @@ Entity snapshots include UUID, identifier, position, health, maxHealth, scale an
 The server now indexes additional Behavior Pack data resources at load time:
 
 - `loot_tables/*.json`: weighted item entries, pool rolls, bonus rolls and `set_count` item functions.
-- `recipes/*.json`: shaped and shapeless recipe definitions, including deterministic ingredient-grid matching.
+- `recipes/*.json`: shaped and shapeless recipe definitions; 2×2/3×3 shaped matching (including offsets and mirroring) and shapeless ingredient matching.
 - `trading/*.json` or `trading_tables/*.json`: tier/trade JSON is retained for integrations.
 - Script modules declared in `manifest.json` and JavaScript files under `scripts/` are validated, bounded and indexed.
 
