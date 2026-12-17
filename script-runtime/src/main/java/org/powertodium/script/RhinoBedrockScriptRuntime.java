@@ -498,10 +498,17 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         ClockRestartResult restart=emitClockRestart(state);
         if(restart.cancelled()){persistClock(state);return;}
         if(restart.newTime()<0||restart.newTime()>Integer.MAX_VALUE)throw new IllegalArgumentException("World clock restart newTime is out of range");
-        long previous=state.time;state.time=restart.newTime();persistClock(state);emitReachedClockMarkers(state,previous,state.time);
+        state.time=restart.newTime();persistClock(state);emitClockMarkersAtTime(state,state.time);
     }
     private void advanceWorldClocks() {
         for(ClockState state:worldClocks.values())if(!state.name.equals("minecraft:overworld"))advanceClock(state);
+    }
+    private void emitClockMarkersAtTime(ClockState state,long time) {
+        for(ClockMarker marker:state.markers.values())if(marker.time==time||(marker.period>0&&time>=marker.time&&(time-marker.time)%marker.period==0)){
+            Map<String,Object> markerData=new LinkedHashMap<>();markerData.put("name",marker.name);markerData.put("time",marker.time);
+            if(marker.period>0)markerData.put("period",marker.period);
+            emitClockEvent("afterEvents.worldClockOnTimeMarker",Map.of("clock",clockEventValue(state),"timeMarker",markerData));
+        }
     }
     private void emitReachedClockMarkers(ClockState state,long previous,long current) {
         for(ClockMarker marker:state.markers.values()){
