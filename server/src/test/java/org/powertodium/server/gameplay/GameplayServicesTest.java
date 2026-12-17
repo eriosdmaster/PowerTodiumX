@@ -73,6 +73,21 @@ class GameplayServicesTest {
         assertFalse(services.removeFromContainer(chest.id(),0,1,2));
     }
 
+    @Test void playerAndContainerSlotsUseFreshNetworkIds(){
+        var game=new GameplayRuntime(new World(),null,null);UUID player=UUID.randomUUID();
+        game.join(player,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        var services=new GameplayServices(game);var chest=services.createContainer(UUID.randomUUID(),9);
+        assertTrue(game.addItem(player,new GameplayRuntime.ItemStack("minecraft:stone",4,0)));
+        int original=game.player(player).inventoryNetId(0);assertTrue(original>0);
+        assertTrue(services.transfer(player,chest.id(),0,0,2,0));
+        int containerId=chest.networkId(0);assertTrue(containerId>0);
+        assertEquals(0,game.player(player).inventoryNetId(0));
+        assertTrue(services.withdraw(player,chest.id(),0,0,1,1));
+        assertEquals(1,chest.get(0).count());
+        assertNotEquals(original,game.player(player).inventoryNetId(0));
+        assertNotEquals(containerId,chest.networkId(0));
+    }
+
     @Test void craftingConsumesOnlyWhenOutputFits(){
         var game=new GameplayRuntime(new World(),null,null);UUID player=UUID.randomUUID();
         game.join(player,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
