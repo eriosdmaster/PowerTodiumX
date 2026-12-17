@@ -41,7 +41,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 if (block.typeId !== "minecraft:stone" || !block.isSolid) throw new Error("Block read failed");
                 if (!block.setType("minecraft:gold_block")) throw new Error("Block write failed");
                 system.runTimeout(() => console.log("tick"), 1);
-                \"\");
+                """);
             runtime.loadModule(script);
             runtime.tick(1);
             assertEquals(1,writes.get());
