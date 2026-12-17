@@ -17,7 +17,11 @@ public final class EntityNavigator {
 
     public static List<Node> findPath(EntityWorldAccess world, int startX, int y, int startZ,
                                       int goalX, int goalZ, int maxDistance) {
-        return findPath(world,null,startX,y,startZ,goalX,goalZ,maxDistance);\n    }\n\n    public static List<Node> findPath(EntityWorldAccess world,EntityInstance entity,int startX,int y,int startZ,int goalX,int goalZ,int maxDistance){\n        if (Math.abs(goalX-startX)+Math.abs(goalZ-startZ)>maxDistance*2) return List.of();
+        return findPath(world,null,startX,y,startZ,goalX,goalZ,maxDistance);
+    }
+
+    public static List<Node> findPath(EntityWorldAccess world,EntityInstance entity,int startX,int y,int startZ,int goalX,int goalZ,int maxDistance){
+        if (Math.abs(goalX-startX)+Math.abs(goalZ-startZ)>maxDistance*2) return List.of();
         Node start=new Node(startX,startZ), goal=new Node(goalX,goalZ);
         PriorityQueue<Open> open=new PriorityQueue<>();
         Map<Node,Integer> cost=new HashMap<>();

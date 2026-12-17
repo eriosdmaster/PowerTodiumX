@@ -57,7 +57,11 @@ public final class EntityComponentRegistry {
         registerStateOnly("minecraft:navigation.walk");registerStateOnly("minecraft:navigation.generic");registerStateOnly("minecraft:jump.static");
     }
 
-    private void registerStateOnly(String identifier){\n        handlers.put(identifier,(entity,value)->entity.setBuiltInValue(identifier,value));stateOnlyHandlers.add(identifier);\n    }\n\n    public void register(String identifier, BiConsumer<EntityInstance, JsonNode> handler) {
+    private void registerStateOnly(String identifier){
+        handlers.put(identifier,(entity,value)->entity.setBuiltInValue(identifier,value));stateOnlyHandlers.add(identifier);
+    }
+
+    public void register(String identifier, BiConsumer<EntityInstance, JsonNode> handler) {
         if (identifier == null || identifier.isBlank()) throw new IllegalArgumentException("Component identifier is required");
         if (handler == null) throw new IllegalArgumentException("Component handler is required");
         handlers.put(identifier, handler);

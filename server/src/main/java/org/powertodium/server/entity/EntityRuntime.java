@@ -44,7 +44,8 @@ public final class EntityRuntime {
     }
     private void tickActor(EntityActor actor,EntityWorldAccess world){
         Map<String,com.fasterxml.jackson.databind.JsonNode> components=actor.instance().components();
-        boolean hunts=components.containsKey("minecraft:behavior.nearest_attackable_target")||components.containsKey("minecraft:behavior.melee_attack");\n        boolean looks=components.containsKey("minecraft:behavior.look_at_player");
+        boolean hunts=components.containsKey("minecraft:behavior.nearest_attackable_target")||components.containsKey("minecraft:behavior.melee_attack");
+        boolean looks=components.containsKey("minecraft:behavior.look_at_player");
         boolean wanders=components.containsKey("minecraft:behavior.random_stroll");
         EntityWorldAccess.LivingTarget target=findTarget(actor,world,hunts||looks);
         if(target!=null){
@@ -91,5 +92,10 @@ public final class EntityRuntime {
         if(distance<=speed){actor.position(node.x()+0.5,actor.y(),node.z()+0.5);actor.advancePath();}
         else actor.position(actor.x()+dx/distance*speed,actor.y(),actor.z()+dz/distance*speed);
     }
-    private void applyGravity(EntityActor actor,EntityWorldAccess world){\n        if(!actor.instance().hasGravity()||!actor.instance().hasCollision())return;\n        int x=(int)Math.floor(actor.x()),y=(int)Math.floor(actor.y()),z=(int)Math.floor(actor.z());\n        if(world.isPassable(x,y-1,z)&&world.isPassable(x,y-2,z))actor.position(actor.x(),actor.y()-0.08,actor.z());\n    }\n    private static double distance(double x1,double z1,double x2,double z2){return Math.hypot(x1-x2,z1-z2);}
+    private void applyGravity(EntityActor actor,EntityWorldAccess world){
+        if(!actor.instance().hasGravity()||!actor.instance().hasCollision())return;
+        int x=(int)Math.floor(actor.x()),y=(int)Math.floor(actor.y()),z=(int)Math.floor(actor.z());
+        if(world.isPassable(x,y-1,z)&&world.isPassable(x,y-2,z))actor.position(actor.x(),actor.y()-0.08,actor.z());
+    }
+    private static double distance(double x1,double z1,double x2,double z2){return Math.hypot(x1-x2,z1-z2);}
 }

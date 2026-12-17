@@ -51,7 +51,9 @@ public final class EntityInstance {
     public Set<String> families() { return Collections.unmodifiableSet(new LinkedHashSet<>(families)); }
     public double health() { return attributes.getOrDefault("minecraft:health", maxHealth); }
     public double maxHealth() { return maxHealth; }
-    public double scale() { return scale; }\n    public double collisionWidth(){return collisionWidth;} public double collisionHeight(){return collisionHeight;}\n    public boolean hasGravity(){return hasGravity;} public boolean hasCollision(){return hasCollision;}
+    public double scale() { return scale; }
+    public double collisionWidth(){return collisionWidth;} public double collisionHeight(){return collisionHeight;}
+    public boolean hasGravity(){return hasGravity;} public boolean hasCollision(){return hasCollision;}
     public double attribute(String id, double fallback) { return attributes.getOrDefault(id, fallback); }
     public JsonNode builtInValue(String id) { return builtInValues.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
     public JsonNode property(String id) { return properties.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
