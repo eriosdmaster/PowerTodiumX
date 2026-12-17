@@ -26,7 +26,7 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
     private final EntityWorldAccess entityWorld;
     private GameplayServices services;
     private String commandSource;
-    private java.util.function.BiConsumer<String,String> directMessageSink=(target,message)->broadcast.accept(target+": "+message);
+    private java.util.function.BiConsumer<String,String> directMessageSink;
 
     public BehaviorCommandDispatcher(GameplayRuntime gameplay, GameplayWorld world, Consumer<String> broadcast) {
         this.gameplay = Objects.requireNonNull(gameplay);
@@ -54,7 +54,7 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
 
     public void setFunctions(BehaviorPackRuntime functions) { this.functions = functions; }
     public void setGameplayServices(GameplayServices services) { this.services = services; }
-    public void setDirectMessageSink(java.util.function.BiConsumer<String,String> sink){this.directMessageSink=sink==null?(target,message)->broadcast.accept(target+": "+message):sink;}
+    public void setDirectMessageSink(java.util.function.BiConsumer<String,String> sink){this.directMessageSink=sink;}
     public void execute(String raw, String sourceName) { this.commandSource = sourceName; try { accept(raw); } finally { this.commandSource = null; } }
     public boolean canHandle(String raw) {
         if (raw == null) return false;
@@ -78,7 +78,7 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
             case "tell","msg","w" -> {
                 require(args.length>=3,"Usage: tell <targets> <message>");
                 String message=String.join(" ",Arrays.copyOfRange(args,2,args.length));
-                for(var target:resolveTargets(args[1]))directMessageSink.accept(target.name(),message);
+                for(var target:resolveTargets(args[1])){if(directMessageSink!=null)directMessageSink.accept(target.name(),message);else broadcast.accept(target.name()+": "+message);}
             }
             case "me" -> {
                 require(args.length >= 2, "Usage: me <action>");
