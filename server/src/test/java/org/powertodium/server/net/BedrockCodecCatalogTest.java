@@ -1,5 +1,7 @@
 package org.powertodium.server.net;
 
+import org.powertodium.protocol.BedrockCodecCatalog;
+
 import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
 import org.junit.jupiter.api.Test;
 
