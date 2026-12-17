@@ -44,6 +44,8 @@ public final class GameplayServices {
     private volatile ContainerWindowSink containerWindowSink=new ContainerWindowSink(){public void open(UUID p,int w,Container c){}public void update(UUID p,int w,Container c){}public void close(UUID p,int w){}};
     private volatile VirtualContainerSink virtualContainerSink=new VirtualContainerSink(){public void open(UUID p,int w,String t,Container c){}public void close(UUID p,int w){}};
     private final Map<String,Recipe> recipes=new ConcurrentHashMap<>();
+    private final Map<Integer,String> recipeNetworkIds=new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicInteger nextRecipeNetworkId=new java.util.concurrent.atomic.AtomicInteger(1);
     private final Map<String,Map<String,Integer>> scores=new ConcurrentHashMap<>();
     private final Map<UUID,String> displayedObjectives=new ConcurrentHashMap<>();
     private final Map<UUID,Map<Integer,Form>> forms=new ConcurrentHashMap<>();
@@ -159,8 +161,24 @@ public final class GameplayServices {
             c.slots[containerSlot]=newSource;c.networkIds[containerSlot]=newSource==null?0:nextStackNetworkId.getAndIncrement();c.revision++;notifyContainerViewers(c);return true;
         }
     }
-    public void registerRecipe(Recipe recipe){if(recipes.putIfAbsent(recipe.id(),recipe)!=null)throw new IllegalStateException("Duplicate recipe "+recipe.id());}
+    public void registerRecipe(Recipe recipe){
+        if(recipes.putIfAbsent(recipe.id(),recipe)!=null)throw new IllegalStateException("Duplicate recipe "+recipe.id());
+        recipeNetworkIds.put(nextRecipeNetworkId.getAndIncrement(),recipe.id());
+    }
     public Collection<Recipe> recipes(){return List.copyOf(recipes.values());}
+    public int recipeNetworkId(String identifier){return recipeNetworkIds.entrySet().stream().filter(e->e.getValue().equals(identifier)).map(Map.Entry::getKey).findFirst().orElse(-1);}
+    public boolean craftByNetworkId(UUID playerId,int networkId){String recipe=recipeNetworkIds.get(networkId);return recipe!=null&&craft(playerId,recipe);}
+    public int registerBehaviorRecipes(org.powertodium.server.behavior.RecipeRegistry registry){
+        int loaded=0;
+        for(var recipe:registry.recipes()){
+            Map<String,Integer> counts=new LinkedHashMap<>();
+            for(String ingredient:recipe.ingredients())counts.merge(ingredient,1,Integer::sum);
+            List<Ingredient> ingredients=counts.entrySet().stream().map(e->new Ingredient(e.getKey(),e.getValue())).toList();
+            try{registerRecipe(new Recipe(recipe.identifier(),ingredients,new GameplayRuntime.ItemStack(recipe.result(),recipe.count(),0)));loaded++;}
+            catch(IllegalStateException duplicate){ }
+        }
+        return loaded;
+    }
     /** Crafts one recipe atomically: all ingredients must exist before any are consumed. */
     public synchronized boolean craft(UUID playerId,String recipeId){
         GameplayRuntime.PlayerSession player=gameplay.player(playerId);Recipe recipe=recipes.get(recipeId);
