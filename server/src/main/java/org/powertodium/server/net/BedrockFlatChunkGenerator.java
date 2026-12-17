@@ -11,6 +11,8 @@ import org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType;
 import org.cloudburstmc.protocol.bedrock.packet.LevelChunkPacket;
 import org.cloudburstmc.protocol.common.util.VarInts;
 import org.powertodium.data.BedrockRuntimeRegistries;
+import org.powertodium.api.CustomBlockDefinition;
+import java.util.Collection;
 import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import java.io.ByteArrayOutputStream;
@@ -29,10 +31,24 @@ public final class BedrockFlatChunkGenerator {
     private final Map<String,Integer> stateHashes;
 
     public BedrockFlatChunkGenerator(BedrockRuntimeRegistries registries)throws IOException{
+        this(registries,java.util.List.of());
+    }
+    public BedrockFlatChunkGenerator(BedrockRuntimeRegistries registries,Collection<CustomBlockDefinition> customBlocks)throws IOException{
         Map<String,Integer> hashes=new LinkedHashMap<>();
         for(NbtMap state:registries.blockPalette()){
             String name=state.getString("name");
             hashes.putIfAbsent(name,hashBlockState(state));
+        }
+        for(CustomBlockDefinition definition:customBlocks){
+            NbtMap states=NbtMap.EMPTY;
+            if(!definition.states().isEmpty()){
+                var builder=NbtMap.builder();
+                definition.states().forEach(builder::putString);
+                states=builder.build();
+            }
+            NbtMap state=NbtMap.builder().putString("name",definition.identifier()).putCompound("states",states)
+                    .putInt("version",registries.blockPalette().get(0).getInt("version")).build();
+            hashes.put(definition.identifier(),hashBlockState(state));
         }
         stateHashes=Map.copyOf(hashes);
         airHash=require(hashes,"minecraft:air");
