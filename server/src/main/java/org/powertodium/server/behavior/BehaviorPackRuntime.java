@@ -103,7 +103,14 @@ public final class BehaviorPackRuntime {
     }
     private boolean execute(String name, int depth) {
         if (depth >= MAX_FUNCTION_DEPTH) throw new IllegalStateException("Behavior function recursion limit reached");
-        List<String> lines = functions.get(normalize(name));
+        String requested=normalize(name);
+        List<String> lines=functions.get(requested);
+        if(lines==null&&!requested.contains(":")){
+            List<List<String>> matches=functions.entrySet().stream()
+                    .filter(entry->entry.getKey().endsWith(":"+requested)).map(Map.Entry::getValue).toList();
+            if(matches.size()>1)throw new IllegalArgumentException("Ambiguous behavior function; use namespace:path: "+requested);
+            if(matches.size()==1)lines=matches.get(0);
+        }
         if (lines == null) return false;
         for (String line : lines) {
             if (++executedCommands > MAX_COMMANDS_PER_CALL)
@@ -120,7 +127,6 @@ public final class BehaviorPackRuntime {
 
     private static String normalize(String name) {
         String value = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
-        if (!value.contains(":")) value = "behavior:" + value;
         if (value.startsWith("/") || value.contains("..") || value.contains("\\"))
             throw new IllegalArgumentException("Invalid behavior function identifier");
         return value;
