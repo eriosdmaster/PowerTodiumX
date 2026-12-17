@@ -13,22 +13,52 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Bounded, read-only view of decoded packet fields for protocol plugins.
- * It never exposes mutable codec objects or invokes setters. Unknown object
- * graphs are represented by their class name instead of being traversed.
- */
+/** Bounded immutable snapshot of the decoded values exposed by a Bedrock packet. */
 public final class BedrockPacketSnapshot {
     private static final int MAX_DEPTH = 4;
     private static final int MAX_ITEMS = 128;
+
     private BedrockPacketSnapshot() {}
 
     public static Map<String, Object> capture(BedrockPacket packet) {
         if (packet == null) throw new IllegalArgumentException("packet");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("class", packet.getClass().getName());
-        result.put("fields", value(packet, 0, new IdentityHashMap<>()));
-        return Map.copyOf(result);
+        result.put("fields", beanFields(packet, 0, new IdentityHashMap<>()));
+        return java.util.Collections.unmodifiableMap(result);
+    }
+
+    private static Map<String, Object> beanFields(Object source, int depth,
+                                                   IdentityHashMap<Object, Boolean> seen) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        if (seen.put(source, Boolean.TRUE) != null) return Map.of("_value", "<cycle>");
+        try {
+            List<Method> getters = java.util.Arrays.stream(source.getClass().getMethods())
+                    .filter(m -> Modifier.isPublic(m.getModifiers()) && m.getParameterCount() == 0
+                            && m.getDeclaringClass() != Object.class
+                            && ((m.getName().startsWith("get") && m.getName().length() > 3)
+                            || (m.getName().startsWith("is") && m.getName().length() > 2)))
+                    .sorted(Comparator.comparing(Method::getName)).toList();
+            for (Method getter : getters) {
+                if (fields.size() >= MAX_ITEMS) {
+                    fields.put("_truncated", true);
+                    break;
+                }
+                try {
+                    Object field = getter.invoke(source);
+                    if (isSafe(field, depth)) {
+                        String property = getter.getName().startsWith("get")
+                                ? getter.getName().substring(3) : getter.getName().substring(2);
+                        fields.put(decapitalize(property), value(field, depth + 1, seen));
+                    }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // A single optional getter must not prevent other packet fields from being captured.
+                }
+            }
+        } finally {
+            seen.remove(source);
+        }
+        return java.util.Collections.unmodifiableMap(fields);
     }
 
     private static Object value(Object source, int depth, IdentityHashMap<Object, Boolean> seen) {
@@ -37,9 +67,10 @@ public final class BedrockPacketSnapshot {
         if (source instanceof Character c) return c.toString();
         if (source instanceof Enum<?> e) return e.name();
         if (depth >= MAX_DEPTH) return "<max-depth>";
-        if (seen.put(source, Boolean.TRUE) != null) return "<cycle>";
-        try {
-            if (source instanceof Collection<?> collection) {
+        if (seen.containsKey(source)) return "<cycle>";
+        if (source instanceof Collection<?> collection) {
+            seen.put(source, Boolean.TRUE);
+            try {
                 List<Object> values = new ArrayList<>();
                 int count = 0;
                 for (Object item : collection) {
@@ -47,8 +78,11 @@ public final class BedrockPacketSnapshot {
                     values.add(value(item, depth + 1, seen));
                 }
                 return java.util.Collections.unmodifiableList(values);
-            }
-            if (source instanceof Map<?, ?> map) {
+            } finally { seen.remove(source); }
+        }
+        if (source instanceof Map<?, ?> map) {
+            seen.put(source, Boolean.TRUE);
+            try {
                 Map<String, Object> values = new LinkedHashMap<>();
                 int count = 0;
                 for (var entry : map.entrySet()) {
@@ -56,37 +90,17 @@ public final class BedrockPacketSnapshot {
                     values.put(String.valueOf(entry.getKey()), value(entry.getValue(), depth + 1, seen));
                 }
                 return java.util.Collections.unmodifiableMap(values);
-            }
-            if (source.getClass().isArray()) {
-                int length = Math.min(Array.getLength(source), MAX_ITEMS);
-                List<Object> values = new ArrayList<>(length);
-                for (int i = 0; i < length; i++) values.add(value(Array.get(source, i), depth + 1, seen));
-                if (Array.getLength(source) > MAX_ITEMS) values.add("<truncated>");
-                return List.copyOf(values);
-            }
-            if (isScalarValueObject(source)) {
-                Map<String, Object> fields = new LinkedHashMap<>();
-                List<Method> getters = java.util.Arrays.stream(source.getClass().getMethods())
-                        .filter(m -> Modifier.isPublic(m.getModifiers()) && m.getParameterCount() == 0
-                                && m.getName().startsWith("get") && m.getName().length() > 3
-                                && m.getDeclaringClass() != Object.class)
-                        .sorted(Comparator.comparing(Method::getName)).toList();
-                for (Method getter : getters) {
-                    if (fields.size() >= MAX_ITEMS) { fields.put("_truncated", true); break; }
-                    try {
-                        Object field = getter.invoke(source);
-                        if (isSafe(field, depth)) fields.put(decapitalize(getter.getName().substring(3)),
-                                value(field, depth + 1, seen));
-                    } catch (ReflectiveOperationException | RuntimeException ignored) {
-                        // One inaccessible/broken optional getter must not hide the rest of the packet.
-                    }
-                }
-                return java.util.Collections.unmodifiableMap(fields);
-            }
-            return source.getClass().getName();
-        } finally {
-            seen.remove(source);
+            } finally { seen.remove(source); }
         }
+        if (source.getClass().isArray()) {
+            int length = Math.min(Array.getLength(source), MAX_ITEMS);
+            List<Object> values = new ArrayList<>(length);
+            for (int i = 0; i < length; i++) values.add(value(Array.get(source, i), depth + 1, seen));
+            if (Array.getLength(source) > MAX_ITEMS) values.add("<truncated>");
+            return java.util.Collections.unmodifiableList(values);
+        }
+        if (isScalarValueObject(source)) return beanFields(source, depth, seen);
+        return source.getClass().getName();
     }
 
     private static boolean isScalarValueObject(Object value) {
