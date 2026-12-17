@@ -61,6 +61,7 @@ public final class GameplayRuntime {
         private boolean connected=true, operator, sprinting, sneaking;
         private int selectedHotbarSlot;
         private final Set<String> permissions=new HashSet<>();
+        private final Set<String> tags=new HashSet<>();
         private long lastMovementTick;
         private PlayerSession(UUID id,String xuid,String name,Position spawn,boolean operator){
             this.id=id;this.xuid=xuid;this.name=name;this.position=spawn;this.operator=operator;
@@ -76,6 +77,9 @@ public final class GameplayRuntime {
         public boolean hasPermission(String permission){return operator||permissions.contains("*")||permissions.contains(permission);}
         public void grantPermission(String permission){permissions.add(Objects.requireNonNull(permission));}
         public void revokePermission(String permission){permissions.remove(permission);}
+        public Set<String> tags(){return Collections.unmodifiableSet(new HashSet<>(tags));}
+        public boolean addTag(String tag){return tag!=null&&!tag.isBlank()&&tags.add(tag);}
+        public boolean removeTag(String tag){return tags.remove(tag);}
     }
     private final Map<UUID,PlayerSession> players=new ConcurrentHashMap<>();
     private final Map<String,Integer> customItemMaxStackSizes=new ConcurrentHashMap<>();
