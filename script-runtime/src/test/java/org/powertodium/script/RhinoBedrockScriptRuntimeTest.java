@@ -130,6 +130,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 Map.of("minecraft:movement",Map.of("value",0.25),"minecraft:fire_immune",Map.of()),
                 Map.of("minecraft:health",20.0),List.of("minecraft:adult","todium:elite"),1.5,0.8,2.1,Map.of("todium:level",5));
         Map<String,Object> entityProperties=new java.util.LinkedHashMap<>(entity.properties());
+        Map<String,Object> dynamicProperties=new java.util.LinkedHashMap<>();
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
             @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) { return List.of(entity); }
@@ -137,6 +138,10 @@ final class RhinoBedrockScriptRuntimeTest {
             @Override public boolean setEntityProperty(String id,String propertyId,Object value) { entityProperties.put(propertyId,value);return true; }
             @Override public List<String> entityPropertyIds(String id) { return new java.util.ArrayList<>(entityProperties.keySet()); }
             @Override public boolean triggerEntityEvent(String id,String event) { return event.equals("todium:elite_spawn"); }
+            @Override public Object entityDynamicProperty(String id,String propertyId) { return dynamicProperties.get(propertyId); }
+            @Override public boolean setEntityDynamicProperty(String id,String propertyId,Object value) { if(value==null)dynamicProperties.remove(propertyId);else dynamicProperties.put(propertyId,value);return true; }
+            @Override public List<String> entityDynamicPropertyIds(String id) { return new java.util.ArrayList<>(dynamicProperties.keySet()); }
+            @Override public void clearEntityDynamicProperties(String id) { dynamicProperties.clear(); }
             @Override public void runCommand(String command) {}
             @Override public void log(String level,String message) {}
         });
@@ -157,6 +162,10 @@ final class RhinoBedrockScriptRuntimeTest {
                 if (zombie.getProperty("todium:level") !== 5) throw new Error("Entity property read failed");
                 if (!zombie.setProperty("todium:level", 8) || zombie.getProperty("todium:level") !== 8) throw new Error("Entity property write failed");
                 if (!zombie.triggerEvent("todium:elite_spawn")) throw new Error("Entity behavior event dispatch failed");
+                zombie.setDynamicProperty("todium:rage", true);
+                if (zombie.getDynamicProperty("todium:rage") !== true || !zombie.getDynamicPropertyIds().includes("todium:rage")) throw new Error("Entity dynamic property failed");
+                zombie.clearDynamicProperties();
+                if (zombie.getDynamicPropertyIds().length !== 0) throw new Error("Entity dynamic property clearing failed");
                 """);
             runtime.loadModule(script);
         } finally {
