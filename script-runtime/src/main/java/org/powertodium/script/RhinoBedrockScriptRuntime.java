@@ -404,6 +404,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(clock,"addTimeMarker",function(args -> {
             if(args.length==0||!(args[0] instanceof Scriptable options))throw new IllegalArgumentException("addTimeMarker requires TimeMarkerOptions");
             ClockMarker marker=readClockMarker(options);
+            if(marker.name.startsWith("minecraft:"))throw new IllegalArgumentException("The minecraft namespace is reserved for built-in time markers");
             if(state.markers.containsKey(marker.name))throw new IllegalArgumentException("Duplicate time marker: "+marker.name);
             if(state.markers.size()>=256)throw new IllegalStateException("World clock marker limit reached");
             state.markers.put(marker.name,marker);return Undefined.instance;
@@ -411,6 +412,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(clock,"removeTimeMarker",function(args -> {
             if(args.length==0)throw new IllegalArgumentException("removeTimeMarker requires a marker name");
             String name=args[0] instanceof Scriptable marker?Context.toString(ScriptableObject.getProperty(marker,"name")):Context.toString(args[0]);
+            if(name.startsWith("minecraft:"))throw new IllegalArgumentException("WorldClockRemoveMinecraftTimeMarkerError: "+name);
             if(state.markers.remove(name)==null)throw new IllegalArgumentException("WorldClockTimeMarkerNotFoundError: "+name);
             return Undefined.instance;
         }));
@@ -430,9 +432,12 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
     private ClockMarker readClockMarker(Scriptable options) {
         String name=stringOption(options,"name");
-        if(!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))throw new IllegalArgumentException("Invalid time marker identifier: "+name);
+        if(!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||name.length()>128||name.startsWith("minecraft:"))
+            throw new IllegalArgumentException("Invalid or reserved time marker identifier: "+name);
         long time=(long)numberOption(options,"time",-1),period=(long)numberOption(options,"period",0);
-        if(time<0||period<0)throw new IllegalArgumentException("Time marker time/period cannot be negative");
+        Object rawPeriod=ScriptableObject.getProperty(options,"period");
+        if(time<0||time>Integer.MAX_VALUE||rawPeriod!=Scriptable.NOT_FOUND&&period<=0)
+            throw new IllegalArgumentException("Time marker time/period is out of range");
         return new ClockMarker(name,time,period);
     }
     private ClockMarker requireClockMarker(ClockState state,Object[] args) {
@@ -1102,7 +1107,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 put(registry,"registerClock",function(args -> {
                     if(args.length==0)throw new IllegalArgumentException("registerClock requires a name");
                     String name=Context.toString(args[0]);
-                    if(!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))throw new IllegalArgumentException("Invalid world clock identifier: "+name);
+                    if(!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||name.length()>128||name.startsWith("minecraft:"))
+                        throw new IllegalArgumentException("Invalid or reserved world clock identifier: "+name);
                     if(worldClocks.containsKey(name))throw new IllegalArgumentException("World clock already registered: "+name);
                     if(worldClocks.size()>=256)throw new IllegalStateException("World clock limit reached");
                     WorldClockSnapshot saved=host.worldClockState(name);
@@ -1111,7 +1117,11 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                         Object markers=ScriptableObject.getProperty(options,"timeMarkers");
                         if(markers instanceof Scriptable list)for(Object index:list.getIds()){
                             Object raw=ScriptableObject.getProperty(list,String.valueOf(index));
-                            if(raw instanceof Scriptable markerOptions){ClockMarker marker=readClockMarker(markerOptions);if(state.markers.putIfAbsent(marker.name,marker)!=null)throw new IllegalArgumentException("Duplicate time marker: "+marker.name);}
+                            if(raw instanceof Scriptable markerOptions){
+                                ClockMarker marker=readClockMarker(markerOptions);
+                                if(state.markers.size()>=256)throw new IllegalStateException("World clock marker limit reached");
+                                if(state.markers.putIfAbsent(marker.name,marker)!=null)throw new IllegalArgumentException("Duplicate time marker: "+marker.name);
+                            }
                         }
                     }
                     worldClocks.put(name,state);persistClock(state);return wrapClock(state);
