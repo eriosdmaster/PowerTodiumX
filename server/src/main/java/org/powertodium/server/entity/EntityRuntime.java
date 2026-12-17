@@ -28,6 +28,7 @@ public final class EntityRuntime {
     public boolean damage(UUID id,double amount,EntityWorldAccess world){return damage(id,amount,world,"none");}
     public boolean damage(UUID id,double amount,EntityWorldAccess world,String cause){
         EntityActor actor=entities.get(id);if(actor==null||!actor.alive()||amount<=0)return false;
+        if(actor.instance().fireImmune()&&("fire".equals(cause)||"on_fire".equals(cause)||"lava".equals(cause)))return false;
         EntityInstance.DamageResponse response=actor.instance().onDamage(cause);
         for(String event:response.events())trigger(actor,event,world);
         if(!response.dealsDamage())return true;
