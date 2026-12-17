@@ -26,7 +26,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - `system.beforeEvents.startup` exposes `event.worldClockRegistry.registerClock()` for named clocks and initial markers.
 - `world.getClock()` returns named clocks with live `time`, `isPaused`, `timeMarkers`, `addTimeMarker`, `removeTimeMarker`, `set`, `skipTo`, and `rewindTo` operations.
 - Clock time advances on server ticks; pause/resume, time modification and marker events are exposed through `world.afterEvents`.
-- The Overworld clock is initialized as `minecraft:overworld` and drives the existing world time/day APIs. Custom clock state is currently runtime-only and is not persisted to world storage yet.
+- The Overworld clock is initialized as `minecraft:overworld` and drives the existing world time/day APIs. Clock `time` and `isPaused` state are persisted in world metadata and restored when the clock is registered at startup; time markers are runtime-only and must be registered again each startup.
 
 ## Current implemented surface
 
