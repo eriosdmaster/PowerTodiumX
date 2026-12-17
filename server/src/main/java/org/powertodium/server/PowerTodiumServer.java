@@ -22,6 +22,7 @@ import org.powertodium.server.console.ServerConsole;
 import org.powertodium.server.behavior.BehaviorPackCatalog;
 import org.powertodium.server.behavior.BehaviorPackRuntime;
 import org.powertodium.server.behavior.BehaviorCommandDispatcher;
+import org.powertodium.server.resourcepack.ResourcePackManager;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.Map;
@@ -36,13 +37,16 @@ public final class PowerTodiumServer {
     private PowerTodiumServer() {}
     public static void main(String[] args)throws Exception{
         Path data=Path.of("gamedata"),identity=Path.of("identity","nethernet-operator.pem");
-        Path behaviorPacks=null,plugins=Path.of("plugins"),pluginData=Path.of("plugin_data"),worldFile=Path.of("world","overworld.ptw");
-        String release=null,name="PowerTodiumX";int port=19132,maxPlayers=20;boolean update=false;
+        Path behaviorPacks=null,resourcePacks=Path.of("resource_packs"),plugins=Path.of("plugins"),pluginData=Path.of("plugin_data"),worldFile=Path.of("world","overworld.ptw");
+        String release=null,name="PowerTodiumX";int port=19132,maxPlayers=20,resourcePackChunkSize=256*1024;boolean update=false,requireResourcePacks=false;
         for(int i=0;i<args.length;i++){
             String a=args[i];
             if(a.equals("--update-data")){update=true;if(i+1<args.length&&!args[i+1].startsWith("--"))release=args[++i];}
             else if(a.startsWith("--data-dir="))data=Path.of(a.substring(11));
             else if(a.startsWith("--behavior-packs="))behaviorPacks=Path.of(a.substring(17));
+            else if(a.startsWith("--resource-packs-dir="))resourcePacks=Path.of(a.substring(21));
+            else if(a.equals("--require-resource-packs"))requireResourcePacks=true;
+            else if(a.startsWith("--resource-pack-chunk-size="))resourcePackChunkSize=Integer.parseInt(a.substring(27));
             else if(a.startsWith("--plugins-dir="))plugins=Path.of(a.substring(14));
             else if(a.startsWith("--plugin-data-dir="))pluginData=Path.of(a.substring(18));
             else if(a.startsWith("--world-file="))worldFile=Path.of(a.substring(13));
@@ -139,7 +143,8 @@ public final class PowerTodiumServer {
             pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
             scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.syncActors();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
-            try(NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld)){
+            ResourcePackManager resourcePackManager=new ResourcePackManager(resourcePacks,behaviorPacks,resourcePackChunkSize,requireResourcePacks);
+            try(NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld,resourcePackManager)){
                 transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
                 final var activeTransport=transport;
                 try(ServerConsole console=new ServerConsole(line->{
