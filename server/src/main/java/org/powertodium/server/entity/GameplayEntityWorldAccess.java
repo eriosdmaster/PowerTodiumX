@@ -200,6 +200,33 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
             default->{}
         }
     }
+    @Override public boolean shouldDespawn(EntityActor actor){
+        var components=actor.instance().components();
+        if(components.containsKey("minecraft:persistent"))return false;
+        var despawn=actor.instance().builtInValue("minecraft:despawn");
+        if(despawn.isMissingNode()||despawn.isNull())return false;
+        double nearest=Double.POSITIVE_INFINITY;
+        for(GameplayRuntime.PlayerSession player:gameplay.onlinePlayers()){
+            var p=player.position();
+            nearest=Math.min(nearest,distanceSquared(actor.x(),actor.y(),actor.z(),p.x(),p.y(),p.z()));
+        }
+        if(!Double.isFinite(nearest))return false;
+        nearest=Math.sqrt(nearest);
+        var distance=despawn.path("despawn_from_distance");
+        if(distance.isObject()){
+            double min=distance.path("min_distance").asDouble(32);
+            double max=distance.path("max_distance").asDouble(128);
+            if(nearest>max)return true;
+            if(nearest<min)return false;
+        }
+        var chance=despawn.path("despawn_from_chance");
+        if(chance.isObject()){
+            double min=chance.path("min_range").asDouble(0),max=chance.path("max_range").asDouble(Double.MAX_VALUE);
+            double probability=chance.path("despawn_chance").asDouble(0);
+            if(nearest>=min&&nearest<=max&&probability>0&&Math.random()<probability)return true;
+        }
+        return false;
+    }
     public boolean attackRuntimeEntity(long runtimeId,double damage,UUID attacker){
         for(var entry:actorRuntimeIds.entrySet())if(entry.getValue()==runtimeId)return entities.damage(entry.getKey(),damage,this,"entity_attack");
         return false;
