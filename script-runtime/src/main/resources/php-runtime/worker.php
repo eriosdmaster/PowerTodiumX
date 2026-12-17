@@ -237,7 +237,7 @@ namespace pocketmine\event\player {
 namespace pocketmine\event\player {
     class PlayerFormRespondedEvent extends PlayerEvent {
         public function getFormId():int{return (int)($this->data["formId"]??-1);}
-        public function getResponse():mixed{return $this->data["response"]??null;}
+        public function getResponse():mixed{$value=$this->data["response"]??null;if(!is_string($value))return $value;$decoded=json_decode($value,true);return json_last_error()===JSON_ERROR_NONE?$decoded:null;}
     }
 }
 namespace pocketmine\event\player {

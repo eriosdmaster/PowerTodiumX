@@ -229,7 +229,8 @@ public final class NetherNetTransport implements AutoCloseable {
                     SetScorePacket scores=new SetScorePacket();scores.setRemove(false);
                     values.forEach((entry,score)->{
                         ChangeFakePlayerScore info=new ChangeFakePlayerScore();
-                        info.setScoreboardId(Math.abs((long)entry.hashCode())+1L);
+                        long stableId=java.util.UUID.nameUUIDFromBytes((objective+"|"+entry).getBytes(StandardCharsets.UTF_8)).getMostSignificantBits()&Long.MAX_VALUE;
+                        info.setScoreboardId(stableId==0?1:stableId);
                         info.setObjectiveName(objective);info.setScoreValue(score);info.setFakePlayerName(entry);
                         scores.getScoreInfo().add(info);
                     });
