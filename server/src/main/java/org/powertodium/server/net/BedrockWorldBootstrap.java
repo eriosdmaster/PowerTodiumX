@@ -203,6 +203,17 @@ public final class BedrockWorldBootstrap {
             item.setGroupIndex(entry.path("group_index").asInt(-1));
             packet.getEntries().add(item);
         }
+        java.util.Set<String> vanillaIds=new java.util.HashSet<>();
+        for(JsonNode entry:root.path("items"))vanillaIds.add(entry.path("id").asText(""));
+        int customNetId=netId;
+        for(ItemDefinition definition:definitions.values()){
+            if(vanillaIds.contains(definition.getIdentifier())||definition.getIdentifier().equals("minecraft:air"))continue;
+            CreativeItemEntryPayload customEntry=new CreativeItemEntryPayload();
+            customEntry.setCreativeNetId(new CreativeItemNetId(customNetId++));
+            customEntry.setItemInstance(itemData(definition,0));
+            customEntry.setGroupIndex(-1);
+            packet.getEntries().add(customEntry);
+        }
         return packet;
     }
     public ItemData itemDataFor(GameplayRuntime.ItemStack stack){return itemDataFor(stack,0);}

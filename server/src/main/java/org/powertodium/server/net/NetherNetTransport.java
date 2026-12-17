@@ -200,12 +200,15 @@ public final class NetherNetTransport implements AutoCloseable {
             }catch(Exception e){LOG.log(Level.WARNING,"Could not broadcast block update",e);}
         });
         this.plugins.setMessageSender((name,message)->{
-            GameplayRuntime.PlayerSession player=this.gameplay.player(name);if(player==null)return;
-            var ctx=playerChannels.get(player.id());if(ctx==null||!ctx.channel().isActive())return;
-            MessageOnly body=new MessageOnly();body.setMessage(message);
-            TextPacket packet=new TextPacket();packet.setMessageType(TextPacketType.RAW);packet.setSendersXUID("");packet.setBody(body);
-            try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
-            catch(Exception e){LOG.log(Level.WARNING,"Could not send PHP plugin message to "+name,e);}
+            java.util.Collection<GameplayRuntime.PlayerSession> recipients=name.equals("*")?this.gameplay.onlinePlayers():
+                    java.util.Optional.ofNullable(this.gameplay.player(name)).map(java.util.List::of).orElse(java.util.List.of());
+            for(GameplayRuntime.PlayerSession player:recipients){
+                var ctx=playerChannels.get(player.id());if(ctx==null||!ctx.channel().isActive())continue;
+                MessageOnly body=new MessageOnly();body.setMessage(message);
+                TextPacket packet=new TextPacket();packet.setMessageType(TextPacketType.RAW);packet.setSendersXUID("");packet.setBody(body);
+                try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
+                catch(Exception e){LOG.log(Level.WARNING,"Could not send PHP plugin message to "+player.name(),e);}
+            }
         });
         this.services.setFormSender((playerId,form)->{
             var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
