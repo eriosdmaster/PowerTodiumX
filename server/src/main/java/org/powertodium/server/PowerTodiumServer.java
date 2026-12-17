@@ -146,6 +146,8 @@ public final class PowerTodiumServer {
                 LOG.info("Behavior Pack runtime loaded: custom items="+behaviorLoaded.items()+", custom blocks="+behaviorLoaded.blocks()
                         +", functions="+behaviorLoaded.functions());
                 behaviorLoaded.warnings().forEach(w->LOG.warning("Behavior Pack runtime: "+w));
+                int behaviorRecipes=services.registerBehaviorRecipes(behaviorRuntime.recipes());
+                LOG.info("Behavior Pack recipes connected to transactional crafting: "+behaviorRecipes);
                 entityRuntime.setLootTables(behaviorRuntime.lootTables());
             }
             final RhinoBedrockScriptRuntime scriptRuntime = behaviorPacks == null ? null : new RhinoBedrockScriptRuntime(
