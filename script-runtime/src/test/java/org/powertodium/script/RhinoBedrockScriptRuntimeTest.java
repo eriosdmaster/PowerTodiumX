@@ -136,6 +136,7 @@ final class RhinoBedrockScriptRuntimeTest {
             @Override public Object entityProperty(String id,String propertyId) { return entityProperties.get(propertyId); }
             @Override public boolean setEntityProperty(String id,String propertyId,Object value) { entityProperties.put(propertyId,value);return true; }
             @Override public List<String> entityPropertyIds(String id) { return new java.util.ArrayList<>(entityProperties.keySet()); }
+            @Override public boolean triggerEntityEvent(String id,String event) { return event.equals("todium:elite_spawn"); }
             @Override public void runCommand(String command) {}
             @Override public void log(String level,String message) {}
         });
@@ -155,6 +156,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 if (zombie.getComponents().length < 5) throw new Error("Component enumeration incomplete");
                 if (zombie.getProperty("todium:level") !== 5) throw new Error("Entity property read failed");
                 if (!zombie.setProperty("todium:level", 8) || zombie.getProperty("todium:level") !== 8) throw new Error("Entity property write failed");
+                if (!zombie.triggerEvent("todium:elite_spawn")) throw new Error("Entity behavior event dispatch failed");
                 """);
             runtime.loadModule(script);
         } finally {
