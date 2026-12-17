@@ -17,7 +17,7 @@ public final class EntityNavigator {
 
     public static List<Node> findPath(EntityWorldAccess world, int startX, int y, int startZ,
                                       int goalX, int goalZ, int maxDistance) {
-        if (Math.abs(goalX-startX)+Math.abs(goalZ-startZ)>maxDistance*2) return List.of();
+        return findPath(world,null,startX,y,startZ,goalX,goalZ,maxDistance);\n    }\n\n    public static List<Node> findPath(EntityWorldAccess world,EntityInstance entity,int startX,int y,int startZ,int goalX,int goalZ,int maxDistance){\n        if (Math.abs(goalX-startX)+Math.abs(goalZ-startZ)>maxDistance*2) return List.of();
         Node start=new Node(startX,startZ), goal=new Node(goalX,goalZ);
         PriorityQueue<Open> open=new PriorityQueue<>();
         Map<Node,Integer> cost=new HashMap<>();
@@ -32,7 +32,7 @@ public final class EntityNavigator {
             for(int[] d:DIRECTIONS) {
                 Node next=new Node(current.node().x()+d[0],current.node().z()+d[1]);
                 if(Math.abs(next.x()-startX)>maxDistance||Math.abs(next.z()-startZ)>maxDistance||closed.contains(next)) continue;
-                if(!world.isPassable(next.x(),y,next.z())) continue;
+                if(!world.isPassable(entity,next.x(),y,next.z())) continue;
                 if(d[0]!=0&&d[1]!=0&&(!world.isPassable(current.node().x()+d[0],y,current.node().z())
                         ||!world.isPassable(current.node().x(),y,current.node().z()+d[1]))) continue;
                 int nextCost=current.cost()+(d[0]==0||d[1]==0?10:14);

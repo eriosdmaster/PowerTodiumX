@@ -51,7 +51,7 @@ public final class EntityInstance {
     public Set<String> families() { return Collections.unmodifiableSet(new LinkedHashSet<>(families)); }
     public double health() { return attributes.getOrDefault("minecraft:health", maxHealth); }
     public double maxHealth() { return maxHealth; }
-    public double scale() { return scale; }
+    public double scale() { return scale; }\n    public double collisionWidth(){return collisionWidth;} public double collisionHeight(){return collisionHeight;}\n    public boolean hasGravity(){return hasGravity;} public boolean hasCollision(){return hasCollision;}
     public double attribute(String id, double fallback) { return attributes.getOrDefault(id, fallback); }
     public JsonNode builtInValue(String id) { return builtInValues.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
     public JsonNode property(String id) { return properties.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
@@ -172,6 +172,14 @@ public final class EntityInstance {
         componentRegistry.apply(this, id, copy);
     }
 
+    void applyCollisionBoxComponent(JsonNode value){
+        collisionWidth=Math.max(0.1,Math.min(16,value.path("width").asDouble(0.6)));
+        collisionHeight=Math.max(0.1,Math.min(16,value.path("height").asDouble(1.8)));
+    }
+    void applyPhysicsComponent(JsonNode value){
+        hasGravity=value.path("has_gravity").asBoolean(true);
+        hasCollision=value.path("has_collision").asBoolean(true);
+    }
     void applyHealthComponent(JsonNode value) {
         maxHealth = Math.max(0.0, value.path("max").asDouble(value.path("value").asDouble(20.0)));
         attributes.put("minecraft:health", Math.max(0.0, value.path("value").asDouble(maxHealth)));
