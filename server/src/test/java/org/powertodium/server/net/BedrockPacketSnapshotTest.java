@@ -13,6 +13,9 @@ class BedrockPacketSnapshotTest {
         Map<String, Object> snapshot = BedrockPacketSnapshot.capture(new ModalFormResponsePacket());
         assertEquals(ModalFormResponsePacket.class.getName(), snapshot.get("class"));
         assertInstanceOf(Map.class, snapshot.get("fields"));
+        Map<?, ?> fields = (Map<?, ?>) snapshot.get("fields");
+        assertFalse(fields.isEmpty(), "Snapshot must read packet getters, not just return the packet class");
         assertThrows(UnsupportedOperationException.class, () -> snapshot.put("changed", true));
+        assertThrows(UnsupportedOperationException.class, () -> ((Map<Object, Object>) fields).put("changed", true));
     }
 }
