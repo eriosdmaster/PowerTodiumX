@@ -36,14 +36,22 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         void log(String level, String message);
     }
     public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
-    public record Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families,List<String> tags) {
+    public record Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families,List<String> tags,
+                         Map<String,Map<String,Object>> components,Map<String,Double> attributes,List<String> componentGroups,double scale,double collisionWidth,double collisionHeight) {
         public Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player) {
-            this(id,typeId,x,y,z,health,maxHealth,player,List.of(),List.of());
+            this(id,typeId,x,y,z,health,maxHealth,player,List.of(),List.of(),Map.of(),Map.of(),List.of(),1.0,0.6,1.8);
         }
         public Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families) {
-            this(id,typeId,x,y,z,health,maxHealth,player,families,List.of());
+            this(id,typeId,x,y,z,health,maxHealth,player,families,List.of(),Map.of(),Map.of(),List.of(),1.0,0.6,1.8);
         }
-        public Entity { families=families==null?List.of():List.copyOf(families);tags=tags==null?List.of():List.copyOf(tags); }
+        public Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families,List<String> tags) {
+            this(id,typeId,x,y,z,health,maxHealth,player,families,tags,Map.of(),Map.of(),List.of(),1.0,0.6,1.8);
+        }
+        public Entity {
+            families=families==null?List.of():List.copyOf(families);tags=tags==null?List.of():List.copyOf(tags);
+            components=components==null?Map.of():Map.copyOf(components);attributes=attributes==null?Map.of():Map.copyOf(attributes);
+            componentGroups=componentGroups==null?List.of():List.copyOf(componentGroups);
+        }
     }
     public record Item(String typeId,int amount,int slot) {}
     public interface Player {
@@ -521,7 +529,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(wrapped,"dimension",dimensions.computeIfAbsent("minecraft:overworld",this::createDimension));
         put(wrapped,"getComponent",function(args -> {
             if(args.length==0)return null;String component=Context.toString(args[0]);
-            if(component.equals("minecraft:health")||component.equals("health")){
+            if(!component.contains(":"))component="minecraft:"+component;
+            if(component.equals("minecraft:health")){
                 Scriptable health=object();put(health,"currentValue",entity.health());put(health,"effectiveMax",entity.maxHealth());put(health,"defaultValue",entity.maxHealth());
                 put(health,"setCurrentValue",function(values -> {
                     if(values.length==0)return false;
@@ -535,21 +544,32 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 return health;
             }
             if(component.equals("minecraft:inventory")&&entity.player()){Player p=host.players().stream().filter(value->value.id().equals(entity.id())).findFirst().orElse(null);return p==null?null:inventoryComponent(p);}
+            Map<String,Object> values=entity.components().get(component);
+            if(values!=null){
+                Scriptable componentObject=object();put(componentObject,"typeId",component);put(componentObject,"isValid",true);
+                for(Map.Entry<String,Object> entry:values.entrySet())put(componentObject,entry.getKey(),toScriptValue(entry.getValue()));
+                if(component.equals("minecraft:type_family"))put(componentObject,"getTypeFamilies",function(ignored -> stringArray(entity.families())));
+                if(component.equals("minecraft:scale"))put(componentObject,"value",entity.scale());
+                if(component.equals("minecraft:collision_box")){put(componentObject,"width",entity.collisionWidth());put(componentObject,"height",entity.collisionHeight());}
+                return componentObject;
+            }
+            if(component.equals("minecraft:type_family")){Scriptable c=object();put(c,"typeId",component);put(c,"getTypeFamilies",function(ignored -> stringArray(entity.families())));return c;}
+            if(component.equals("minecraft:scale")){Scriptable c=object();put(c,"typeId",component);put(c,"value",entity.scale());return c;}
+            if(component.equals("minecraft:collision_box")){Scriptable c=object();put(c,"typeId",component);put(c,"width",entity.collisionWidth());put(c,"height",entity.collisionHeight());return c;}
             return null;
         }));
         put(wrapped,"getComponents",function(args -> {
             Scriptable a=Context.getCurrentContext().newArray(scope,0);int i=0;
             Function getter=(Function)ScriptableObject.getProperty(wrapped,"getComponent");
-            for(String component:entity.player()?List.of("minecraft:health","minecraft:inventory"):List.of("minecraft:health")){
-                Object value=getter.call(Context.getCurrentContext(),scope,wrapped,new Object[]{component});
-                if(value!=null&&value!=Undefined.instance)a.put(i++,a,value);
-            }
+            LinkedHashSet<String> ids=new LinkedHashSet<>(entity.components().keySet());ids.add("minecraft:health");
+            if(entity.player())ids.add("minecraft:inventory");ids.add("minecraft:type_family");ids.add("minecraft:scale");ids.add("minecraft:collision_box");
+            for(String component:ids){Object value=getter.call(Context.getCurrentContext(),scope,wrapped,new Object[]{component});if(value!=null&&value!=Undefined.instance)a.put(i++,a,value);}
             return a;
         }));
-        put(wrapped,"getComponentGroups",function(args -> Context.getCurrentContext().newArray(scope,0)));
+        put(wrapped,"getComponentGroups",function(args -> stringArray(entity.componentGroups())));
         put(wrapped,"hasComponent",function(args -> {
-            if(args.length==0)return false;String component=Context.toString(args[0]);
-            return component.equals("health")||component.equals("minecraft:health")||entity.player()&&(component.equals("inventory")||component.equals("minecraft:inventory"));
+            if(args.length==0)return false;String component=Context.toString(args[0]);if(!component.contains(":"))component="minecraft:"+component;
+            return component.equals("minecraft:health")||entity.player()&&component.equals("minecraft:inventory")||entity.components().containsKey(component)||component.equals("minecraft:type_family")||component.equals("minecraft:scale")||component.equals("minecraft:collision_box");
         }));
         put(wrapped,"applyDamage",function(args -> args.length>0&&host.damageEntity(entity.id(),Context.toNumber(args[0]),"entity_attack")));
         put(wrapped,"kill",function(args -> host.damageEntity(entity.id(),entity.health()+entity.maxHealth(),"override")));
@@ -597,6 +617,15 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(stack,"maxAmount",64);put(stack,"clone",function(args -> itemStack(typeId,amount)));
         put(stack,"getComponent",function(args -> null));
         return stack;
+    }
+
+    private Scriptable stringArray(Collection<String> values){Scriptable a=Context.getCurrentContext().newArray(scope,values.size());int i=0;for(String value:values)a.put(i++,a,value);return a;}
+    @SuppressWarnings("unchecked")
+    private Object toScriptValue(Object value){
+        if(value==null)return null;
+        if(value instanceof Map<?,?> map){Scriptable result=object();for(Map.Entry<?,?> entry:map.entrySet())put(result,String.valueOf(entry.getKey()),toScriptValue(entry.getValue()));return result;}
+        if(value instanceof Collection<?> collection){Scriptable result=Context.getCurrentContext().newArray(scope,collection.size());int i=0;for(Object item:collection)result.put(i++,result,toScriptValue(item));return result;}
+        return value;
     }
 
     private Scriptable vector(double x,double y,double z){Scriptable v=object();put(v,"x",x);put(v,"y",y);put(v,"z",z);return v;}
