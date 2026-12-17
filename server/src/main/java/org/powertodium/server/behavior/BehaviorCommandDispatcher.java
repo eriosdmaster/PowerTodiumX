@@ -55,7 +55,7 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
         String command = raw.trim().replaceFirst("^/", "");
         if (command.isEmpty()) return false;
         String name = command.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
-        return Set.of("say","me","list","kill","summon","give","clear","scoreboard","execute","setblock","fill","testforblock","tp","teleport","function").contains(name);
+        return Set.of("say","me","list","kill","summon","give","clear","scoreboard","execute","tag","setblock","fill","testforblock","tp","teleport","function").contains(name);
     }
 
     @Override public void accept(String raw) {
@@ -108,6 +108,7 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
             }
             case "scoreboard" -> executeScoreboard(args);
             case "execute" -> executeExecute(args);
+            case "tag" -> executeTag(args);
             case "setblock" -> {
                 require(args.length >= 5, "Usage: setblock <x> <y> <z> <block> [replace|keep|destroy]");
                 int x=Integer.parseInt(args[1]),y=Integer.parseInt(args[2]),z=Integer.parseInt(args[3]);
@@ -201,19 +202,45 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
     }
 
     private List<GameplayRuntime.PlayerSession> resolveTargets(String selector) {
-        List<GameplayRuntime.PlayerSession> all = gameplay.onlinePlayers();
-        if (selector.equals("@a")) return all;
-        if (selector.equals("@s")) return commandSource == null ? List.of() : List.of(requirePlayer(commandSource));
-        if (selector.equals("@p")) {
-            if (all.isEmpty()) return List.of();
-            GameplayRuntime.PlayerSession origin = commandSource == null ? null : gameplay.player(commandSource);
-            return List.of(all.stream().min(java.util.Comparator.comparingDouble(p -> origin == null ? 0
-                    : p.position().distanceSquared(origin.position()))).orElseThrow());
+        List<GameplayRuntime.PlayerSession> all=gameplay.onlinePlayers();
+        if(!selector.startsWith("@"))return List.of(requirePlayer(selector));
+        String kind=selector.substring(0,2);
+        Map<String,String> filters=new LinkedHashMap<>();
+        int bracket=selector.indexOf('[');
+        if(bracket>=0){
+            require(selector.endsWith("]"),"Malformed selector: "+selector);
+            String body=selector.substring(bracket+1,selector.length()-1);
+            for(String part:body.split(",")){int eq=part.indexOf('=');if(eq>0)filters.put(part.substring(0,eq).trim(),part.substring(eq+1).trim());}
         }
-        if (selector.equals("@r")) return all.isEmpty() ? List.of()
-                : List.of(all.get(ThreadLocalRandom.current().nextInt(all.size())));
-        if (selector.startsWith("@")) throw new IllegalArgumentException("Unsupported selector: " + selector);
-        return List.of(requirePlayer(selector));
+        List<GameplayRuntime.PlayerSession> selected=new java.util.ArrayList<>();
+        switch(kind){
+            case "@a","@e" -> selected.addAll(all);
+            case "@s" -> {if(commandSource!=null&&gameplay.player(commandSource)!=null)selected.add(requirePlayer(commandSource));}
+            case "@p" -> {if(!all.isEmpty()){GameplayRuntime.PlayerSession origin=commandSource==null?null:gameplay.player(commandSource);selected.add(all.stream().min(java.util.Comparator.comparingDouble(p->origin==null?0:p.position().distanceSquared(origin.position()))).orElseThrow());}}
+            case "@r" -> {if(!all.isEmpty())selected.add(all.get(ThreadLocalRandom.current().nextInt(all.size())));}
+            default -> throw new IllegalArgumentException("Unsupported selector: "+selector);
+        }
+        selected.removeIf(player->{
+            String name=filters.get("name");
+            if(name!=null){boolean matches=player.name().equals(name.startsWith("!")?name.substring(1):name);if(name.startsWith("!")?matches:!matches)return true;}
+            String type=filters.get("type");if(type!=null&&!type.equals("minecraft:player")&&!type.equals("player"))return true;
+            String tag=filters.get("tag");if(tag!=null){boolean has=player.tags().contains(tag.startsWith("!")?tag.substring(1):tag);if(tag.startsWith("!")?has:!has)return true;}
+            return false;
+        });
+        String count=filters.get("c");
+        if(count!=null){int limit=Integer.parseInt(count);if(limit<0){Collections.reverse(selected);limit=-limit;}if(selected.size()>limit)selected=new java.util.ArrayList<>(selected.subList(0,limit));}
+        return List.copyOf(selected);
+    }
+
+    private void executeTag(String[] args) {
+        require(args.length>=3,"Usage: tag <targets> add|remove|list [tag]");
+        List<GameplayRuntime.PlayerSession> targets=resolveTargets(args[1]);
+        switch(args[2]){
+            case "list" -> {for(var player:targets)broadcast.accept(player.name()+" tags: "+player.tags());}
+            case "add" -> {require(args.length==4,"Usage: tag <targets> add <tag>");for(var player:targets)require(player.addTag(args[3]),"Tag already exists or is invalid for "+player.name());}
+            case "remove" -> {require(args.length==4,"Usage: tag <targets> remove <tag>");for(var player:targets)player.removeTag(args[3]);}
+            default -> throw new IllegalArgumentException("Unsupported tag operation: "+args[2]);
+        }
     }
 
     private void executeScoreboard(String[] args) {
