@@ -46,6 +46,7 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
     }
     public void setPacketSink(Consumer<BedrockPacket> sink){packetSink=sink==null?packet->{}:sink;}
     public void setEventSink(java.util.function.BiConsumer<String,Map<String,Object>> sink){eventSink=sink==null?(event,data)->{}:sink;}
+    public void setCommandSink(java.util.function.Consumer<String> sink){commandSink=sink==null?command->{}:sink;}
     public void setItemDataFactory(Function<GameplayRuntime.ItemStack,ItemData> factory){itemDataFactory=factory;}
     public synchronized int spawnItemStack(GameplayRuntime.ItemStack stack,double x,double y,double z){
         Objects.requireNonNull(stack);
@@ -187,6 +188,14 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
                 String identifier=action.payload().path("into").asText(action.payload().path("entity").asText(""));
                 if(!identifier.isBlank()){entities.spawn(identifier,actor.x(),actor.y(),actor.z(),this);entities.remove(actor.id(),this);}
             }
+            case "queue_command"->{
+                if(action.payload().isTextual())commandSink.accept(action.payload().asText());
+                else if(action.payload().path("command").isTextual())commandSink.accept(action.payload().path("command").asText());
+                else if(action.payload().path("command").isArray())action.payload().path("command").forEach(value->{if(value.isTextual())commandSink.accept(value.asText());});
+            }
+            case "play_sound","emit_particle"->eventSink.accept("entity."+action.type(),Map.of(
+                    "entity",actor.id().toString(),"identifier",action.payload().path("effect").asText(action.payload().path("particle").asText(action.payload().path("sound").asText(""))),
+                    "x",actor.x(),"y",actor.y(),"z",actor.z(),"payload",action.payload().toString()));
             default->{}
         }
     }
