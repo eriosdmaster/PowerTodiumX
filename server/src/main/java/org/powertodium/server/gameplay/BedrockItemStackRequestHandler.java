@@ -61,7 +61,7 @@ public final class BedrockItemStackRequestHandler {
                             if(fromWindow==toWindow){accepted=false;break;}
                             ItemStackRequestSlotInfo windowSlot=fromWindow?source:destination;
                             ItemStackRequestSlotInfo playerSlot=fromWindow?destination:source;
-                            GameplayServices.Container container=services.containerForWindow(playerId,windowId(windowSlot));
+                            GameplayServices.Container container=resolveWindow(windowSlot);
                             int pslot=inventoryIndex(playerSlot),cslot=windowSlot.getSlot();
                             int amount=readInt(action,"getAmount",1);
                             if(container==null||pslot<0||cslot<0||cslot>=container.size()||amount<1){accepted=false;break;}
@@ -118,9 +118,14 @@ public final class BedrockItemStackRequestHandler {
         sender.accept(responsePacket);
     }
 
+    private GameplayServices.Container resolveWindow(ItemStackRequestSlotInfo slot){
+        String name=slot.getFullContainerName().getContainerName().name();
+        if(name.equals("VIRTUAL_CONTAINER"))return services==null?null:services.virtualContainerForPlayer(playerId);
+        return services==null?null:services.containerForWindow(playerId,windowId(slot));
+    }
     private static boolean isWindow(ItemStackRequestSlotInfo slot){
         String name=slot.getFullContainerName().getContainerName().name();
-        return name.equals("LEVEL_ENTITY_CONTAINER")||name.equals("CONTAINER");
+        return name.equals("LEVEL_ENTITY_CONTAINER")||name.equals("CONTAINER")||name.equals("VIRTUAL_CONTAINER");
     }
     private static int windowId(ItemStackRequestSlotInfo slot){
         Integer id=slot.getFullContainerName().getDynamicID();return id==null?-1:id;

@@ -24,10 +24,12 @@ public final class BedrockVirtualContainerManager {
     private final Map<UUID,State> sessions=new HashMap<>();
     private final BiConsumer<UUID,BedrockPacket> sender;
     private final Function<org.powertodium.server.gameplay.GameplayRuntime.ItemStack,ItemData> itemEncoder;
+    private final BiConsumer<UUID,Integer> closeListener;
 
     public BedrockVirtualContainerManager(BiConsumer<UUID,BedrockPacket> sender,
-            Function<org.powertodium.server.gameplay.GameplayRuntime.ItemStack,ItemData> itemEncoder){
-        this.sender=sender==null?(p,packet)->{}:sender;this.itemEncoder=itemEncoder;
+            Function<org.powertodium.server.gameplay.GameplayRuntime.ItemStack,ItemData> itemEncoder,
+            BiConsumer<UUID,Integer> closeListener){
+        this.sender=sender==null?(p,packet)->{}:sender;this.itemEncoder=itemEncoder;this.closeListener=closeListener==null?(p,w)->{}:closeListener;
     }
 
     public synchronized void open(UUID player,int windowId,String title,GameplayServices.Container container){
@@ -51,7 +53,7 @@ public final class BedrockVirtualContainerManager {
         State state=sessions.get(player);
         if(state==null){sendClose(player,packet.getSessionId(),VirtualContainerCloseKind.CONFIRMED,VirtualContainerCloseCause.UNKNOWN);return;}
         long sessionId=packet.getSessionId();
-        if(sessionId==state.currentSessionId){state.current=null;state.currentSessionId=0;}
+        if(sessionId==state.currentSessionId){Entry closed=state.current;state.current=null;state.currentSessionId=0;if(closed!=null)closeListener.accept(player,closed.windowId());}
         sendClose(player,sessionId,VirtualContainerCloseKind.CONFIRMED,VirtualContainerCloseCause.UNKNOWN);
         if(sessionId==state.closingSessionId){
             state.closingSessionId=0;
@@ -59,6 +61,8 @@ public final class BedrockVirtualContainerManager {
         }
         if(state.current==null&&state.closingSessionId==0&&state.currentSessionId==0)sessions.remove(player);
     }
+
+    public synchronized void removePlayer(UUID player){sessions.remove(player);}
 
     private void sendOpen(UUID player,State state){
         Entry entry=state.current;if(entry==null||state.closingSessionId!=0)return;

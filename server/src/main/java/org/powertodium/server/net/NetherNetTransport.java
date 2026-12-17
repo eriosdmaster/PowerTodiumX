@@ -94,7 +94,7 @@ public final class NetherNetTransport implements AutoCloseable {
         this.worldBootstrap=new BedrockWorldBootstrap(registries,world);
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
         this.playerReplicator=new BedrockPlayerReplicator(this::sendPlayerPacket);
-        this.virtualContainers=new BedrockVirtualContainerManager(this::sendPlayerPacket,worldBootstrap::itemDataFor);
+        this.virtualContainers=new BedrockVirtualContainerManager(this::sendPlayerPacket,worldBootstrap::itemDataFor,services::clearVirtualContainer);
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
         this.services.setVirtualContainerSink(new GameplayServices.VirtualContainerSink(){
             @Override public void open(UUID playerId,int windowId,String title,GameplayServices.Container container){virtualContainers.open(playerId,windowId,title,container);}
@@ -356,7 +356,7 @@ packetDispatcher.register(ItemStackRequestPacket.class,request->{
                                 LOG.info("NetherNet channel active: "+ctx.channel().remoteAddress());super.channelActive(ctx);
                             }
                             @Override public void channelInactive(ChannelHandlerContext ctx)throws Exception{
-                                if(sessionId!=null){playerReplicator.quit(sessionId);playerChannels.remove(sessionId);services.closeForms(sessionId);gameplay.quit(sessionId,"Disconnected");}
+                                if(sessionId!=null){virtualContainers.removePlayer(sessionId);playerReplicator.quit(sessionId);playerChannels.remove(sessionId);services.closeForms(sessionId);gameplay.quit(sessionId,"Disconnected");}
                                 super.channelInactive(ctx);
                             }
                             @Override public void exceptionCaught(ChannelHandlerContext ctx,Throwable cause){
