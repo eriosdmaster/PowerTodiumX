@@ -52,6 +52,26 @@ class GameplayWorldTest {
             assertTrue(world.blockLightAt(1,80,0)>0);
         }
     }
+    @Test void typedWorldDynamicPropertiesPersistAcrossRestart()throws Exception{
+        var file=Files.createTempDirectory("powertodium-world-properties").resolve("world.dat");
+        try(var world=new GameplayWorld(file)){
+            assertTrue(world.setDynamicProperty("test:coins",125));
+            assertTrue(world.setDynamicProperty("test:enabled",true));
+            assertTrue(world.setDynamicProperty("test:title","Champion"));
+            assertTrue(world.setDynamicProperty("test:spawn",java.util.Map.of("x",12.5,"y",80.0,"z",-4.25)));
+            assertFalse(world.setDynamicProperty("test:invalid",new Object()));
+            world.save();
+        }
+        try(var loaded=new GameplayWorld(file)){
+            assertEquals(125.0,loaded.dynamicProperty("test:coins"));
+            assertEquals(true,loaded.dynamicProperty("test:enabled"));
+            assertEquals("Champion",loaded.dynamicProperty("test:title"));
+            assertEquals(java.util.Map.of("x",12.5,"y",80.0,"z",-4.25),loaded.dynamicProperty("test:spawn"));
+            assertEquals(4,loaded.dynamicPropertyIds().size());
+            assertTrue(loaded.setDynamicProperty("test:coins",null));
+            assertFalse(loaded.dynamicPropertyIds().contains("test:coins"));
+        }
+    }
     @Test void blockChangesPersistAcrossRestart()throws Exception{
         var file=Files.createTempDirectory("powertodium-world").resolve("world.dat");
         var pos=new GameplayRuntime.BlockPosition(4,70,-2);
