@@ -32,7 +32,7 @@ final class RhinoBedrockScriptRuntimeTest {
         });
         try {
             Path script=temp.resolve("main.js");
-            Files.writeString(script,\"\""
+            Files.writeString(script, """
                 import { world, system, Vector3 } from "@minecraft/server";
                 const sum = Vector3.add({x: 1, y: 2, z: 3}, {x: 3, y: 4, z: 5});
                 if (sum.x !== 4 || sum.y !== 6 || sum.z !== 8) throw new Error("Vector3.add failed");
