@@ -23,11 +23,11 @@ class BehaviorDataRegistryTest {
         var recipe=registry.findMatch(java.util.Arrays.asList("minecraft:log",null,null,null));
         assertTrue(recipe.isPresent());assertEquals("minecraft:planks",recipe.get().result());assertEquals(4,recipe.get().count());
     }
-}
 
-    @Test void matchesShapedRecipeAtOffsetAndMirrored() throws Exception {
+@Test void matchesShapedRecipeAtOffsetAndMirrored() throws Exception {
         Path pack=temp.resolve("shaped");Path recipes=pack.resolve("recipes");Files.createDirectories(recipes);
         Files.writeString(recipes.resolve("stick.json"),"{\"minecraft:recipe_shaped\":{\"description\":{\"identifier\":\"demo:stick\"},\"pattern\":[\"P\",\"P\"],\"key\":{\"P\":{\"item\":\"minecraft:planks\"}},\"result\":{\"item\":\"minecraft:stick\",\"count\":4}}}");
         RecipeRegistry registry=new RecipeRegistry();registry.load(pack);
         assertTrue(registry.findMatch(Arrays.asList(null,"minecraft:planks",null,"minecraft:planks",null,null,null,null,null)).isPresent());
     }
+}
