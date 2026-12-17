@@ -32,7 +32,7 @@ public final class EntityRuntime {
         EntityInstance.DamageResponse response=actor.instance().onDamage(cause);
         for(String event:response.events())trigger(actor,event,world);
         if(!response.dealsDamage())return true;
-        actor.damage(amount);trigger(actor,"minecraft:entity_hurt",world);
+        actor.damage(amount);trigger(actor,"minecraft:entity_hurt",world);world.entityHurt(actor,amount,cause);
         if(!actor.alive()){trigger(actor,"minecraft:entity_die",world);dropLoot(actor,world);remove(id,world);}
         return true;
     }
