@@ -2,6 +2,8 @@ package org.powertodium.server.behavior;
 
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
+import org.powertodium.server.entity.EntityRuntime;
+import org.powertodium.server.entity.EntityWorldAccess;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -13,20 +15,31 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
     private final GameplayWorld world;
     private final Consumer<String> broadcast;
     private BehaviorPackRuntime functions;
+    private final EntityRuntime entities;
+    private final EntityWorldAccess entityWorld;
 
     public BehaviorCommandDispatcher(GameplayRuntime gameplay, GameplayWorld world, Consumer<String> broadcast) {
         this.gameplay = Objects.requireNonNull(gameplay);
         this.world = Objects.requireNonNull(world);
         this.broadcast = Objects.requireNonNull(broadcast);
         this.functions = null;
+        this.entities = null;
+        this.entityWorld = null;
     }
 
     public BehaviorCommandDispatcher(GameplayRuntime gameplay, GameplayWorld world, Consumer<String> broadcast,
                                      BehaviorPackRuntime functions) {
+        this(gameplay, world, broadcast, functions, null, null);
+    }
+
+    public BehaviorCommandDispatcher(GameplayRuntime gameplay, GameplayWorld world, Consumer<String> broadcast,
+                                     BehaviorPackRuntime functions, EntityRuntime entities, EntityWorldAccess entityWorld) {
         this.gameplay = Objects.requireNonNull(gameplay);
         this.world = Objects.requireNonNull(world);
         this.broadcast = Objects.requireNonNull(broadcast);
         this.functions = functions;
+        this.entities = entities;
+        this.entityWorld = entityWorld;
     }
 
     public void setFunctions(BehaviorPackRuntime functions) { this.functions = functions; }
@@ -37,7 +50,29 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
         if (command.isEmpty()) return;
         String[] args = command.split("\\s+");
         switch (args[0].toLowerCase(Locale.ROOT)) {
-            case "say" -> broadcast.accept(String.join(" ", List.of(args).subList(1, args.length)));
+            case "say" -> {
+                require(args.length >= 2, "Usage: say <message>");
+                broadcast.accept(String.join(" ", List.of(args).subList(1, args.length)));
+            }
+            case "me" -> {
+                require(args.length >= 2, "Usage: me <action>");
+                broadcast.accept("* " + String.join(" ", List.of(args).subList(1, args.length)));
+            }
+            case "list" -> broadcast.accept("There are " + gameplay.onlineCount() + " players online: "
+                    + gameplay.onlinePlayers().stream().map(GameplayRuntime.PlayerSession::name).sorted().toList());
+            case "kill" -> {
+                require(args.length == 2, "Usage: kill <player|@a>");
+                List<GameplayRuntime.PlayerSession> targets = args[1].equals("@a")
+                        ? gameplay.onlinePlayers() : List.of(requirePlayer(args[1]));
+                for (GameplayRuntime.PlayerSession target : targets)
+                    gameplay.damagePlayer(target.id(), Math.max(2048, target.health() + 1), null);
+            }
+            case "summon" -> {
+                require(args.length >= 5, "Usage: summon <entity> <x> <y> <z>");
+                require(entities != null && entityWorld != null, "Entity runtime is unavailable");
+                entities.spawn(args[1], Double.parseDouble(args[2]), Double.parseDouble(args[3]),
+                        Double.parseDouble(args[4]), entityWorld);
+            }
             case "give" -> {
                 require(args.length >= 3, "Usage: give <player> <item> [count]");
                 GameplayRuntime.PlayerSession player = requirePlayer(args[1]);

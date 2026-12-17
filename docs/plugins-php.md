@@ -69,8 +69,12 @@ Supported commands inside functions in this stage:
 - `setblock <x> <y> <z> <namespace:block>` — set and broadcast a block update.
 - `tp <player> <x> <y> <z>` — teleport an online player.
 - `function <namespace:path>` — call another function.
+- `me <action>` — broadcast an emote.
+- `list` — broadcast the online player list.
+- `kill <player|@a>` — kill one online player or all online players.
+- `summon <entity> <x> <y> <z>` — spawn a registered Behavior Pack entity.
 
-Function execution has recursion-depth and command-count limits. Unknown commands fail instead of being silently ignored. This is a deliberately small command subset, not full Minecraft command or Molang support.
+Function execution has recursion-depth and command-count limits. Unknown commands fail instead of being silently ignored. This is still a partial command implementation: it does not yet implement the complete vanilla command tree, Brigadier argument types/selectors, permissions/command feedback parity, or all command side effects. It is not full Minecraft command or Molang support.
 
 ## Folder layout
 

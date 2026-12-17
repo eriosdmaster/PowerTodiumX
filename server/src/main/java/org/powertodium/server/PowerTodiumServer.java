@@ -132,7 +132,7 @@ public final class PowerTodiumServer {
             pluginManager.attachResourcePacks(resourcePackManager);
             var loaded=pluginManager.load(plugins);
             LOG.info("PHP plugins enabled: "+loaded);
-            BehaviorCommandDispatcher behaviorCommands=new BehaviorCommandDispatcher(gameplay,world,pluginManager::broadcastMessage);
+            BehaviorCommandDispatcher behaviorCommands=new BehaviorCommandDispatcher(gameplay,world,pluginManager::broadcastMessage,null,entityRuntime,entityWorld);
             BehaviorPackRuntime behaviorRuntime=new BehaviorPackRuntime(behaviorCommands);
             behaviorCommands.setFunctions(behaviorRuntime);
             if(behaviorPacks!=null){
