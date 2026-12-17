@@ -81,10 +81,10 @@ class GameplayServicesTest {
         int original=game.player(player).inventoryNetId(0);assertTrue(original>0);
         assertTrue(services.transfer(player,chest.id(),0,0,2,0));
         int containerId=chest.networkId(0);assertTrue(containerId>0);
-        assertEquals(0,game.player(player).inventoryNetId(0));
+        int remainingId=game.player(player).inventoryNetId(0);assertTrue(remainingId>0);assertNotEquals(original,remainingId);
         assertTrue(services.withdraw(player,chest.id(),0,0,1,1));
         assertEquals(1,chest.get(0).count());
-        assertNotEquals(original,game.player(player).inventoryNetId(0));
+        assertNotEquals(remainingId,game.player(player).inventoryNetId(0));
         assertNotEquals(containerId,chest.networkId(0));
     }
 
