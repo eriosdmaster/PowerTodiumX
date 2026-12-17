@@ -218,6 +218,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private Scriptable enumObject(String... values) {
         Scriptable result=object();for(String value:values)put(result,value,value);return result;
     }
+    private Scriptable enumPairs(String... pairs) {
+        if((pairs.length&1)!=0)throw new IllegalArgumentException("Enum pairs must contain key/value pairs");
+        Scriptable result=object();for(int i=0;i<pairs.length;i+=2)put(result,pairs[i],pairs[i+1]);return result;
+    }
 
     private void installSystem() {
         Scriptable system = object();
