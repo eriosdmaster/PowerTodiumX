@@ -337,10 +337,12 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             String key = Context.toString(args[0]);
             Object value = args[1];
             Object stored=toJavaValue(value);
+            if(stored instanceof Map<?,?> map&&!(map.get("x") instanceof Number&&map.get("y") instanceof Number&&map.get("z") instanceof Number))
+                throw new IllegalArgumentException("Dynamic property objects must be Vector3 values");
+            if(!(stored==null||stored instanceof String||stored instanceof Number||stored instanceof Boolean||stored instanceof Map<?,?>))
+                throw new IllegalArgumentException("Dynamic property value must be a string, number, boolean, Vector3 or undefined");
             if(!host.setWorldDynamicProperty(key,stored)){
-                if(stored==null)dynamicProperties.remove(key);
-                else if(stored instanceof String||stored instanceof Number||stored instanceof Boolean||stored instanceof Map<?,?>)dynamicProperties.put(key,stored);
-                else throw new IllegalArgumentException("Dynamic property value must be a string, number, boolean, Vector3 or undefined");
+                if(stored==null)dynamicProperties.remove(key);else dynamicProperties.put(key,stored);
             }
             return Undefined.instance;
         }));
@@ -373,10 +375,11 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             for(Object id:values.getIds()){
                 String key=String.valueOf(id);Object value=ScriptableObject.getProperty(values,key);
                 Object stored=toJavaValue(value);
-                if(!host.setWorldDynamicProperty(key,stored)){
-                    if(stored instanceof String||stored instanceof Number||stored instanceof Boolean||stored instanceof Map<?,?>)dynamicProperties.put(key,stored);
-                    else throw new IllegalArgumentException("Unsupported dynamic property value for "+key);
-                }
+                if(stored instanceof Map<?,?> map&&!(map.get("x") instanceof Number&&map.get("y") instanceof Number&&map.get("z") instanceof Number))
+                    throw new IllegalArgumentException("Dynamic property objects must be Vector3 values");
+                if(!(stored instanceof String||stored instanceof Number||stored instanceof Boolean||stored instanceof Map<?,?>))
+                    throw new IllegalArgumentException("Unsupported dynamic property value for "+key);
+                if(!host.setWorldDynamicProperty(key,stored))dynamicProperties.put(key,stored);
             }
             return Undefined.instance;
         }));
