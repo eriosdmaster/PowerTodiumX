@@ -72,6 +72,20 @@ class GameplayWorldTest {
             assertFalse(loaded.dynamicPropertyIds().contains("test:coins"));
         }
     }
+    @Test void registeredWorldClockTimeAndPauseStatePersistAcrossRestart()throws Exception{
+        var file=Files.createTempDirectory("powertodium-world-clocks").resolve("world.dat");
+        try(var world=new GameplayWorld(file)){
+            assertTrue(world.setWorldClockState("minecraft:overworld",48000,false));
+            assertTrue(world.setWorldClockState("minigame:round",320,true));
+            world.save();
+        }
+        try(var loaded=new GameplayWorld(file)){
+            assertEquals(new GameplayWorld.WorldClockData(48000,false),loaded.worldClockState("minecraft:overworld"));
+            assertEquals(new GameplayWorld.WorldClockData(320,true),loaded.worldClockState("minigame:round"));
+            loaded.retainWorldClockStates(java.util.Set.of("minecraft:overworld"));
+            assertNull(loaded.worldClockState("minigame:round"));
+        }
+    }
     @Test void blockChangesPersistAcrossRestart()throws Exception{
         var file=Files.createTempDirectory("powertodium-world").resolve("world.dat");
         var pos=new GameplayRuntime.BlockPosition(4,70,-2);
