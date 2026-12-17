@@ -338,22 +338,22 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             return ids;
         }));
         put(world, "clearDynamicProperties", function(args -> { dynamicProperties.clear(); return Undefined.instance; }));
-        put(world, "getAbsoluteTime", function(args -> tick));
+        put(world, "getAbsoluteTime", function(args -> worldClocks.get("minecraft:overworld").time));
         put(world, "setAbsoluteTime", function(args -> {
             if(args.length==0)throw new IllegalArgumentException("setAbsoluteTime requires a tick value");
             long value=(long)Context.toNumber(args[0]);if(value<0)throw new IllegalArgumentException("Absolute time cannot be negative");
-            tick=value;put((Scriptable)ScriptableObject.getProperty(scope,"system"),"currentTick",tick);return Undefined.instance;
+            setClockTime(worldClocks.get("minecraft:overworld"),value,true);return Undefined.instance;
         }));
-        put(world, "getDay", function(args -> Math.floor(tick / 24000.0)));
-        put(world, "getTimeOfDay", function(args -> Math.floorMod(tick,24000)));
+        put(world, "getDay", function(args -> Math.floor(worldClocks.get("minecraft:overworld").time / 24000.0)));
+        put(world, "getTimeOfDay", function(args -> Math.floorMod(worldClocks.get("minecraft:overworld").time,24000)));
         put(world, "setTimeOfDay", function(args -> {
             if(args.length==0)throw new IllegalArgumentException("setTimeOfDay requires a time value");
             long value=(long)Context.toNumber(args[0]);if(value<0||value>=24000)throw new IllegalArgumentException("Time of day must be between 0 and 23999");
-            tick=(long)Math.floor(tick/24000.0)*24000+value;put((Scriptable)ScriptableObject.getProperty(scope,"system"),"currentTick",tick);return Undefined.instance;
+            long current=worldClocks.get("minecraft:overworld").time;setClockTime(worldClocks.get("minecraft:overworld"),(long)Math.floor(current/24000.0)*24000+value,true);return Undefined.instance;
         }));
         put(world, "getMoonPhase", function(args -> {
             String[] phases={"FullMoon","WaningGibbous","LastQuarter","WaningCrescent","NewMoon","WaxingCrescent","FirstQuarter","WaxingGibbous"};
-            int day=(int)Math.floor(tick/24000.0);return phases[Math.floorMod(day,8)];
+            int day=(int)Math.floor(worldClocks.get("minecraft:overworld").time/24000.0);return phases[Math.floorMod(day,8)];
         }));
         put(world, "setDynamicProperties", function(args -> {
             if(args.length==0||!(args[0] instanceof Scriptable values))throw new IllegalArgumentException("setDynamicProperties requires an object");
@@ -372,9 +372,19 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private Scriptable wrapClock(ClockState state) {
         Scriptable clock=object();
         put(clock,"name",state.name);
-        put(clock,"time",state.time);
-        put(clock,"isPaused",state.paused);
-        put(clock,"timeMarkers",clockMarkers(state));
+        ((ScriptableObject)clock).defineProperty("time",function(args -> state.time),function(args -> {
+            if(args.length==0)throw new IllegalArgumentException("World clock time is required");
+            setClockTime(state,(long)Context.toNumber(args[0]),true);return Undefined.instance;
+        }),ScriptableObject.EMPTY);
+        ((ScriptableObject)clock).defineProperty("isPaused",function(args -> state.paused),function(args -> {
+            if(args.length==0)throw new IllegalArgumentException("isPaused requires a boolean");
+            boolean next=Context.toBoolean(args[0]);if(next!=state.paused){
+                state.paused=next;
+                emitClockEvent(next?"afterEvents.worldClockOnPaused":"afterEvents.worldClockOnResumed",Map.of("clock",clockEventValue(state)));
+            }
+            return Undefined.instance;
+        }),ScriptableObject.EMPTY);
+        ((ScriptableObject)clock).defineProperty("timeMarkers",function(args -> clockMarkers(state)),null,ScriptableObject.EMPTY);
         put(clock,"addTimeMarker",function(args -> {
             if(args.length==0||!(args[0] instanceof Scriptable options))throw new IllegalArgumentException("addTimeMarker requires TimeMarkerOptions");
             ClockMarker marker=readClockMarker(options);
@@ -446,7 +456,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
     private void advanceWorldClocks() {
         for(ClockState state:worldClocks.values()){
-            if(state.paused||state.time==Long.MAX_VALUE)continue;
+            if(state.name.equals("minecraft:overworld")||state.paused||state.time==Long.MAX_VALUE)continue;
             state.time++;
             for(ClockMarker marker:state.markers.values()){
                 boolean reached=state.time==marker.time||(marker.period>0&&state.time>=marker.time&&(state.time-marker.time)%marker.period==0);
