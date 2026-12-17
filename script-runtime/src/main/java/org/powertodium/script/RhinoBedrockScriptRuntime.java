@@ -83,6 +83,12 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable chat = signal("beforeEvents.chatSend");
         Scriptable spawn = signal("afterEvents.playerSpawn");
         put(after, "playerSpawn", spawn);
+        put(after, "entitySpawn", signal("afterEvents.entitySpawn"));
+        put(after, "entityDie", signal("afterEvents.entityDie"));
+        put(after, "entityRemove", signal("afterEvents.entityRemove"));
+        put(after, "itemDrop", signal("afterEvents.itemDrop"));
+        put(after, "itemPickup", signal("afterEvents.itemPickup"));
+        put(after, "entityHurt", signal("afterEvents.entityHurt"));
         put(before, "chatSend", chat);
         put(world, "afterEvents", after);
         put(world, "beforeEvents", before);
@@ -172,6 +178,45 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             cx.evaluateString(moduleScope, source, entryPoint.toString(), 1, null);
             modules.add(entryPoint.toString());
         } finally { Context.exit(); }
+    }
+
+    public void emitEvent(String eventName,Map<String,Object> payload) {
+        String key=switch(eventName){
+            case "entity.spawn"->"afterEvents.entitySpawn";
+            case "entity.death"->"afterEvents.entityDie";
+            case "entity.despawn"->"afterEvents.entityRemove";
+            case "item.drop"->"afterEvents.itemDrop";
+            case "item.pickup"->"afterEvents.itemPickup";
+            case "entity.hurt"->"afterEvents.entityHurt";
+            default->null;
+        };
+        if(key==null)return;
+        List<Function> listeners=eventListeners.get(key);
+        if(listeners==null||listeners.isEmpty())return;
+        Context cx=Context.enter();
+        try{
+            Scriptable event=object();
+            payload.forEach((name,value)->put(event,name,toJavaScript(value)));
+            for(Function listener:List.copyOf(listeners)){
+                try{listener.call(cx,scope,scope,new Object[]{event});}
+                catch(Exception e){log("ERROR",key+" subscriber failed: "+e.getMessage());}
+            }
+        }finally{Context.exit();}
+    }
+    private Object toJavaScript(Object value){
+        if(value==null)return null;
+        if(value instanceof Map<?,?> map){
+            Scriptable object=object();
+            map.forEach((key,item)->put(object,String.valueOf(key),toJavaScript(item)));
+            return object;
+        }
+        if(value instanceof Collection<?> collection){
+            Scriptable array=Context.getCurrentContext().newArray(scope,collection.size());
+            int index=0;for(Object item:collection)array.put(index++,array,toJavaScript(item));
+            return array;
+        }
+        if(value instanceof Number||value instanceof Boolean||value instanceof String)return value;
+        return Context.toString(value);
     }
 
     public void emitPlayerSpawn(String playerId) {
