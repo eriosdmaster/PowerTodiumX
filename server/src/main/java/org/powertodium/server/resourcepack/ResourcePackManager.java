@@ -32,7 +32,14 @@ public final class ResourcePackManager {
     private final List<Pack> resourcePacks = new ArrayList<>();
     private final List<Pack> behaviorPacks = new ArrayList<>();
     private final int chunkSize;
-    private final boolean required;
+    private final boolean requiredOverride;
+    private volatile boolean required;
+    private final Path resourceDirectory;
+    private final Path behaviorDirectory;
+    private final Path configFile;
+    private volatile String cdnBaseUrl = "";
+    private volatile String cdnBind = "127.0.0.1";
+    private volatile int cdnPort;
     private final Map<UUID, String> sourceNames = new HashMap<>();
 
     public record Pack(UUID id, String name, String version, byte[] content, byte[] sha256,
@@ -52,23 +59,45 @@ public final class ResourcePackManager {
     public ResourcePackManager(Path resourceDirectory, Path behaviorDirectory, int chunkSize, boolean required) throws IOException {
         if (chunkSize < 1024 || chunkSize > 1024 * 1024) throw new IllegalArgumentException("Resource-pack chunk size must be 1 KiB..1 MiB");
         this.chunkSize = chunkSize;
-        boolean configuredRequired = required;
-        Files.createDirectories(resourceDirectory);
-        Path config = resourceDirectory.resolve("resource_packs.yml");
-        if (!Files.exists(config)) Files.writeString(config, "# PowerTodiumX resource pack configuration\\nforce_resources: false\\nresource_stack: []\\nbehavior_stack: []\\n");
-        try (var input = Files.newInputStream(config)) {
-            Object parsed = new Yaml().load(input);
-            if (parsed instanceof Map<?, ?> map) configuredRequired |= Boolean.TRUE.equals(map.get("force_resources"));
-        } catch (RuntimeException e) { LOG.warning("Could not parse resource_packs.yml: " + e.getMessage()); }
-        this.required = configuredRequired;
+        this.requiredOverride = required;
+        this.resourceDirectory = resourceDirectory.toAbsolutePath().normalize();
+        this.behaviorDirectory = behaviorDirectory == null ? null : behaviorDirectory.toAbsolutePath().normalize();
+        Files.createDirectories(this.resourceDirectory);
+        this.configFile = this.resourceDirectory.resolve("resource_packs.yml");
+        if (!Files.exists(configFile)) Files.writeString(configFile,
+                "# PowerTodiumX resource pack configuration\nforce_resources: false\nresource_stack: []\nbehavior_stack: []\nsubpacks: {}\ncdn_url: \"\"\ncdn_bind: 127.0.0.1\ncdn_port: 0\n");
+        reload();
+    }
+
+    /** Reloads packs from disk. Existing client sessions keep their already-negotiated stack. */
+    public synchronized int reload() throws IOException {
+        byId.clear();
+        resourcePacks.clear();
+        behaviorPacks.clear();
+        sourceNames.clear();
+        Object parsed;
+        try (var input = Files.newInputStream(configFile)) { parsed = new Yaml().load(input); }
+        Map<?, ?> config = parsed instanceof Map<?, ?> map ? map : Map.of();
+        this.required = requiredOverride || Boolean.TRUE.equals(config.get("force_resources"));
+        this.cdnBaseUrl = String.valueOf(config.getOrDefault("cdn_url", "")).trim().replaceAll("/+$", "");
+        this.cdnBind = String.valueOf(config.getOrDefault("cdn_bind", "127.0.0.1"));
+        Object port = config.get("cdn_port");
+        this.cdnPort = port instanceof Number n ? n.intValue() : 0;
+        if (cdnPort < 0 || cdnPort > 65535) throw new IOException("cdn_port must be 0..65535");
+        if (!cdnBaseUrl.isBlank() && !cdnBaseUrl.matches("https?://[^\\s]+")) throw new IOException("cdn_url must be an http(s) URL");
         loadDirectory(resourceDirectory);
-        if (behaviorDirectory != null && !behaviorDirectory.toAbsolutePath().normalize().equals(resourceDirectory.toAbsolutePath().normalize()))
-            loadDirectory(behaviorDirectory);
+        if (behaviorDirectory != null && !behaviorDirectory.equals(resourceDirectory)) loadDirectory(behaviorDirectory);
         applyConfiguredOrder(config);
         orderByDependencies();
-        LOG.info("Resource packs loaded: resource=" + resourcePacks.size() + ", behavior=" + behaviorPacks.size()
-                + ", chunkSize=" + chunkSize + ", required=" + this.required);
+        applyCdnUrls();
+        LOG.info("Resource packs reloaded: resource=" + resourcePacks.size() + ", behavior=" + behaviorPacks.size()
+                + ", chunkSize=" + chunkSize + ", required=" + this.required + ", CDN=" + (cdnBaseUrl.isBlank() ? "disabled" : cdnBaseUrl));
+        return byId.size();
     }
+
+    public String cdnBind() { return cdnBind; }
+    public int cdnPort() { return cdnPort; }
+    public String cdnBaseUrl() { return cdnBaseUrl; }
 
     private void loadDirectory(Path directory) throws IOException {
         Files.createDirectories(directory);
@@ -147,13 +176,49 @@ public final class ResourcePackManager {
         } catch (Exception e) { LOG.warning("Skipping invalid pack " + source + ": " + e.getMessage()); }
     }
 
-    private void applyConfiguredOrder(Path config) {
-        try (var input = Files.newInputStream(config)) {
-            Object parsed = new Yaml().load(input);
-            if (!(parsed instanceof Map<?, ?> map)) return;
-            reorder(resourcePacks, map.get("resource_stack"));
-            reorder(behaviorPacks, map.get("behavior_stack"));
-        } catch (Exception e) { LOG.warning("Could not apply resource pack stack order: " + e.getMessage()); }
+    private void applyConfiguredOrder(Map<?, ?> config) {
+        reorder(resourcePacks, config.get("resource_stack"));
+        reorder(behaviorPacks, config.get("behavior_stack"));
+        Object subpacks = config.get("subpacks");
+        if (subpacks instanceof Map<?, ?> selected) {
+            for (var entry : selected.entrySet()) {
+                String source = String.valueOf(entry.getKey());
+                String selectedName = String.valueOf(entry.getValue());
+                for (int i = 0; i < resourcePacks.size(); i++) {
+                    Pack pack = resourcePacks.get(i);
+                    if (sourceNames.getOrDefault(pack.id(), "").equalsIgnoreCase(source)) replacePack(pack, selectedName);
+                }
+                for (int i = 0; i < behaviorPacks.size(); i++) {
+                    Pack pack = behaviorPacks.get(i);
+                    if (sourceNames.getOrDefault(pack.id(), "").equalsIgnoreCase(source)) replacePack(pack, selectedName);
+                }
+            }
+        }
+    }
+
+    private void replacePack(Pack old, String subPackName) {
+        Pack updated = new Pack(old.id(), old.name(), old.version(), old.content(), old.sha256(),
+                subPackName, old.contentKey(), old.dependencies(), old.scripts(), old.raytracing(),
+                old.addonPack(), old.type(), old.cdnUrl());
+        byId.put(updated.id(), updated);
+        List<Pack> list = updated.type() == PackType.BEHAVIOR ? behaviorPacks : resourcePacks;
+        int index = list.indexOf(old);
+        if (index >= 0) list.set(index, updated);
+    }
+
+    private void applyCdnUrls() {
+        if (cdnBaseUrl.isBlank()) return;
+        for (Pack pack : new ArrayList<>(byId.values())) {
+            String url = cdnBaseUrl + "/packs/" + pack.id() + "/" + pack.version();
+            Pack updated = new Pack(pack.id(), pack.name(), pack.version(), pack.content(), pack.sha256(),
+                    pack.subPackName(), pack.contentKey(), pack.dependencies(), pack.scripts(), pack.raytracing(),
+                    pack.addonPack(), pack.type(), url);
+            byId.put(updated.id(), updated);
+            List<Pack> list = updated.type() == PackType.BEHAVIOR ? behaviorPacks : resourcePacks;
+            int index = -1;
+            for (int i = 0; i < list.size(); i++) if (list.get(i).id().equals(updated.id())) { index = i; break; }
+            if (index >= 0) list.set(index, updated);
+        }
     }
 
     private void reorder(List<Pack> packs, Object configured) {
@@ -245,14 +310,14 @@ public final class ResourcePackManager {
         return output.toByteArray();
     }
 
-    public List<Pack> resourcePacks() { return Collections.unmodifiableList(resourcePacks); }
-    public List<Pack> behaviorPacks() { return Collections.unmodifiableList(behaviorPacks); }
-    public Collection<Pack> allPacks() { List<Pack> all = new ArrayList<>(behaviorPacks); all.addAll(resourcePacks); return Collections.unmodifiableList(all); }
-    public Pack get(UUID id) { return byId.get(id); }
+    public synchronized List<Pack> resourcePacks() { return List.copyOf(resourcePacks); }
+    public synchronized List<Pack> behaviorPacks() { return List.copyOf(behaviorPacks); }
+    public synchronized Collection<Pack> allPacks() { List<Pack> all = new ArrayList<>(behaviorPacks); all.addAll(resourcePacks); return List.copyOf(all); }
+    public synchronized Pack get(UUID id) { return byId.get(id); }
     public int chunkSize() { return chunkSize; }
     public boolean required() { return required; }
 
-    public ResourcePackChunkDataPacket createChunk(ResourcePackChunkRequestPacket request) {
+    public synchronized ResourcePackChunkDataPacket createChunk(ResourcePackChunkRequestPacket request) {
         Pack pack = byId.get(request.getPackId());
         if (pack == null || !pack.version().equals(request.getPackVersion())) throw new IllegalArgumentException("Unknown resource pack/version requested");
         byte[] data = pack.chunk(request.getChunk(), chunkSize);
@@ -265,7 +330,7 @@ public final class ResourcePackManager {
         return packet;
     }
 
-    public Pack packFromClientId(String value) {
+    public synchronized Pack packFromClientId(String value) {
         if (value == null) return null;
         int separator = value.indexOf('_');
         String id = separator < 0 ? value : value.substring(0, separator);
