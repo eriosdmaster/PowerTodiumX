@@ -340,6 +340,12 @@ public final class PowerTodiumServer {
                         @Override public boolean setWorldDynamicProperty(String propertyId,Object value) { return world.setDynamicProperty(propertyId,value); }
                         @Override public java.util.List<String> worldDynamicPropertyIds() { return new java.util.ArrayList<>(world.dynamicPropertyIds()); }
                         @Override public void clearWorldDynamicProperties() { world.clearDynamicProperties(); }
+                        @Override public RhinoBedrockScriptRuntime.WorldClockSnapshot worldClockState(String name) {
+                            var state=world.worldClockState(name);return state==null?null:new RhinoBedrockScriptRuntime.WorldClockSnapshot(state.time(),state.paused());
+                        }
+                        @Override public boolean saveWorldClockState(String name,long time,boolean paused) {
+                            return world.setWorldClockState(name,time,paused);
+                        }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
                             try {
                                 var session=gameplay.player(java.util.UUID.fromString(player.id()));
