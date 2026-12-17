@@ -12,6 +12,7 @@ import org.powertodium.api.CustomBlockDefinition;
 import org.powertodium.api.CustomItemRegistry;
 import org.powertodium.api.CustomBlockRegistry;
 import org.powertodium.server.gameplay.GameplayRuntime;
+import org.powertodium.server.gameplay.GameplayServices;
 import org.powertodium.server.ui.DataDrivenUiManager;
 import org.powertodium.server.resourcepack.ResourcePackManager;
 import org.cloudburstmc.protocol.bedrock.data.ddui.DataStoreUpdate;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.logging.Logger;
 
 /** PocketMine-shaped PHP plugin loader and live gameplay bridge. */
