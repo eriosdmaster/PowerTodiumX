@@ -92,10 +92,11 @@ final class RhinoBedrockScriptRuntimeTest {
     @Test void exposesWorldClockRegistryMarkersAndEvents() throws Exception {
         AtomicInteger markers = new AtomicInteger();
         AtomicInteger paused = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<String> stage = new java.util.concurrent.atomic.AtomicReference<>("control-not-started");
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
             @Override public void runCommand(String command) {}
-            @Override public void log(String level,String message) { if(message.startsWith("marker:"))markers.incrementAndGet(); if(message.equals("paused"))paused.incrementAndGet(); }
+            @Override public void log(String level,String message) { if(message.startsWith("marker:"))markers.incrementAndGet(); if(message.equals("paused"))paused.incrementAndGet(); if(message.startsWith("stage:"))stage.set(message); if(message.startsWith("clock-error:"))stage.set(message); }
         });
         try {
             Path script=temp.resolve("world-clocks.js");
@@ -121,22 +122,35 @@ final class RhinoBedrockScriptRuntimeTest {
             Path control=temp.resolve("clock-control.js");
             Files.writeString(control, """
                 import { world } from "@minecraft/server";
-                const clock = world.getClock("test:round");
-                if (clock.name !== "test:round" || clock.time !== 0 || clock.isPaused) throw new Error("clock initial state failed");
-                if (clock.timeMarkers.length !== 2) throw new Error("clock markers missing");
-                clock.time = 2;
-                if (clock.time !== 2) throw new Error("clock time setter failed");
-                clock.isPaused = true;
-                if (!clock.isPaused) throw new Error("clock pause setter failed");
-                clock.isPaused = false;
-                clock.skipTo("test:repeat");
-                if (clock.time !== 3) throw new Error("clock skipTo failed");
-                clock.skipTo("test:repeat");
-                if (clock.time !== 5) throw new Error("clock periodic skipTo failed");
-                clock.removeTimeMarker("test:halfway");
-                if (clock.timeMarkers.length !== 1) throw new Error("clock marker removal failed");
+                try {
+                    const clock = world.getClock("test:round");
+                    console.log("stage:initial");
+                    if (clock.name !== "test:round" || clock.time !== 0 || clock.isPaused) throw new Error("clock initial state failed");
+                    console.log("stage:markers");
+                    if (clock.timeMarkers.length !== 2) throw new Error("clock markers missing");
+                    clock.time = 2;
+                    console.log("stage:set-time");
+                    if (clock.time !== 2) throw new Error("clock time setter failed");
+                    clock.isPaused = true;
+                    console.log("stage:pause");
+                    if (!clock.isPaused) throw new Error("clock pause setter failed");
+                    clock.isPaused = false;
+                    clock.skipTo("test:repeat");
+                    console.log("stage:skip");
+                    if (clock.time !== 3) throw new Error("clock skipTo failed");
+                    clock.skipTo("test:repeat");
+                    console.log("stage:periodic");
+                    if (clock.time !== 5) throw new Error("clock periodic skipTo failed");
+                    clock.removeTimeMarker("test:halfway");
+                    console.log("stage:remove");
+                    if (clock.timeMarkers.length !== 1) throw new Error("clock marker removal failed");
+                    console.log("stage:complete");
+                } catch (e) {
+                    console.log("clock-error:" + e.name + ":" + e.message);
+                    throw e;
+                }
                 """);
-            runtime.loadModule(control);
+            try { runtime.loadModule(control); } catch (Exception failure) { throw new AssertionError("Clock control failed at "+stage.get()+"; "+failure.getMessage(),failure); }
             runtime.tick(1);
             runtime.tick(2);
             assertEquals(4,markers.get());
