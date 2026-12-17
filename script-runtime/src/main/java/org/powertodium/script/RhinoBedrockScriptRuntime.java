@@ -37,6 +37,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean setEntityProperty(String id,String propertyId,Object value){return false;}
         default List<String> entityPropertyIds(String id){return List.of();}
         default boolean triggerEntityEvent(String id,String event){return false;}
+        default Object entityDynamicProperty(String id,String propertyId){return null;}
+        default boolean setEntityDynamicProperty(String id,String propertyId,Object value){return false;}
+        default List<String> entityDynamicPropertyIds(String id){return List.of();}
+        default void clearEntityDynamicProperties(String id){}
         void log(String level, String message);
     }
     public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
@@ -571,6 +575,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             return a;
         }));
         put(wrapped,"triggerEvent",function(args -> args.length>0&&host.triggerEntityEvent(entity.id(),Context.toString(args[0]))));
+        put(wrapped,"getDynamicProperty",function(args -> args.length==0?null:toScriptValue(host.entityDynamicProperty(entity.id(),Context.toString(args[0])))));
+        put(wrapped,"setDynamicProperty",function(args -> args.length<2?false:host.setEntityDynamicProperty(entity.id(),Context.toString(args[0]),toJavaValue(args[1]))));
+        put(wrapped,"getDynamicPropertyIds",function(args -> stringArray(host.entityDynamicPropertyIds(entity.id()))));
+        put(wrapped,"clearDynamicProperties",function(args -> {host.clearEntityDynamicProperties(entity.id());return Undefined.instance;}));
         put(wrapped,"getProperty",function(args -> {
             if(args.length==0)return null;String propertyId=Context.toString(args[0]);Object current=host.entityProperty(entity.id(),propertyId);
             return toScriptValue(current!=null?current:entity.properties().get(propertyId));
