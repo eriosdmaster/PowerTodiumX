@@ -150,7 +150,7 @@ final class RhinoBedrockScriptRuntimeTest {
                     throw e;
                 }
                 """);
-            try { runtime.loadModule(control); } catch (Exception failure) { throw new AssertionError("Clock control failed at "+stage.get()+"; "+failure.getMessage(),failure); }
+            try { runtime.loadModule(control); } catch (Exception failure) { System.err.println("CLOCK_TEST_DEBUG stage="+stage.get()+" error="+failure.getMessage()); throw new AssertionError("Clock control failed at "+stage.get()+"; "+failure.getMessage(),failure); }
             runtime.tick(1);
             runtime.tick(2);
             assertEquals(4,markers.get());
