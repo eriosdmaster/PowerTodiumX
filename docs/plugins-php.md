@@ -158,3 +158,24 @@ Plugins may subscribe to `powertodium\\event\\protocol\\BedrockPacketReceiveEven
 ## Compatibility boundary
 
 This is a PocketMine-shaped compatibility subset, not the PocketMine-MP implementation and not a drop-in replacement for arbitrary PMMP 5 plugins. Full player/world APIs, all event sources, permission attachments, YAML Config, PHAR loading, async tasks, complete block/item semantics, per-world pack stacks and full Behavior Pack script/Molang execution remain incomplete. DDUI is experimental and has not yet been validated against a real Bedrock 1.26.70 client.
+
+
+## Entity API
+
+The PHP runtime exposes the live entity registry through `pocketmine\\entity\\EntityAPI`:
+
+```php
+use pocketmine\\entity\\EntityAPI;
+
+$id = EntityAPI::spawn("minecraft:zombie", 100, 64, 100);
+$entity = $id !== null ? EntityAPI::get($id) : null;
+$nearbyTypeCount = EntityAPI::count("minecraft:zombie");
+$allEntities = EntityAPI::getAll();
+$zombies = EntityAPI::getAll("minecraft:zombie");
+if($id !== null){
+    EntityAPI::damage($id, 5.0);
+    // EntityAPI::remove($id) removes the live actor from the world.
+}
+```
+
+Entity snapshots include UUID, identifier, position, health, maxHealth, scale and alive state. `getAll()` returns a snapshot, not mutable Java-backed objects. Entity definitions, component groups, events, spawn rules and AI are loaded from Behavior Pack JSON; only components with runtime handlers are simulated. Removing an entity despawns it and emits the server-side removal/death notification.

@@ -172,6 +172,10 @@ public final class PhpPluginManager implements AutoCloseable {
             case "scoreboard.clear"->{if(services!=null)services.clearObjective(playerId(args));yield NullNode.getInstance();}
             case "entity.spawn"->spawnEntity(args);
             case "entity.damage"->JSON.getNodeFactory().booleanNode(damageEntity(args));
+            case "entity.get"->entityData(args);
+            case "entity.list"->entityList(args);
+            case "entity.count"->JSON.getNodeFactory().numberNode(entityCount(args));
+            case "entity.remove"->JSON.getNodeFactory().booleanNode(removeEntity(args));
             case "container.create"->createContainer(args);
             case "container.open"->JSON.getNodeFactory().booleanNode(services!=null&&services.openContainer(playerId(args),java.util.UUID.fromString(args.path("id").asText()),args.path("windowId").asInt(1)));
             case "container.openVirtual"->JSON.getNodeFactory().booleanNode(services!=null&&services.openVirtualContainer(playerId(args),java.util.UUID.fromString(args.path("id").asText()),args.path("windowId").asInt(1),args.path("title").asText("")));
@@ -326,6 +330,36 @@ public final class PhpPluginManager implements AutoCloseable {
     private boolean damageEntity(JsonNode args){
         if(entityRuntime==null||entityWorld==null)return false;
         try{return entityRuntime.damage(java.util.UUID.fromString(args.path("id").asText()),args.path("amount").asDouble(),entityWorld);}
+        catch(IllegalArgumentException e){return false;}
+    }
+    private ObjectNode entityNode(org.powertodium.server.entity.EntityActor actor){
+        ObjectNode node=JSON.createObjectNode();
+        node.put("id",actor.id().toString());node.put("identifier",actor.identifier());
+        node.put("x",actor.x());node.put("y",actor.y());node.put("z",actor.z());
+        node.put("health",actor.health());node.put("alive",actor.alive());
+        node.put("maxHealth",actor.instance().maxHealth());node.put("scale",actor.instance().scale());
+        return node;
+    }
+    private JsonNode entityData(JsonNode args){
+        if(entityRuntime==null)return NullNode.getInstance();
+        try{var actor=entityRuntime.entity(java.util.UUID.fromString(args.path("id").asText()));
+            return actor==null?NullNode.getInstance():entityNode(actor);}
+        catch(IllegalArgumentException e){return NullNode.getInstance();}
+    }
+    private JsonNode entityList(JsonNode args){
+        ArrayNode result=JSON.createArrayNode();if(entityRuntime==null)return result;
+        String identifier=args.path("identifier").asText("");
+        for(var actor:entityRuntime.entities())if(identifier.isBlank()||identifier.equals(actor.identifier()))result.add(entityNode(actor));
+        return result;
+    }
+    private int entityCount(JsonNode args){
+        if(entityRuntime==null)return 0;
+        String identifier=args.path("identifier").asText("");
+        return identifier.isBlank()?entityRuntime.entities().size():entityRuntime.count(identifier);
+    }
+    private boolean removeEntity(JsonNode args){
+        if(entityRuntime==null||entityWorld==null)return false;
+        try{return entityRuntime.remove(java.util.UUID.fromString(args.path("id").asText()),entityWorld);}
         catch(IllegalArgumentException e){return false;}
     }
     private boolean hasPermission(String permission,boolean console,boolean op){

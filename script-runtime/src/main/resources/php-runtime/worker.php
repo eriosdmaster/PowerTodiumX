@@ -88,8 +88,23 @@ namespace pocketmine\entity {
             $id=\ptx_call("entity.spawn",["identifier"=>$identifier,"x"=>$x,"y"=>$y,"z"=>$z]);
             return is_string($id)?$id:null;
         }
+        public static function get(string $id):?array {
+            $entity=\ptx_call("entity.get",["id"=>$id]);
+            return is_array($entity)?$entity:null;
+        }
+        public static function getAll(?string $identifier=null):array {
+            $entities=\ptx_call("entity.list",["identifier"=>$identifier??""]);
+            return is_array($entities)?$entities:[];
+        }
+        public static function count(?string $identifier=null):int {
+            return (int)\ptx_call("entity.count",["identifier"=>$identifier??""]);
+        }
         public static function damage(string $id,float $amount):bool {
+            if(!is_finite($amount)||$amount<=0)return false;
             return (bool)\ptx_call("entity.damage",["id"=>$id,"amount"=>$amount]);
+        }
+        public static function remove(string $id):bool {
+            return (bool)\ptx_call("entity.remove",["id"=>$id]);
         }
     }
 }
