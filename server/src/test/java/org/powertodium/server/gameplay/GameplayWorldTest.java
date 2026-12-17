@@ -41,6 +41,17 @@ class GameplayWorldTest {
             assertEquals("minecraft:gold_block",loaded.block(block).identifier());
         }
     }
+    @Test void skyAndBlockLightAreComputedFromTerrainAndEmitters()throws Exception{
+        var file=Files.createTempDirectory("powertodium-light").resolve("world.dat");
+        try(var world=new GameplayWorld(file,42L)){
+            int surface=world.surfaceHeight(0,0);
+            assertEquals(15,world.skyLightAt(0,319,0));
+            assertEquals(0,world.skyLightAt(0,surface-1,0));
+            world.setBlock(new GameplayRuntime.BlockPosition(0,80,0),new GameplayRuntime.BlockState("minecraft:torch",900));
+            assertEquals(14,world.blockLightAt(0,80,0));
+            assertTrue(world.blockLightAt(1,80,0)>0);
+        }
+    }
     @Test void blockChangesPersistAcrossRestart()throws Exception{
         var file=Files.createTempDirectory("powertodium-world").resolve("world.dat");
         var pos=new GameplayRuntime.BlockPosition(4,70,-2);

@@ -66,7 +66,7 @@ public final class BedrockFlatChunkGenerator {
     }
     public LevelChunkPacket create(int chunkX,int chunkZ){return create(chunkX,chunkZ,null);}
     public LevelChunkPacket create(int chunkX,int chunkZ,GameplayWorld world){
-        if(world!=null)world.markChunkLoaded(chunkX,chunkZ);
+        if(world!=null){world.markChunkLoaded(chunkX,chunkZ);world.lightData(chunkX,chunkZ);}
         ByteBuf data=Unpooled.buffer();boolean transferred=false;
         try{
             for(int section=0;section<SUBCHUNK_COUNT;section++){

@@ -13,6 +13,8 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new ConcurrentHashMap<>();
     private final Path file;
     private final Path chunkDirectory;
+    private final ChunkLightEngine lightEngine=new ChunkLightEngine();
+    private final Map<Long,ChunkLightEngine.LightData> lightCache=new ConcurrentHashMap<>();
     private volatile long seed=DEFAULT_SEED;
     private volatile java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blockUpdateSink=(p,s)->{};
     private volatile java.util.function.Consumer<org.cloudburstmc.protocol.bedrock.packet.BedrockPacket> entityPacketSink=packet->{};
@@ -74,11 +76,15 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     }
     private static long mix(long z){z=(z^(z>>>30))*0xBF58476D1CE4E5B9L;z=(z^(z>>>27))*0x94D049BB133111EBL;return z^(z>>>31);}
     private static double lerp(double a,double b,double t){return a+(b-a)*t;}
+    public int skyLightAt(int x,int y,int z){if(!isInsideBuildHeight(y))return 0;return lightData(Math.floorDiv(x,16),Math.floorDiv(z,16)).skyLight(x,y,z);}
+    public int blockLightAt(int x,int y,int z){if(!isInsideBuildHeight(y))return 0;return lightData(Math.floorDiv(x,16),Math.floorDiv(z,16)).blockLight(x,y,z);}
+    public ChunkLightEngine.LightData lightData(int chunkX,int chunkZ){return lightCache.computeIfAbsent(key(chunkX,chunkZ),ignored->lightEngine.compute(this,chunkX,chunkZ));}
+    public void invalidateLighting(){lightCache.clear();}
     public void setBlock(GameplayRuntime.BlockPosition p,GameplayRuntime.BlockState state){
         Objects.requireNonNull(p);Objects.requireNonNull(state);
         if(!isInsideBuildHeight(p.y()))throw new IllegalArgumentException("Block position outside build height");
         blocks.put(p,state);
-        loadedChunks.add(key(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));
+        loadedChunks.add(key(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));lightCache.clear();
     }
     public boolean canMove(GameplayRuntime.Position from,GameplayRuntime.Position to){
         int x=(int)Math.floor(to.x()),y=(int)Math.floor(to.y()),z=(int)Math.floor(to.z());
