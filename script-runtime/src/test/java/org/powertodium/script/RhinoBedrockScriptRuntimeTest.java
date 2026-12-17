@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -118,6 +119,38 @@ final class RhinoBedrockScriptRuntimeTest {
             assertEquals(1,completed.get());
             runtime.tick(4);
             assertEquals(1,completed.get());
+        } finally {
+            runtime.close();
+        }
+    }
+
+    @Test void exposesBehaviorEntityComponentsAndGroups() throws Exception {
+        RhinoBedrockScriptRuntime.Entity entity = new RhinoBedrockScriptRuntime.Entity(
+                "entity-1","minecraft:zombie",4,65,-2,12,20,false,List.of("undead","monster"),List.of("boss"),
+                Map.of("minecraft:movement",Map.of("value",0.25),"minecraft:fire_immune",Map.of()),
+                Map.of("minecraft:health",20.0),List.of("minecraft:adult","todium:elite"),1.5,0.8,2.1);
+        RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
+            @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) { return List.of(entity); }
+            @Override public void runCommand(String command) {}
+            @Override public void log(String level,String message) {}
+        });
+        try {
+            Path script=temp.resolve("components.js");
+            Files.writeString(script, """
+                import { world } from "@minecraft/server";
+                const zombie = world.getDimension("overworld").getEntities()[0];
+                const movement = zombie.getComponent("minecraft:movement");
+                const box = zombie.getComponent("minecraft:collision_box");
+                const families = zombie.getComponent("minecraft:type_family").getTypeFamilies();
+                if (movement.value !== 0.25) throw new Error("Movement component data missing");
+                if (box.width !== 0.8 || box.height !== 2.1) throw new Error("Collision box component data missing");
+                if (!families.includes("undead") || !zombie.hasComponent("fire_immune")) throw new Error("Entity component registry failed");
+                if (zombie.getComponentGroups().length !== 2 || zombie.getComponentGroups()[1] !== "todium:elite") throw new Error("Component groups missing");
+                if (zombie.getComponent("scale").value !== 1.5) throw new Error("Scale component missing");
+                if (zombie.getComponents().length < 5) throw new Error("Component enumeration incomplete");
+                """);
+            runtime.loadModule(script);
         } finally {
             runtime.close();
         }
