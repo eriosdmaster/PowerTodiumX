@@ -231,13 +231,48 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return id;
     }
 
+    private String preprocessModule(String source) {
+        // Bedrock packs use ES module imports. Rhino executes scripts in a shared sandbox,
+        // so bind imported names to the explicit host exports instead of discarding imports.
+        java.util.regex.Pattern namespaceImport = java.util.regex.Pattern.compile(
+                "(?m)^\\\\s*import\\\\s+\\\\*\\\\s+as\\\\s+([A-Za-z_$][\\\\w$]*)\\\\s+from\\\\s+['\\\"]@minecraft/server['\\\"];?\\\\s*$");
+        java.util.regex.Matcher namespaceMatcher = namespaceImport.matcher(source);
+        StringBuffer rewritten = new StringBuffer();
+        while (namespaceMatcher.find()) {
+            namespaceMatcher.appendReplacement(rewritten, "const " + namespaceMatcher.group(1) + " = require('@minecraft/server');");
+        }
+        namespaceMatcher.appendTail(rewritten);
+        source = rewritten.toString();
+
+        java.util.regex.Pattern namedImport = java.util.regex.Pattern.compile(
+                "(?m)^\\\\s*import\\\\s*\\\\{([^}]+)}\\\\s*from\\\\s*['\\\"]@minecraft/server['\\\"];?\\\\s*$");
+        java.util.regex.Matcher namedMatcher = namedImport.matcher(source);
+        rewritten = new StringBuffer();
+        while (namedMatcher.find()) {
+            StringBuilder declarations = new StringBuilder();
+            for (String raw : namedMatcher.group(1).split(",")) {
+                String[] alias = raw.trim().split("\\\\s+as\\\\s+");
+                String exported = alias[0].trim();
+                String local = alias.length > 1 ? alias[1].trim() : exported;
+                if (!exported.matches("[A-Za-z_$][\\\\w$]*") || !local.matches("[A-Za-z_$][\\\\w$]*"))
+                    throw new IllegalArgumentException("Invalid @minecraft/server import: " + raw);
+                declarations.append("const ").append(local).append(" = ").append(exported).append(";\\n");
+            }
+            namedMatcher.appendReplacement(rewritten, java.util.regex.Matcher.quoteReplacement(declarations.toString()));
+        }
+        namedMatcher.appendTail(rewritten);
+        source = rewritten.toString();
+        source = source.replaceAll("(?m)^\\\\s*import\\\\s*['\\\"]@minecraft/server['\\\"];?\\\\s*$", "");
+        source = source.replaceAll("(?m)^\\\\s*export\\\\s+(?=(const|let|var|function|class)\\\\b)", "");
+        source = source.replaceAll("(?m)^\\\\s*export\\\\s+default\\\\s+", "");
+        return source;
+    }
+
     @Override public void loadModule(Path entryPoint) throws Exception {
         ensureOpen();
         if (!Files.isRegularFile(entryPoint)) throw new IllegalArgumentException("Script entry does not exist: " + entryPoint);
-        String source = Files.readString(entryPoint);
-        source = source.replaceAll("(?m)^\\s*import\\s+[^;]+from\\s+['\"]@minecraft/server['\"];?\\s*$", "");
-        source = source.replaceAll("(?m)^\\s*import\\s*['\"]@minecraft/server['\"];?\\s*$", "");
-        source = source.replaceAll("(?m)^\\s*export\\s+(?=(const|let|var|function|class)\\b)", "");
+        String source = preprocessModule(Files.readString(entryPoint));
+
         if (source.length() > 2 * 1024 * 1024) throw new IllegalArgumentException("Script exceeds 2 MiB");
         Context cx = Context.enter();
         try {
