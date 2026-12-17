@@ -306,7 +306,16 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
 
     private Scriptable wrapEntity(Entity entity) {
         Scriptable wrapped=object();put(wrapped,"id",entity.id());put(wrapped,"typeId",entity.typeId());put(wrapped,"isValid",true);
-        put(wrapped,"nameTag",entity.typeId());put(wrapped,"location",vector(entity.x(),entity.y(),entity.z()));
+        String visibleName=entity.player()?host.players().stream().filter(player->player.id().equals(entity.id())).map(Player::name).findFirst().orElse("Player"):entity.typeId();
+        put(wrapped,"nameTag",visibleName);put(wrapped,"location",vector(entity.x(),entity.y(),entity.z()));
+        if(entity.player()){
+            Player player=host.players().stream().filter(value->value.id().equals(entity.id())).findFirst().orElse(null);
+            if(player!=null){
+                put(wrapped,"sendMessage",function(args -> {player.sendMessage(args.length==0?"":Context.toString(args[0]));return Undefined.instance;}));
+                put(wrapped,"runCommand",function(args -> {if(args.length==0)throw new IllegalArgumentException("runCommand requires a command");host.runPlayerCommand(player,Context.toString(args[0]));return commandResult();}));
+                put(wrapped,"runCommandAsync",function(args -> {if(args.length==0)throw new IllegalArgumentException("runCommandAsync requires a command");host.runPlayerCommand(player,Context.toString(args[0]));return commandResult();}));
+            }
+        }
         put(wrapped,"addTag",function(args -> args.length>0&&host.addEntityTag(entity.id(),Context.toString(args[0]))));
         put(wrapped,"removeTag",function(args -> args.length>0&&host.removeEntityTag(entity.id(),Context.toString(args[0]))));
         put(wrapped,"hasTag",function(args -> args.length>0&&host.entityTags(entity.id()).contains(Context.toString(args[0]))));
@@ -319,7 +328,15 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(args.length==0)return null;String component=Context.toString(args[0]);
             if(component.equals("minecraft:health")||component.equals("health")){
                 Scriptable health=object();put(health,"currentValue",entity.health());put(health,"effectiveMax",entity.maxHealth());put(health,"defaultValue",entity.maxHealth());
-                put(health,"setCurrentValue",function(values -> values.length>0&&host.damageEntity(entity.id(),entity.health()-Context.toNumber(values[0]),"script")));
+                put(health,"setCurrentValue",function(values -> {
+                    if(values.length==0)return false;
+                    if(entity.player()){
+                        Player player=host.players().stream().filter(value->value.id().equals(entity.id())).findFirst().orElse(null);
+                        return player!=null&&host.setPlayerHealth(player,Context.toNumber(values[0]));
+                    }
+                    double target=Context.toNumber(values[0]);
+                    return target<=entity.health()&&host.damageEntity(entity.id(),entity.health()-target,"script");
+                }));
                 return health;
             }
             if(component.equals("minecraft:inventory")&&entity.player()){Player p=host.players().stream().filter(value->value.id().equals(entity.id())).findFirst().orElse(null);return p==null?null:inventoryComponent(p);}
