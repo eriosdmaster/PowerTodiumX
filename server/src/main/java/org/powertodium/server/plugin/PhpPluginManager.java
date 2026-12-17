@@ -6,6 +6,10 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.powertodium.script.PhpPluginRuntime;
+import org.powertodium.api.CustomItemDefinition;
+import org.powertodium.api.CustomBlockDefinition;
+import org.powertodium.api.CustomItemRegistry;
+import org.powertodium.api.CustomBlockRegistry;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -41,8 +45,12 @@ public final class PhpPluginManager implements AutoCloseable {
     private org.powertodium.server.entity.EntityRuntime entityRuntime;
     private org.powertodium.server.entity.GameplayEntityWorldAccess entityWorld;
     private long tick;
+    private final CustomItemRegistry customItems = new CustomItemRegistry();
+    private final CustomBlockRegistry customBlocks = new CustomBlockRegistry();
 
     public PhpPluginManager(Path dataRoot){this.dataRoot=dataRoot;}
+    public CustomItemRegistry customItems(){return customItems;}
+    public CustomBlockRegistry customBlocks(){return customBlocks;}
     public void attachGameplay(GameplayRuntime gameplay,org.powertodium.server.gameplay.GameplayServices services){this.gameplay=gameplay;this.services=services;}
     public void attachEntities(org.powertodium.server.entity.EntityRuntime runtime,org.powertodium.server.entity.GameplayEntityWorldAccess world){this.entityRuntime=runtime;this.entityWorld=world;}
     public void setMessageSender(java.util.function.BiConsumer<String,String> sender){this.messageSender=sender==null?(name,message)->{}:sender;}
@@ -133,6 +141,10 @@ public final class PhpPluginManager implements AutoCloseable {
             case "server.onlinePlayers"->onlinePlayers();
             case "server.getPlayer"->playerData(gameplay==null?null:gameplay.player(args.path("name").asText()));
             case "server.dispatchCommand"->JSON.getNodeFactory().booleanNode(dispatchFromPhp(args));
+            case "items.register"->{Map<String,String> components=new LinkedHashMap<>();JsonNode values=args.path("components");if(values.isObject())values.fields().forEachRemaining(e->components.put(e.getKey(),e.getValue().asText()));customItems.register(new CustomItemDefinition(args.path("identifier").asText(),args.path("displayName").asText(args.path("identifier").asText()),args.path("maxStackSize").asInt(64),args.path("maxDamage").asInt(0),components));yield JSON.getNodeFactory().booleanNode(true);}
+            case "blocks.register"->{Map<String,String> states=new LinkedHashMap<>();JsonNode values=args.path("states");if(values.isObject())values.fields().forEachRemaining(e->states.put(e.getKey(),e.getValue().asText()));customBlocks.register(new CustomBlockDefinition(args.path("identifier").asText(),args.path("displayName").asText(args.path("identifier").asText()),args.path("hardness").asDouble(1),args.path("resistance").asDouble(1),args.path("solid").asBoolean(true),args.path("transparent").asBoolean(false),states));yield JSON.getNodeFactory().booleanNode(true);}
+            case "items.count"->JSON.getNodeFactory().numberNode(customItems.size());
+            case "blocks.count"->JSON.getNodeFactory().numberNode(customBlocks.size());
             case "player.teleport"->JSON.getNodeFactory().booleanNode(teleportFromPhp(args));
             case "player.kick"->JSON.getNodeFactory().booleanNode(kickFromPhp(args));
             case "player.sendForm"->sendForm(args);
