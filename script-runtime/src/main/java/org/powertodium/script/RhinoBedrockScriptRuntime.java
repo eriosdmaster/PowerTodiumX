@@ -107,7 +107,14 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(console, "warn", function(args -> { log("WARN", join(args)); return Undefined.instance; }));
         put(console, "error", function(args -> { log("ERROR", join(args)); return Undefined.instance; }));
         put(scope, "console", console);
-        worldClocks.put("minecraft:overworld",new ClockState("minecraft:overworld",0));
+        ClockState overworldClock=new ClockState("minecraft:overworld",0);
+        overworldClock.markers.put("minecraft:day",new ClockMarker("minecraft:day",0,24000));
+        overworldClock.markers.put("minecraft:noon",new ClockMarker("minecraft:noon",6000,24000));
+        overworldClock.markers.put("minecraft:sunset",new ClockMarker("minecraft:sunset",12000,24000));
+        overworldClock.markers.put("minecraft:night",new ClockMarker("minecraft:night",13000,24000));
+        overworldClock.markers.put("minecraft:midnight",new ClockMarker("minecraft:midnight",18000,24000));
+        overworldClock.markers.put("minecraft:sunrise",new ClockMarker("minecraft:sunrise",23000,24000));
+        worldClocks.put("minecraft:overworld",overworldClock);
         installSystem();
         installWorld();
         put(scope, "require", function(args -> {
@@ -449,10 +456,18 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private void advanceWorldClocks() {
         for(ClockState state:worldClocks.values()){
             if(state.name.equals("minecraft:overworld")||state.paused||state.time==Long.MAX_VALUE)continue;
-            state.time++;
-            for(ClockMarker marker:state.markers.values()){
-                boolean reached=state.time==marker.time||(marker.period>0&&state.time>=marker.time&&(state.time-marker.time)%marker.period==0);
-                if(reached)emitClockEvent("afterEvents.worldClockOnTimeMarker",Map.of("clock",clockEventValue(state),"timeMarker",Map.of("name",marker.name,"time",marker.time,"period",marker.period)));
+            long previous=state.time;state.time++;
+            emitReachedClockMarkers(state,previous,state.time);
+        }
+    }
+    private void emitReachedClockMarkers(ClockState state,long previous,long current) {
+        for(ClockMarker marker:state.markers.values()){
+            long occurrence=marker.time;
+            if(marker.period>0&&occurrence<=previous)occurrence+=((previous-occurrence)/marker.period+1)*marker.period;
+            if(occurrence>previous&&occurrence<=current){
+                Map<String,Object> markerData=new LinkedHashMap<>();markerData.put("name",marker.name);markerData.put("time",marker.time);
+                if(marker.period>0)markerData.put("period",marker.period);
+                emitClockEvent("afterEvents.worldClockOnTimeMarker",Map.of("clock",clockEventValue(state),"timeMarker",markerData));
             }
         }
     }
@@ -1073,7 +1088,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         ensureOpen();
         tick = tickNumber;
         ClockState overworld=worldClocks.get("minecraft:overworld");
-        if(overworld!=null&&!overworld.paused)overworld.time=tickNumber;
+        if(overworld!=null&&!overworld.paused&&tickNumber>overworld.time){
+            long previous=overworld.time;overworld.time=tickNumber;emitReachedClockMarkers(overworld,previous,tickNumber);
+        }
         put((Scriptable) ScriptableObject.getProperty(scope, "system"), "currentTick", tickNumber);
         advanceWorldClocks();
         int budget = 1024;
