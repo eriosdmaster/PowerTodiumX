@@ -146,6 +146,50 @@ final class RhinoBedrockScriptRuntimeTest {
         }
     }
 
+    @Test void worldClockRestartCanBeModifiedOrCancelled() throws Exception {
+        AtomicInteger restarts = new AtomicInteger();
+        RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
+            @Override public void runCommand(String command) {}
+            @Override public void log(String level,String message) { if(message.equals("restart"))restarts.incrementAndGet(); }
+        });
+        try {
+            Path script=temp.resolve("clock-restart.js");
+            Files.writeString(script, """
+                import { system, world } from "@minecraft/server";
+                system.beforeEvents.startup.subscribe((event) => {
+                    event.worldClockRegistry.registerClock("test:rollover");
+                    event.worldClockRegistry.registerClock("test:cancel");
+                });
+                world.beforeEvents.worldClockOnRestart.subscribe((event) => {
+                    if (event.clock.name === "test:rollover") event.newTime = 42;
+                    if (event.clock.name === "test:cancel") event.cancel = true;
+                    console.log("restart");
+                });
+                """);
+            runtime.loadModule(script);
+            runtime.emitStartup();
+            Path control=temp.resolve("clock-restart-control.js");
+            Files.writeString(control, """
+                import { world } from "@minecraft/server";
+                world.getClock("test:rollover").time = 2147483647;
+                world.getClock("test:cancel").time = 2147483647;
+                """);
+            runtime.loadModule(control);
+            runtime.tick(1);
+            if (restarts.get() != 2) throw new AssertionError("restart event count mismatch");
+            Path verify=temp.resolve("clock-restart-verify.js");
+            Files.writeString(verify, """
+                import { world } from "@minecraft/server";
+                if (world.getClock("test:rollover").time !== 42) throw new Error("restart newTime was ignored");
+                if (world.getClock("test:cancel").time !== 2147483647) throw new Error("restart cancellation was ignored");
+                """);
+            runtime.loadModule(verify);
+        } finally {
+            runtime.close();
+        }
+    }
+
     @Test void runsGeneratorJobsAcrossTicksAndStopsWhenComplete() throws Exception {
         AtomicInteger completed = new AtomicInteger();
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
