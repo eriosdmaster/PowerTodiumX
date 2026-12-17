@@ -60,6 +60,14 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
         }
         return spawned;
     }
+    public int dropItemStack(UUID playerId,GameplayRuntime.ItemStack stack){
+        GameplayRuntime.PlayerSession player=gameplay.player(playerId);
+        if(player==null||stack==null||stack.count()<=0)return 0;
+        var position=player.position();
+        int count=spawnItemStack(stack,position.x(),position.y()+1.0,position.z());
+        eventSink.accept("item.drop",Map.of("player",player.name(),"item",stack.identifier(),"count",stack.count()));
+        return count;
+    }
     private void sendItemSpawn(ItemActor actor){
         Function<GameplayRuntime.ItemStack,ItemData> factory=itemDataFactory;
         if(factory==null)return;
