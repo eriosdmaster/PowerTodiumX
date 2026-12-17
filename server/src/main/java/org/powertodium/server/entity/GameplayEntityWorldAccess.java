@@ -41,6 +41,7 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
     }
     private volatile Consumer<BedrockPacket> packetSink=packet->{};
     private volatile java.util.function.BiConsumer<String,Map<String,Object>> eventSink=(event,data)->{};
+    private volatile Consumer<String> commandSink=command->{};
     public GameplayEntityWorldAccess(GameplayWorld world,GameplayRuntime gameplay,EntityRuntime entities){
         this.world=Objects.requireNonNull(world);this.gameplay=Objects.requireNonNull(gameplay);this.entities=Objects.requireNonNull(entities);
     }
