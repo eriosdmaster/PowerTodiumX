@@ -49,9 +49,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         defineFunction("console.warn", args -> log("WARN", join(args)));
         defineFunction("console.error", args -> log("ERROR", join(args)));
         Scriptable console = object();
-        put(console, "log", function(args -> log("INFO", join(args))));
-        put(console, "warn", function(args -> log("WARN", join(args))));
-        put(console, "error", function(args -> log("ERROR", join(args))));
+        put(console, "log", function(args -> { log("INFO", join(args)); return Undefined.instance; }));
+        put(console, "warn", function(args -> { log("WARN", join(args)); return Undefined.instance; }));
+        put(console, "error", function(args -> { log("ERROR", join(args)); return Undefined.instance; }));
         put(scope, "console", console);
         installSystem();
         installWorld();
@@ -66,8 +66,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable system = object();
         put(system, "currentTick", 0);
         put(system, "run", function(args -> schedule(args, 0, 0)));
-        put(system, "runTimeout", function(args -> schedule(args, number(args, 1, 1), 0)));
-        put(system, "runInterval", function(args -> schedule(args, number(args, 1, 1), Math.max(1, number(args, 1, 1)))));
+        put(system, "runTimeout", function(args -> schedule(args, (int) number(args, 1, 1), 0)));
+        put(system, "runInterval", function(args -> schedule(args, (int) number(args, 1, 1), Math.max(1, (int) number(args, 1, 1)))));
         put(system, "clearRun", function(args -> {
             if (args.length > 0) tasks.removeIf(task -> task.id == (long) Context.toNumber(args[0]));
             return Undefined.instance;
