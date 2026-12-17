@@ -7,11 +7,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Persistent authoritative overworld with deterministic seeded terrain and block edits. */
 public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoCloseable {
-    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732;
+    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, CHUNK_MAGIC=0x50544331;
     private static final long DEFAULT_SEED=0x5054585F574F524CL;
     private final Set<Long> loadedChunks=ConcurrentHashMap.newKeySet();
     private final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new ConcurrentHashMap<>();
     private final Path file;
+    private final Path chunkDirectory;
     private volatile long seed=DEFAULT_SEED;
     private volatile java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blockUpdateSink=(p,s)->{};
     private volatile java.util.function.Consumer<org.cloudburstmc.protocol.bedrock.packet.BedrockPacket> entityPacketSink=packet->{};
@@ -23,7 +24,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private static final GameplayRuntime.BlockState GRASS=new GameplayRuntime.BlockState("minecraft:grass_block",0);
 
     public GameplayWorld(Path file)throws IOException{this(file,DEFAULT_SEED);}
-    public GameplayWorld(Path file,long seed)throws IOException{this.file=Objects.requireNonNull(file);this.seed=seed;load();}
+    public GameplayWorld(Path file,long seed)throws IOException{this.file=Objects.requireNonNull(file);this.chunkDirectory=file.resolveSibling(file.getFileName()+\".chunks\");this.seed=seed;load();}
     public long seed(){return seed;}
     public void markChunkLoaded(int x,int z){loadedChunks.add(key(x,z));}
     public Set<Long> loadedChunkKeys(){return Set.copyOf(loadedChunks);}
@@ -83,30 +84,92 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         return !isSolid(new GameplayRuntime.BlockPosition(x,y,z))&&!isSolid(new GameplayRuntime.BlockPosition(x,y+1,z));
     }
     public synchronized void save()throws IOException{
+        Set<Long> chunks=new TreeSet<>(loadedChunks);
+        for(GameplayRuntime.BlockPosition p:blocks.keySet())chunks.add(key(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));
+        Files.createDirectories(chunkDirectory);
+        Set<String> keep=new HashSet<>();
+        for(long packed:chunks){
+            int cx=(int)(packed>>32),cz=(int)packed;String name=chunkName(cx,cz);keep.add(name);
+            writeChunk(cx,cz,chunkDirectory.resolve(name));
+        }
+        try(var files=Files.list(chunkDirectory)){
+            for(Path path:files.filter(p->p.getFileName().toString().endsWith(".ptc")).toList())
+                if(!keep.contains(path.getFileName().toString()))Files.deleteIfExists(path);
+        }
         Path parent=file.toAbsolutePath().getParent();if(parent!=null)Files.createDirectories(parent);
         Path temp=file.resolveSibling(file.getFileName()+".tmp");
         try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temp)))){
-            out.writeInt(MAGIC_V2);out.writeLong(seed);out.writeInt(blocks.size());
-            for(var entry:blocks.entrySet()){
+            out.writeInt(MAGIC_V3);out.writeLong(seed);out.writeInt(chunks.size());
+            for(long packed:chunks){out.writeInt((int)(packed>>32));out.writeInt((int)packed);}
+        }
+        moveAtomically(temp,file);
+    }
+
+    private void writeChunk(int cx,int cz,Path target)throws IOException{
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        try(DataOutputStream out=new DataOutputStream(bytes)){
+            List<Map.Entry<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState>> entries=blocks.entrySet().stream()
+                    .filter(e->Math.floorDiv(e.getKey().x(),16)==cx&&Math.floorDiv(e.getKey().z(),16)==cz)
+                    .sorted(Comparator.comparingInt((Map.Entry<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> e)->e.getKey().y())
+                            .thenComparingInt(e->e.getKey().x()).thenComparingInt(e->e.getKey().z())).toList();
+            out.writeInt(CHUNK_MAGIC);out.writeInt(cx);out.writeInt(cz);out.writeInt(entries.size());
+            for(var entry:entries){
                 var p=entry.getKey();var b=entry.getValue();
-                out.writeInt(p.x());out.writeInt(p.y());out.writeInt(p.z());out.writeUTF(b.identifier());out.writeInt(b.runtimeId());
+                out.writeByte(Math.floorMod(p.x(),16));out.writeInt(p.y());out.writeByte(Math.floorMod(p.z(),16));
+                out.writeUTF(b.identifier());out.writeInt(b.runtimeId());
             }
         }
-        try{Files.move(temp,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
-        catch(AtomicMoveNotSupportedException ignored){Files.move(temp,file,StandardCopyOption.REPLACE_EXISTING);}
+        byte[] payload=bytes.toByteArray();java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(payload);
+        Path temp=target.resolveSibling(target.getFileName()+".tmp");
+        try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temp)))){
+            out.write(payload);out.writeInt((int)crc.getValue());
+        }
+        moveAtomically(temp,target);
     }
+
     private void load()throws IOException{
         if(!Files.isRegularFile(file))return;
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))){
             int magic=in.readInt();
-            if(magic==MAGIC_V2)seed=in.readLong();else if(magic!=MAGIC_V1)throw new IOException("Invalid PowerTodium world file");
-            int count=in.readInt();if(count<0||count>5_000_000)throw new IOException("Invalid block count");
-            for(int i=0;i<count;i++){
-                var p=new GameplayRuntime.BlockPosition(in.readInt(),in.readInt(),in.readInt());
-                var b=new GameplayRuntime.BlockState(in.readUTF(),in.readInt());blocks.put(p,b);
-            }
-            if(in.read()!=-1)throw new IOException("Trailing bytes in world file");
+            if(magic==MAGIC_V3){
+                seed=in.readLong();int count=in.readInt();
+                if(count<0||count>1_000_000)throw new IOException("Invalid chunk count in world metadata");
+                for(int i=0;i<count;i++){int cx=in.readInt(),cz=in.readInt();loadedChunks.add(key(cx,cz));readChunk(cx,cz,chunkDirectory.resolve(chunkName(cx,cz)));}
+            }else if(magic==MAGIC_V2||magic==MAGIC_V1){
+                if(magic==MAGIC_V2)seed=in.readLong();
+                int count=in.readInt();if(count<0||count>5_000_000)throw new IOException("Invalid legacy block count");
+                for(int i=0;i<count;i++){
+                    var p=new GameplayRuntime.BlockPosition(in.readInt(),in.readInt(),in.readInt());
+                    var b=new GameplayRuntime.BlockState(in.readUTF(),in.readInt());blocks.put(p,b);
+                    loadedChunks.add(key(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));
+                }
+            }else throw new IOException("Invalid PowerTodium world file");
+            if(in.read()!=-1)throw new IOException("Trailing bytes in world metadata");
         }
+    }
+
+    private void readChunk(int expectedX,int expectedZ,Path path)throws IOException{
+        if(!Files.isRegularFile(path))throw new IOException("Missing persisted chunk "+expectedX+","+expectedZ);
+        byte[] all=Files.readAllBytes(path);if(all.length<20)throw new IOException("Truncated chunk file "+path);
+        int checksum=java.nio.ByteBuffer.wrap(all,all.length-4,4).getInt();
+        java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(all,0,all.length-4);
+        if((int)crc.getValue()!=checksum)throw new IOException("Chunk checksum mismatch: "+path);
+        try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(all,0,all.length-4))){
+            if(in.readInt()!=CHUNK_MAGIC)throw new IOException("Invalid chunk file magic: "+path);
+            int cx=in.readInt(),cz=in.readInt();if(cx!=expectedX||cz!=expectedZ)throw new IOException("Chunk coordinate mismatch: "+path);
+            int count=in.readInt();if(count<0||count>65536)throw new IOException("Invalid block edit count: "+path);
+            for(int i=0;i<count;i++){
+                int x=in.readUnsignedByte(),y=in.readInt(),z=in.readUnsignedByte();
+                var p=new GameplayRuntime.BlockPosition((cx<<4)+x,y,(cz<<4)+z);
+                blocks.put(p,new GameplayRuntime.BlockState(in.readUTF(),in.readInt()));
+            }
+            if(in.read()!=-1)throw new IOException("Trailing bytes in chunk file: "+path);
+        }
+    }
+    private static String chunkName(int x,int z){return x+"_"+z+".ptc";}
+    private static void moveAtomically(Path from,Path to)throws IOException{
+        try{Files.move(from,to,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
+        catch(AtomicMoveNotSupportedException ignored){Files.move(from,to,StandardCopyOption.REPLACE_EXISTING);}
     }
     private static long key(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
     @Override public void close()throws IOException{save();}

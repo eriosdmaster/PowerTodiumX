@@ -26,6 +26,21 @@ class GameplayWorldTest {
             assertEquals("minecraft:diamond_block",loaded.block(new GameplayRuntime.BlockPosition(1,heightA,0)).identifier());
         }
     }
+    @Test void modifiedAndGeneratedChunksPersistAsChecksummedChunkFiles()throws Exception{
+        var file=Files.createTempDirectory("powertodium-chunk-files").resolve("world.dat");
+        var block=new GameplayRuntime.BlockPosition(-1,70,17);
+        try(var world=new GameplayWorld(file,99L)){
+            world.markChunkLoaded(-1,1);
+            world.setBlock(block,new GameplayRuntime.BlockState("minecraft:gold_block",88));
+            world.save();
+        }
+        var chunkFile=file.resolveSibling(file.getFileName()+".chunks").resolve("-1_1.ptc");
+        assertTrue(Files.isRegularFile(chunkFile));
+        try(var loaded=new GameplayWorld(file)){
+            assertTrue(loaded.isChunkLoaded(-1,1));
+            assertEquals("minecraft:gold_block",loaded.block(block).identifier());
+        }
+    }
     @Test void blockChangesPersistAcrossRestart()throws Exception{
         var file=Files.createTempDirectory("powertodium-world").resolve("world.dat");
         var pos=new GameplayRuntime.BlockPosition(4,70,-2);

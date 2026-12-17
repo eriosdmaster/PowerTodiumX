@@ -1,16 +1,11 @@
-# World generation and storage
+# Chunk generation and persistence
 
-The overworld uses deterministic seeded terrain rather than a single flat platform. The surface
-height varies smoothly; generated terrain has grass, dirt and stone strata, a bedrock floor and
-sparse underground cavities. Terrain is evaluated lazily from coordinates, avoiding allocation of
-every block in untouched chunks.
+Generated terrain is deterministic from the world seed and lazy-evaluated by coordinates. The
+Bedrock v2259 serializer writes the complete 24-subchunk vertical range (-64..319) using the
+BedrockExtractor block palette. Explicit block edits and generated-chunk residency are persisted
+in per-chunk `.ptc` files with CRC32 checksums; the world metadata contains the seed and chunk index.
+Writes use temporary files and atomic replacement. PTW1/PTW2 world metadata remains readable.
 
-The protocol-2259 serializer now emits 24 vertical subchunks (-64 through 319) and serializes the
-authoritative block state at every position. Block-state hashes are resolved from BedrockExtractor's
-palette. Unknown non-air states fall back to stone rather than sending an invalid runtime ID.
-
-World files use PTW2 and persist the seed plus explicit block edits. PTW1 remains readable and is
-upgraded on the next save. Generated terrain is reproducible from the seed and is not duplicated.
-
-Lighting propagation, skylight/block-light arrays, heightmap data, biome noise, block entities,
-and incremental chunk/subchunk persistence remain separate work and are not claimed complete.
+The current terrain generator is an initial deterministic overworld generator, not a vanilla
+terrain parity implementation. Lighting propagation and protocol light payload serialization,
+full biome climate/noise, block entities, structures, and chunk migration are not complete yet.
