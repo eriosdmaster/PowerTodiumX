@@ -256,19 +256,20 @@ public final class NetherNetTransport implements AutoCloseable {
                             private UUID sessionId;
                             private BedrockGameplayPacketAdapter gameplayPackets;
                             private BedrockItemStackRequestHandler itemStackRequests;
-                            private final org.powertodium.protocol.BedrockPacketDispatcher packetDispatcher =
-                                    new org.powertodium.protocol.BedrockPacketDispatcher(packet -> {
+                            // Register every packet class exposed by the v2259 codec (both directions).
+                            // The callback below applies native gameplay semantics where implemented;
+                            // the remaining registered packet classes are deliberately diagnosed rather
+                            // than silently disappearing as unknown Java types.
+                            private final BedrockCodecPacketRouter packetDispatcher =
+                                    new BedrockCodecPacketRouter(CODEC, packet -> {
                                         if(packet instanceof ModalFormResponsePacket response){handleFormResponse(response);return;}
-                                        // ItemStackRequest has its own transactional processor and response
-                                        // packet. Route it before the generic movement/block adapter so the
-                                        // client's inventory UI receives authoritative SUCCESS/ERROR results.
                                         if(packet instanceof ItemStackRequestPacket request){
                                             if(itemStackRequests!=null)itemStackRequests.handle(request);
                                             return;
                                         }
                                         if(gameplayPackets!=null&&gameplayPackets.handle(packet))return;
-                                        LOG.fine("Decoded packet not yet handled: "+packet.getClass().getSimpleName());
-                                    });
+                                        LOG.fine("Decoded protocol-2259 packet without native gameplay handler: "+packet.getClass().getName());
+                                    }, packet -> LOG.warning("Decoded packet class is absent from protocol-2259 registry: "+packet.getClass().getName()));
 
                             @Override protected void channelRead0(ChannelHandlerContext ctx,ByteBuf packet){
                                 try{
