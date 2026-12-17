@@ -159,7 +159,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(scope,"MoonPhase",enumObject("NewMoon","WaningCrescent","FirstQuarter","WaningGibbous","FullMoon","WaxingGibbous","LastQuarter","WaxingCrescent"));
         put(scope,"EquipmentSlot",enumObject("Head","Chest","Legs","Feet","Mainhand","Offhand"));
         put(scope,"EntityDamageCause",enumObject("none","contact","entityAttack","projectile","suffocation","fall","fire","fireTick","lava","drowning","blockExplosion","entityExplosion","void","suicide","magic","wither","starvation","anvil","fallingBlock","thorns","freeze","lightning","sonicBoom","maceSmash","override"));
-        put(scope,"EntityHealCause",enumObject("魔法","自然再生","食物","食物效果","魔法效果","外部"));
+        put(scope,"EntityHealCause",enumObject("none","regeneration","eating","magic","wither"));
         put(scope,"ItemLockMode",enumObject("none","inventory","slot"));
         put(scope,"InputPermissionCategory",enumObject("Camera","Movement","Jump","Sneak","Mount","Dismount"));
         put(scope,"BlockComponentTypes",enumObject("inventory","fluidContainer","piston","sign","recordPlayer","craftingTable","cauldron","waterlogged"));
