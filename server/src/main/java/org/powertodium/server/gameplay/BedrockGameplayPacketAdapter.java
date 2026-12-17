@@ -36,7 +36,8 @@ public final class BedrockGameplayPacketAdapter {
         String type=packet.getClass().getSimpleName();
         try {
             return switch(type) {
-                case "PlayerAuthInputPacket", "MovePlayerPacket" -> movement(packet);
+                case "PlayerAuthInputPacket" -> playerAuthInput(packet);
+                case "MovePlayerPacket" -> movement(packet);
                 case "PlayerActionPacket" -> playerAction(packet);
                 case "CommandRequestPacket" -> command(packet);
                 case "InventoryTransactionPacket" -> inventoryTransaction(packet);
@@ -48,6 +49,29 @@ public final class BedrockGameplayPacketAdapter {
             LOG.warning("Could not process "+type+": "+failure.getMessage());
             return false;
         }
+    }
+
+    /**
+     * Applies the current input state carried by PlayerAuthInputPacket after the
+     * movement sample has passed the authoritative world checks. The codec exposes
+     * inputData as an iterable enum set; names are inspected without depending on
+     * a particular Cloudburst enum implementation.
+     */
+    private boolean playerAuthInput(Object packet)throws ReflectiveOperationException {
+        Object rawInput=first(packet,"getInputData","getInputFlags");
+        boolean accepted=movement(packet);
+        if(!accepted)return false;
+        if(rawInput instanceof Iterable<?> flags){
+            boolean sprinting=false,sneaking=false;
+            for(Object flag:flags){
+                if(flag==null)continue;
+                String name=flag.toString().toUpperCase(Locale.ROOT);
+                if(name.contains("SPRINT")&&!name.contains("STOP"))sprinting=true;
+                if(name.contains("SNEAK")&&!name.contains("STOP"))sneaking=true;
+            }
+            gameplay.setPlayerFlags(playerId,sprinting,sneaking);
+        }
+        return true;
     }
 
     private boolean movement(Object packet)throws ReflectiveOperationException {

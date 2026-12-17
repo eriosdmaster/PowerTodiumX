@@ -1,0 +1,61 @@
+package org.powertodium.server.gameplay;
+
+import org.junit.jupiter.api.Test;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class BedrockGameplayPacketAdapterTest {
+    static final class World implements GameplayRuntime.WorldAccess {
+        public boolean isChunkLoaded(int x,int z){return true;}
+        public boolean isInsideBuildHeight(int y){return y>=-64&&y<=320;}
+        public boolean isSolid(GameplayRuntime.BlockPosition p){return false;}
+        public GameplayRuntime.BlockState block(GameplayRuntime.BlockPosition p){return new GameplayRuntime.BlockState("minecraft:air",0);}
+        public void setBlock(GameplayRuntime.BlockPosition p,GameplayRuntime.BlockState s){}
+    }
+    public static final class Vec3 {
+        private final double x,y,z;
+        Vec3(double x,double y,double z){this.x=x;this.y=y;this.z=z;}
+        public double getX(){return x;} public double getY(){return y;} public double getZ(){return z;}
+    }
+    public static final class Rotation {
+        public double getX(){return 90;} public double getY(){return 10;}
+    }
+    public static final class PlayerAuthInputPacket {
+        private final Vec3 position;
+        private final Set<String> inputData;
+        PlayerAuthInputPacket(double x,Set<String> inputData){this.position=new Vec3(x,64,0);this.inputData=inputData;}
+        public Vec3 getPosition(){return position;}
+        public Rotation getRotation(){return new Rotation();}
+        public Set<String> getInputData(){return inputData;}
+    }
+
+    @Test void playerAuthInputAppliesMovementAndCurrentSprintSneakState(){
+        GameplayRuntime game=new GameplayRuntime(new World(),null,null);
+        UUID id=UUID.randomUUID();
+        var player=game.join(id,"xuid","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        var adapter=new BedrockGameplayPacketAdapter(game,id,null,null,null);
+
+        assertTrue(adapter.handle(new PlayerAuthInputPacket(0.25,Set.of("SPRINTING","SNEAKING"))));
+        assertEquals(0.25,player.position().x(),0.0001);
+        assertEquals(90,player.position().yaw(),0.0001);
+        assertEquals(10,player.position().pitch(),0.0001);
+        assertTrue(player.sprinting());
+        assertTrue(player.sneaking());
+
+        assertTrue(adapter.handle(new PlayerAuthInputPacket(0.5,Set.of("SPRINTING"))));
+        assertTrue(player.sprinting());
+        assertFalse(player.sneaking());
+    }
+
+    @Test void rejectedMovementDoesNotApplyUntrustedInputFlags(){
+        GameplayRuntime game=new GameplayRuntime(new World(),null,null);
+        UUID id=UUID.randomUUID();
+        var player=game.join(id,"xuid","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        var adapter=new BedrockGameplayPacketAdapter(game,id,null,null,null);
+
+        assertFalse(adapter.handle(new PlayerAuthInputPacket(8.0,Set.of("SPRINTING","SNEAKING"))));
+        assertFalse(player.sprinting());
+        assertFalse(player.sneaking());
+        assertEquals(0,player.position().x(),0.0001);
+    }
+}
