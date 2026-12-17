@@ -13,6 +13,7 @@ import org.powertodium.server.entity.EntitySpawnRuleRegistry;
 import org.powertodium.server.entity.EntityRuntime;
 import org.powertodium.server.entity.EntityActor;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.powertodium.server.entity.GameplayEntityWorldAccess;
 import java.util.random.RandomGenerator;
 import org.powertodium.server.gameplay.GameplayRuntime;
@@ -40,6 +41,7 @@ import java.util.logging.Logger;
 
 public final class PowerTodiumServer {
     private static final Logger LOG=Logger.getLogger("PowerTodiumX");
+    private static final ObjectMapper SCRIPT_JSON=new ObjectMapper();
     private PowerTodiumServer() {}
 
     private static RhinoBedrockScriptRuntime.Entity toScriptEntity(EntityActor actor) {
@@ -53,10 +55,12 @@ public final class PowerTodiumServer {
                 components.put(id,values);
             } else components.put(id,java.util.Map.of("value",value));
         });
+        java.util.Map<String,Object> properties=new java.util.LinkedHashMap<>();
+        instance.properties().forEach((id,node)->properties.put(id,scriptJsonValue(node)));
         return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),
                 actor.health(),instance.maxHealth(),false,new java.util.ArrayList<>(instance.families()),new java.util.ArrayList<>(actor.tags()),
                 components,instance.attributes(),new java.util.ArrayList<>(instance.activeComponentGroups()),
-                instance.scale(),instance.collisionWidth(),instance.collisionHeight());
+                instance.scale(),instance.collisionWidth(),instance.collisionHeight(),properties);
     }
 
     private static Object scriptJsonValue(JsonNode node) {
@@ -281,6 +285,18 @@ public final class PowerTodiumServer {
                                 var player=gameplay.player(uuid);if(player!=null)return player.removeTag(tag);
                                 var actor=entityRuntime.entity(uuid);return actor!=null&&actor.removeTag(tag);
                             } catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public Object entityProperty(String id,String propertyId) {
+                            try { var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor==null?null:scriptJsonValue(actor.instance().property(propertyId)); }
+                            catch(IllegalArgumentException ignored) { return null; }
+                        }
+                        @Override public boolean setEntityProperty(String id,String propertyId,Object value) {
+                            try { var actor=entityRuntime.entity(java.util.UUID.fromString(id));if(actor==null)return false;actor.instance().setProperty(propertyId,SCRIPT_JSON.valueToTree(value));return true; }
+                            catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public java.util.List<String> entityPropertyIds(String id) {
+                            try { var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor==null?java.util.List.of():new java.util.ArrayList<>(actor.instance().properties().keySet()); }
+                            catch(IllegalArgumentException ignored) { return java.util.List.of(); }
                         }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
                             try {
