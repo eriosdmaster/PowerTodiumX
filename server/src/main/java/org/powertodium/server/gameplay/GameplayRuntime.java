@@ -54,7 +54,7 @@ public final class GameplayRuntime {
         private final String xuid,name;
         private Position position;
         private final ItemStack[] inventory=new ItemStack[36];
-        private double health=20, food=20;
+        private double health=20, maxHealth=20, food=20;
         private boolean connected=true, operator, sprinting, sneaking;
         private int selectedHotbarSlot;
         private final Set<String> permissions=new HashSet<>();
@@ -78,6 +78,7 @@ public final class GameplayRuntime {
     private final WorldAccess world;
     private final Events events;
     private final BiConsumer<String,Map<String,Object>> phpEvents;
+    private volatile java.util.function.Consumer<PlayerSession> playerStateSink=player->{};
     private final BlockState air=new BlockState("minecraft:air",0);
     private long tick;
 
@@ -85,13 +86,17 @@ public final class GameplayRuntime {
         this.world=Objects.requireNonNull(world);this.events=events==null?new Events(){}:events;
         this.phpEvents=phpEvents==null?(e,d)->{}:phpEvents;
     }
+    public void setPlayerStateSink(java.util.function.Consumer<PlayerSession> sink){this.playerStateSink=sink==null?player->{}:sink;}
+    public void syncPlayerState(UUID id){PlayerSession p=players.get(id);if(p!=null)playerStateSink.accept(p);}
+    public synchronized boolean setHealth(UUID id,double health){PlayerSession p=players.get(id);if(p==null||!Double.isFinite(health))return false;p.health=Math.max(0,Math.min(p.maxHealth,health));playerStateSink.accept(p);return true;}
+    public synchronized boolean setFood(UUID id,double food){PlayerSession p=players.get(id);if(p==null||!Double.isFinite(food))return false;p.food=Math.max(0,Math.min(20,food));playerStateSink.accept(p);return true;}
     public synchronized PlayerSession join(UUID id,String xuid,String name,Position spawn,boolean operator){
         Objects.requireNonNull(id);if(name==null||name.isBlank())throw new IllegalArgumentException("Player name is required");
         if(players.size()>=1000)throw new IllegalStateException("Player capacity reached");
         if(players.values().stream().anyMatch(p->p.xuid.equals(xuid)&&p.connected))throw new IllegalStateException("XUID already online");
         PlayerSession p=new PlayerSession(id,xuid==null?"":xuid,name,spawn,operator);
         if(events.cancel("player.join",Map.of("player",name)))return null;
-        players.put(id,p);emit("player.join",Map.of("player",playerPayload(p),"joinMessage",""));return p;
+        players.put(id,p);world.broadcastInventory(id,p.inventory());playerStateSink.accept(p);emit("player.join",Map.of("player",playerPayload(p),"joinMessage",""));return p;
     }
     public synchronized boolean quit(UUID id,String reason){
         PlayerSession p=players.remove(id);if(p==null)return false;p.connected=false;
@@ -216,7 +221,7 @@ public final class GameplayRuntime {
         Map<String,Object> event=new LinkedHashMap<>();event.put("entity",playerPayload(player));event.put("damage",amount);
         event.put("attacker",attacker==null?"":attacker.toString());event.put("cause","entity_attack");
         if(events.cancel("entity.damage",event))return false;
-        player.health=Math.max(0,player.health-amount);emit("entity.damage",event);
+        player.health=Math.max(0,player.health-amount);playerStateSink.accept(player);emit("entity.damage",event);
         if(player.health==0)emit("player.death",Map.of("player",playerPayload(player)));
         return true;
     }

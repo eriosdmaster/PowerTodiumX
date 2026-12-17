@@ -15,6 +15,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private volatile long seed=DEFAULT_SEED;
     private volatile java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blockUpdateSink=(p,s)->{};
     private volatile java.util.function.Consumer<org.cloudburstmc.protocol.bedrock.packet.BedrockPacket> entityPacketSink=packet->{};
+    private volatile java.util.function.BiConsumer<java.util.UUID,java.util.List<GameplayRuntime.ItemStack>> inventoryUpdateSink=(id,items)->{};
     private static final GameplayRuntime.BlockState AIR=new GameplayRuntime.BlockState("minecraft:air",0);
     private static final GameplayRuntime.BlockState BEDROCK=new GameplayRuntime.BlockState("minecraft:bedrock",0);
     private static final GameplayRuntime.BlockState STONE=new GameplayRuntime.BlockState("minecraft:stone",0);
@@ -28,6 +29,8 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     public Set<Long> loadedChunkKeys(){return Set.copyOf(loadedChunks);}
     public void setBlockUpdateSink(java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> sink){this.blockUpdateSink=sink==null?(p,s)->{}:sink;}
     public void setEntityPacketSink(java.util.function.Consumer<org.cloudburstmc.protocol.bedrock.packet.BedrockPacket> sink){this.entityPacketSink=sink==null?packet->{}:sink;}
+    public void setInventoryUpdateSink(java.util.function.BiConsumer<java.util.UUID,java.util.List<GameplayRuntime.ItemStack>> sink){this.inventoryUpdateSink=sink==null?(id,items)->{}:sink;}
+    @Override public void broadcastInventory(java.util.UUID player,java.util.List<GameplayRuntime.ItemStack> contents){inventoryUpdateSink.accept(player,contents);}
     public void broadcastEntityPacket(org.cloudburstmc.protocol.bedrock.packet.BedrockPacket packet){entityPacketSink.accept(packet);}
     @Override public void broadcastBlock(GameplayRuntime.BlockPosition position,GameplayRuntime.BlockState state){blockUpdateSink.accept(position,state);}
     public boolean isChunkLoaded(int x,int z){return loadedChunks.contains(key(x,z));}

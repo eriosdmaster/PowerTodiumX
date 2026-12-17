@@ -23,6 +23,7 @@ import org.cloudburstmc.protocol.bedrock.packet.*;
 import org.cloudburstmc.protocol.common.util.OptionalBoolean;
 import org.powertodium.data.BedrockRuntimeRegistries;
 import org.powertodium.server.gameplay.GameplayWorld;
+import org.powertodium.server.gameplay.GameplayRuntime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,9 +34,10 @@ public final class BedrockWorldBootstrap {
     private final BedrockRuntimeRegistries registries;
     private final BedrockFlatChunkGenerator chunks;
     private final GameplayWorld world;
+    private final Map<String,ItemDefinition> cachedItemDefinitions;
 
     public BedrockWorldBootstrap(BedrockRuntimeRegistries registries,GameplayWorld world)throws Exception{
-        this.registries=registries;this.world=world;
+        this.registries=registries;this.world=world;this.cachedItemDefinitions=buildItemDefinitions();
         if(registries.biomeDefinitions().isEmpty())throw new IllegalStateException("BedrockExtractor biome_definitions.nbt is required for StartGame");
         if(registries.entityIdentifiers().isEmpty())throw new IllegalStateException("BedrockExtractor entity_identifiers.nbt is required for StartGame");
         this.chunks=new BedrockFlatChunkGenerator(registries);
@@ -120,7 +122,7 @@ public final class BedrockWorldBootstrap {
         return packet;
     }
 
-    private Map<String,ItemDefinition> itemDefinitions(){
+    private Map<String,ItemDefinition> buildItemDefinitions(){
         Map<String,ItemDefinition> definitions=new HashMap<>();
         JsonNode items=registries.get("itemPalette").path("items");
         for(JsonNode item:items){
@@ -138,13 +140,13 @@ public final class BedrockWorldBootstrap {
     }
     private ItemRegistryPacket createItemRegistry(){
         ItemRegistryPacket packet=new ItemRegistryPacket();
-        for(ItemDefinition definition:itemDefinitions().values())
+        for(ItemDefinition definition:cachedItemDefinitions.values())
             if(definition.isComponentBased())packet.getItemData().add(definition);
         return packet;
     }
     private CreativeContentPacket createCreativeContent(){
         CreativeContentPacket packet=new CreativeContentPacket();
-        Map<String,ItemDefinition> definitions=itemDefinitions();
+        Map<String,ItemDefinition> definitions=cachedItemDefinitions;
         JsonNode root=registries.get("creativeItems");
         for(JsonNode group:root.path("groups")){
             CreativeGroupInfoPayload info=new CreativeGroupInfoPayload();
@@ -167,6 +169,12 @@ public final class BedrockWorldBootstrap {
             packet.getEntries().add(item);
         }
         return packet;
+    }
+    public ItemData itemDataFor(GameplayRuntime.ItemStack stack){
+        if(stack==null)return ItemData.AIR;
+        ItemDefinition definition=cachedItemDefinitions.get(stack.identifier());
+        if(definition==null)return ItemData.AIR;
+        return ItemData.builder().definition(definition).damage(stack.damage()).count(stack.count()).build();
     }
     private static ItemData itemData(ItemDefinition definition,int damage){
         if(definition==null||definition.getRuntimeId()==0)return ItemData.AIR;

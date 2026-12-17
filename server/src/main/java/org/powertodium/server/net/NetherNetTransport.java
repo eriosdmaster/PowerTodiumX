@@ -18,6 +18,13 @@ import org.cloudburstmc.protocol.bedrock.data.ObjectiveSortOrder;
 import org.cloudburstmc.protocol.bedrock.data.ResourcePackResponse;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ItemStackRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.InventoryContentPacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetHealthPacket;
+import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerEnumName;
+import org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName;
+import org.cloudburstmc.protocol.bedrock.data.payload.attribute.AttributeData;
 import org.cloudburstmc.protocol.bedrock.packet.RequestChunkRadiusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
@@ -80,6 +87,25 @@ public final class NetherNetTransport implements AutoCloseable {
         this.worldBootstrap=new BedrockWorldBootstrap(registries,world);
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
+        this.world.setInventoryUpdateSink((playerId,contents)->{
+            var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
+            InventoryContentPacket inventory=new InventoryContentPacket();inventory.setContainerId(ContainerId.INVENTORY);
+            inventory.setFullContainerName(new FullContainerName(ContainerEnumName.INVENTORY_CONTAINER,null));
+            for(var stack:contents)inventory.getSlots().add(worldBootstrap.itemDataFor(stack));
+            try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(inventory));}
+            catch(Exception e){LOG.log(Level.WARNING,"Could not synchronize player inventory "+playerId,e);}
+        });
+        this.gameplay.setPlayerStateSink(player->{
+            var ctx=playerChannels.get(player.id());if(ctx==null||!ctx.channel().isActive())return;
+            SetHealthPacket health=new SetHealthPacket();health.setHealth((int)Math.ceil(player.health()));
+            UpdateAttributesPacket attributes=new UpdateAttributesPacket();attributes.setRuntimeID(1);
+            attributes.getAttributeList().add(new AttributeData("minecraft:health",0,20,(float)player.health(),0,20,20,java.util.List.of()));
+            attributes.getAttributeList().add(new AttributeData("minecraft:player.hunger",0,20,(float)player.food(),0,20,20,java.util.List.of()));
+            try{
+                ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(attributes));
+                ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(health));
+            }catch(Exception e){LOG.log(Level.WARNING,"Could not synchronize player attributes "+player.name(),e);}
+        });
         this.world.setEntityPacketSink(packet->{
             try{ByteBuf encoded=BedrockCodecPacketEncoder.encode(packet);for(var ctx:playerChannels.values())if(ctx.channel().isActive())ctx.channel().writeAndFlush(encoded.retainedDuplicate());encoded.release();}
             catch(Exception e){LOG.log(Level.WARNING,"Could not broadcast entity packet",e);}
@@ -232,6 +258,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                 var session=gameplay.join(sessionId,player.xuid(),player.displayName(),spawn,false);
                                 if(session==null){sessionId=null;return;}
                                 playerChannels.put(sessionId,ctx);
+                                world.broadcastInventory(sessionId,session.inventory());gameplay.syncPlayerState(sessionId);
                                 gameplayPackets=new BedrockGameplayPacketAdapter(gameplay,sessionId,(name,command)->{
                                     try{
                                         String[] parts=command.replaceFirst("^/","").split("\\s+");
