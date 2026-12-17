@@ -50,4 +50,33 @@ final class RhinoBedrockScriptRuntimeTest {
             runtime.close();
         }
     }
+    @Test void exposesExpandedVectorMathAndCoreEnumExports() throws Exception {
+        RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
+            @Override public void runCommand(String command) {}
+            @Override public void log(String level,String message) {}
+        });
+        try {
+            Path script=temp.resolve("vectors.js");
+            Files.writeString(script, """
+                import { Vector3, Vector2, EntityDamageCause, Difficulty, WeatherType } from "@minecraft/server";
+                const a = {x: 1, y: 2, z: 3};
+                const b = {x: 4, y: 5, z: 6};
+                const cross = Vector3.cross(a, b);
+                if (cross.x !== -3 || cross.y !== 6 || cross.z !== -3) throw new Error("Vector3.cross failed");
+                if (Vector3.dot(a, b) !== 32) throw new Error("Vector3.dot failed");
+                if (Vector3.distanceSquared(a, b) !== 27) throw new Error("Vector3.distanceSquared failed");
+                const middle = Vector3.lerp(a, b, 0.5);
+                if (middle.x !== 2.5 || middle.y !== 3.5 || middle.z !== 4.5) throw new Error("Vector3.lerp failed");
+                const sum2 = Vector2.add({x: 2, y: 3}, {x: 4, y: 5});
+                if (sum2.x !== 6 || sum2.y !== 8) throw new Error("Vector2.add failed");
+                if (EntityDamageCause.entityAttack !== "entityAttack") throw new Error("EntityDamageCause export failed");
+                if (Difficulty.Hard !== "Hard" || WeatherType.Thunder !== "Thunder") throw new Error("Enum export failed");
+                """);
+            runtime.loadModule(script);
+        } finally {
+            runtime.close();
+        }
+    }
+
 }
