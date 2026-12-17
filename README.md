@@ -66,7 +66,7 @@ PHP is the intended high-level plugin language. The loader reads plugin.yml, res
 
 The PHP worker runs as a separate process and communicates with Java over line-delimited JSON RPC. This is a process boundary, not a security sandbox: plugins execute with the server process user's operating-system permissions. Install only trusted PHP code.
 
-The API is currently a compatibility subset, not a promise that arbitrary PocketMine-MP 5 plugins will run unchanged. The transport still lacks a complete player/world API, so online-player enumeration, actual player message delivery, teleport/kick, inventory, forms, world/block/item APIs, full permissions, YAML Config, PHAR loading, async tasks and many event sources are pending. The current transport does not yet route in-game commands or all player/entity events to plugins. See the PHP API documentation for the exact boundary.
+The API is currently a compatibility subset, not a promise that arbitrary PocketMine-MP 5 plugins will run unchanged. Player message delivery, teleport/kick, inventory operations, forms, basic command dispatch, custom item/block registration and selected gameplay events are connected. Complete world/block APIs, all player/entity event sources, permission attachments, YAML Config, PHAR loading, async tasks and full PMMP command compatibility remain pending. See the PHP API documentation for the exact boundary.
 
 ## Protocol and networking status
 
