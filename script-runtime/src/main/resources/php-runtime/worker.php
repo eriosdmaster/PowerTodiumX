@@ -108,6 +108,23 @@ namespace pocketmine\entity {
         }
     }
 }
+namespace pocketmine\entity {
+    final class VillagerTradeAPI {
+        public static function open(\pocketmine\player\Player $player,string $villagerId,string $table,int $tier=0):bool {
+            return (bool)\ptx_call("villager.trade.open",["name"=>$player->getName(),"villagerId"=>$villagerId,"table"=>$table,"tier"=>$tier]);
+        }
+        public static function getOffers(\pocketmine\player\Player $player):array {
+            $offers=\ptx_call("villager.trade.offers",["name"=>$player->getName()]);
+            return is_array($offers)?$offers:[];
+        }
+        public static function execute(\pocketmine\player\Player $player,string $villagerId,int $offer):bool {
+            return (bool)\ptx_call("villager.trade.execute",["name"=>$player->getName(),"villagerId"=>$villagerId,"offer"=>$offer]);
+        }
+        public static function close(\pocketmine\player\Player $player):void {
+            \ptx_call("villager.trade.close",["name"=>$player->getName()]);
+        }
+    }
+}
 namespace pocketmine\inventory {
     final class ContainerAPI {
         public static function create(int $size=27):?string {
