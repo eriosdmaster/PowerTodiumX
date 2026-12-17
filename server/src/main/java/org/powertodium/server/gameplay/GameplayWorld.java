@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Persistent authoritative overworld with deterministic seeded terrain and block edits. */
 public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoCloseable {
-    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, MAGIC_V5=0x50545735, CHUNK_MAGIC=0x50544331;
+    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, MAGIC_V5=0x50545735, MAGIC_V6=0x50545736, CHUNK_MAGIC=0x50544331;
     private static final long DEFAULT_SEED=0x5054585F574F524CL;
     private final Set<Long> loadedChunks=ConcurrentHashMap.newKeySet();
     private final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new ConcurrentHashMap<>();
@@ -15,6 +15,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private final Map<String,Object> dynamicProperties=new ConcurrentHashMap<>();
     public record WorldClockData(long time,boolean paused) {}
     private final Map<String,WorldClockData> worldClockStates=new ConcurrentHashMap<>();
+    private final Map<java.util.UUID,Map<String,Object>> playerDynamicProperties=new ConcurrentHashMap<>();
     private final Map<Long,Integer> surfaceHeightCache=new ConcurrentHashMap<>();
     private final Path file;
     private final Path chunkDirectory;
@@ -57,6 +58,34 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         dynamicProperties.put(identifier,stored);return true;
     }
     public synchronized void clearDynamicProperties(){dynamicProperties.clear();}
+    public Object playerDynamicProperty(java.util.UUID playerId,String identifier){
+        Map<String,Object> values=playerDynamicProperties.get(playerId);return values==null?null:values.get(identifier);
+    }
+    public Set<String> playerDynamicPropertyIds(java.util.UUID playerId){
+        Map<String,Object> values=playerDynamicProperties.get(playerId);return values==null?Set.of():Set.copyOf(values.keySet());
+    }
+    public boolean setPlayerDynamicProperty(java.util.UUID playerId,String identifier,Object value){
+        if(playerId==null||!validDynamicPropertyIdentifier(identifier))return false;
+        Map<String,Object> values=playerDynamicProperties.computeIfAbsent(playerId,key->new ConcurrentHashMap<>());
+        return setScopedDynamicProperty(values,identifier,value);
+    }
+    public void clearPlayerDynamicProperties(java.util.UUID playerId){playerDynamicProperties.remove(playerId);}
+    private static boolean validDynamicPropertyIdentifier(String identifier){
+        return identifier!=null&&!identifier.isBlank()&&identifier.getBytes(java.nio.charset.StandardCharsets.UTF_8).length<=65535;
+    }
+    private static boolean setScopedDynamicProperty(Map<String,Object> values,String identifier,Object value){
+        if(value==null){values.remove(identifier);return true;}
+        Object stored=value;
+        if(value instanceof Number number){double v=number.doubleValue();if(!Double.isFinite(v))return false;stored=v;}
+        else if(value instanceof Map<?,?> map){
+            if(map.size()!=3||!(map.get("x") instanceof Number)||!(map.get("y") instanceof Number)||!(map.get("z") instanceof Number))return false;
+            double x=((Number)map.get("x")).doubleValue(),y=((Number)map.get("y")).doubleValue(),z=((Number)map.get("z")).doubleValue();
+            if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))return false;stored=Map.of("x",x,"y",y,"z",z);
+        }else if(!(value instanceof String||value instanceof Boolean))return false;
+        if(stored instanceof String text&&text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>65535)return false;
+        if(!values.containsKey(identifier)&&values.size()>=10000)return false;
+        values.put(identifier,stored);return true;
+    }
     public WorldClockData worldClockState(String name){return worldClockStates.get(name);}
     public Map<String,WorldClockData> worldClockStates(){return Map.copyOf(worldClockStates);}
     public synchronized void retainWorldClockStates(Set<String> names){worldClockStates.keySet().retainAll(names);}
@@ -156,7 +185,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         Path parent=file.toAbsolutePath().getParent();if(parent!=null)Files.createDirectories(parent);
         Path temp=file.resolveSibling(file.getFileName()+".tmp");
         try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temp)))){
-            out.writeInt(MAGIC_V5);out.writeLong(seed);out.writeInt(chunks.size());
+            out.writeInt(MAGIC_V6);out.writeLong(seed);out.writeInt(chunks.size());
             for(long packed:chunks){out.writeInt((int)(packed>>32));out.writeInt((int)packed);}
             List<String> propertyIds=dynamicProperties.keySet().stream().sorted().toList();
             out.writeInt(propertyIds.size());
@@ -171,10 +200,31 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
             List<String> clockNames=worldClockStates.keySet().stream().sorted().toList();
             out.writeInt(clockNames.size());
             for(String name:clockNames){WorldClockData clock=worldClockStates.get(name);out.writeUTF(name);out.writeLong(clock.time());out.writeBoolean(clock.paused());}
+            out.writeInt(playerDynamicProperties.size());
+            List<java.util.UUID> playerIds=playerDynamicProperties.keySet().stream().sorted(Comparator.comparing(java.util.UUID::toString)).toList();
+            for(java.util.UUID playerId:playerIds){
+                out.writeUTF(playerId.toString());Map<String,Object> values=playerDynamicProperties.get(playerId);
+                List<String> ids=values.keySet().stream().sorted().toList();out.writeInt(ids.size());
+                for(String id:ids){out.writeUTF(id);writeDynamicPropertyValue(out,values.get(id));}
+            }
         }
         moveAtomically(temp,file);
     }
 
+    private static void writeDynamicPropertyValue(DataOutputStream out,Object value)throws IOException{
+        if(value instanceof String text){out.writeByte(1);out.writeUTF(text);}
+        else if(value instanceof Number number){out.writeByte(2);out.writeDouble(number.doubleValue());}
+        else if(value instanceof Boolean bool){out.writeByte(3);out.writeBoolean(bool);}
+        else if(value instanceof Map<?,?> vector){out.writeByte(4);out.writeDouble(((Number)vector.get("x")).doubleValue());out.writeDouble(((Number)vector.get("y")).doubleValue());out.writeDouble(((Number)vector.get("z")).doubleValue());}
+        else throw new IOException("Unsupported scoped dynamic property value");
+    }
+    private static Object readDynamicPropertyValue(DataInputStream in)throwsIOException{
+        return switch(in.readUnsignedByte()){
+            case 1 -> in.readUTF();case 2 -> in.readDouble();case 3 -> in.readBoolean();
+            case 4 -> Map.of("x",in.readDouble(),"y",in.readDouble(),"z",in.readDouble());
+            default -> throw new IOException("Unknown scoped dynamic property type");
+        };
+    }
     private void writeChunk(int cx,int cz,Path target)throws IOException{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(bytes)){
@@ -201,7 +251,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         if(!Files.isRegularFile(file))return;
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))){
             int magic=in.readInt();
-            if(magic==MAGIC_V5||magic==MAGIC_V4||magic==MAGIC_V3){
+            if(magic==MAGIC_V6||magic==MAGIC_V5||magic==MAGIC_V4||magic==MAGIC_V3){
                 seed=in.readLong();int count=in.readInt();
                 if(count<0||count>1_000_000)throw new IOException("Invalid chunk count in world metadata");
                 for(int i=0;i<count;i++){int cx=in.readInt(),cz=in.readInt();loadedChunks.add(key(cx,cz));readChunk(cx,cz,chunkDirectory.resolve(chunkName(cx,cz)));}
@@ -218,12 +268,26 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                         if(id.isBlank()||dynamicProperties.putIfAbsent(id,value)!=null)throw new IOException("Invalid or duplicate world dynamic property "+id);
                     }
                 }
-                if(magic==MAGIC_V5){
+                if(magic==MAGIC_V5||magic==MAGIC_V6){
                     int clockCount=in.readInt();if(clockCount<0||clockCount>256)throw new IOException("Invalid world clock count");
                     for(int i=0;i<clockCount;i++){
                         String name=in.readUTF();long time=in.readLong();boolean paused=in.readBoolean();
                         if(!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||time<0||time>Integer.MAX_VALUE||worldClockStates.putIfAbsent(name,new WorldClockData(time,paused))!=null)
                             throw new IOException("Invalid or duplicate world clock "+name);
+                    }
+                }
+                if(magic==MAGIC_V6){
+                    int playerCount=in.readInt();if(playerCount<0||playerCount>100000)throw new IOException("Invalid player dynamic property owner count");
+                    for(int i=0;i<playerCount;i++){
+                        java.util.UUID playerId;
+                        try{playerId=java.util.UUID.fromString(in.readUTF());}catch(IllegalArgumentException invalid){throw new IOException("Invalid player UUID in dynamic property data",invalid);}
+                        int propertyCount=in.readInt();if(propertyCount<0||propertyCount>10000)throw new IOException("Invalid player dynamic property count");
+                        Map<String,Object> values=new ConcurrentHashMap<>();
+                        for(int j=0;j<propertyCount;j++){
+                            String id=in.readUTF();Object value=readDynamicPropertyValue(in);
+                            if(!validDynamicPropertyIdentifier(id)||values.putIfAbsent(id,value)!=null)throw new IOException("Invalid or duplicate player dynamic property "+id);
+                        }
+                        if(playerDynamicProperties.putIfAbsent(playerId,values)!=null)throw new IOException("Duplicate player dynamic property owner "+playerId);
                     }
                 }
             }else if(magic==MAGIC_V2||magic==MAGIC_V1){
