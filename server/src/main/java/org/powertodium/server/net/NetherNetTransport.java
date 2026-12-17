@@ -300,8 +300,8 @@ public final class NetherNetTransport implements AutoCloseable {
 
     private AvailableCommandsPacket createAvailableCommandsPacket() {
         AvailableCommandsPacket packet=new AvailableCommandsPacket();
-        List<String> names=List.of("say","me","list","kill","summon","give","clear","scoreboard","execute","tag",
-                "setblock","fill","testforblock","tp","teleport","function");
+        List<String> names=List.of("say","me","list","help","kill","summon","give","clear","scoreboard","execute","tag",
+                "setblock","fill","testforblock","tp","teleport","tell","msg","w","function");
         for(String name:names){
             CommandParamData argument=new CommandParamData();
             argument.setName("args");argument.setOptional(true);argument.setType(CommandParam.RAW_TEXT);
