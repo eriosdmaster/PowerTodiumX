@@ -12,7 +12,7 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
     private final GameplayRuntime gameplay;
     private final GameplayWorld world;
     private final Consumer<String> broadcast;
-    private final BehaviorPackRuntime functions;
+    private BehaviorPackRuntime functions;
 
     public BehaviorCommandDispatcher(GameplayRuntime gameplay, GameplayWorld world, Consumer<String> broadcast) {
         this.gameplay = Objects.requireNonNull(gameplay);
@@ -28,6 +28,8 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
         this.broadcast = Objects.requireNonNull(broadcast);
         this.functions = functions;
     }
+
+    public void setFunctions(BehaviorPackRuntime functions) { this.functions = functions; }
 
     @Override public void accept(String raw) {
         String command = raw == null ? "" : raw.trim();

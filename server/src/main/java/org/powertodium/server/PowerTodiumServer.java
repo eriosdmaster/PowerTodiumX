@@ -20,6 +20,8 @@ import org.powertodium.server.net.NetherNetTransport;
 import org.powertodium.server.plugin.PhpPluginManager;
 import org.powertodium.server.console.ServerConsole;
 import org.powertodium.server.behavior.BehaviorPackCatalog;
+import org.powertodium.server.behavior.BehaviorPackRuntime;
+import org.powertodium.server.behavior.BehaviorCommandDispatcher;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.Map;
@@ -123,6 +125,15 @@ public final class PowerTodiumServer {
             pluginManager.attachEntities(entityRuntime,entityWorld);
             var loaded=pluginManager.load(plugins);
             LOG.info("PHP plugins enabled: "+loaded);
+            BehaviorCommandDispatcher behaviorCommands=new BehaviorCommandDispatcher(gameplay,world,pluginManager::broadcastMessage);
+            BehaviorPackRuntime behaviorRuntime=new BehaviorPackRuntime(behaviorCommands);
+            behaviorCommands.setFunctions(behaviorRuntime);
+            if(behaviorPacks!=null){
+                BehaviorPackRuntime.LoadResult behaviorLoaded=behaviorRuntime.load(behaviorPacks,pluginManager.customItems(),pluginManager.customBlocks());
+                LOG.info("Behavior Pack runtime loaded: custom items="+behaviorLoaded.items()+", custom blocks="+behaviorLoaded.blocks()
+                        +", functions="+behaviorLoaded.functions());
+                behaviorLoaded.warnings().forEach(w->LOG.warning("Behavior Pack runtime: "+w));
+            }
             pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
             scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.syncActors();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
@@ -141,6 +152,10 @@ public final class PowerTodiumServer {
                             case "list" -> LOG.info("There are "+gameplay.onlineCount()+" players online: "+gameplay.onlinePlayers().stream().map(GameplayRuntime.PlayerSession::name).sorted().toList());
                             case "plugins" -> LOG.info("Loaded PHP plugins: "+loaded);
                             case "save-all" -> { world.save(); LOG.info("World data saved."); }
+                            case "function" -> {
+                                if(parts.length<2)LOG.warning("Usage: function <namespace:path>");
+                                else if(!behaviorRuntime.execute(parts[1]))LOG.warning("Unknown behavior function: "+parts[1]);
+                            }
                             case "stop" -> { LOG.info("Stopping server..."); activeTransport.close(); }
                             default -> {
                                 if(!pluginManager.dispatchCommand(command,Map.of("name","Console","op",true),java.util.Arrays.asList(parts).subList(1,parts.length)))
