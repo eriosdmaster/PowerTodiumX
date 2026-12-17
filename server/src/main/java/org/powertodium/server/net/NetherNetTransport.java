@@ -403,6 +403,7 @@ packetDispatcher.register(ItemStackRequestPacket.class,request->{
                     }
                 });
         server=bootstrap.bind(address).sync().channel();
+        LOG.info("Bedrock protocol codec registry: "+BedrockCodecCatalog.inspect(CODEC).size()+" packet definitions loaded for protocol "+CODEC.getProtocolVersion());
         LOG.info("NetherNet bound at "+address+" for Bedrock "+BedrockProtocolProfile.GAME_VERSION+" / protocol "+BedrockProtocolProfile.PROTOCOL_VERSION);
     }
     public void awaitClose()throws InterruptedException{if(server==null)throw new IllegalStateException("NetherNet has not been bound");server.closeFuture().sync();}
