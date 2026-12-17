@@ -78,6 +78,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         Objects.requireNonNull(p);Objects.requireNonNull(state);
         if(!isInsideBuildHeight(p.y()))throw new IllegalArgumentException("Block position outside build height");
         blocks.put(p,state);
+        loadedChunks.add(key(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));
     }
     public boolean canMove(GameplayRuntime.Position from,GameplayRuntime.Position to){
         int x=(int)Math.floor(to.x()),y=(int)Math.floor(to.y()),z=(int)Math.floor(to.z());
@@ -157,7 +158,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(all,0,all.length-4))){
             if(in.readInt()!=CHUNK_MAGIC)throw new IOException("Invalid chunk file magic: "+path);
             int cx=in.readInt(),cz=in.readInt();if(cx!=expectedX||cz!=expectedZ)throw new IOException("Chunk coordinate mismatch: "+path);
-            int count=in.readInt();if(count<0||count>65536)throw new IOException("Invalid block edit count: "+path);
+            int count=in.readInt();if(count<0||count>100000)throw new IOException("Invalid block edit count: "+path);
             for(int i=0;i<count;i++){
                 int x=in.readUnsignedByte(),y=in.readInt(),z=in.readUnsignedByte();
                 var p=new GameplayRuntime.BlockPosition((cx<<4)+x,y,(cz<<4)+z);
