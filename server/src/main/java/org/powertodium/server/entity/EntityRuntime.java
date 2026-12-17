@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
+import org.powertodium.server.behavior.LootTableRegistry;
 
 /** Entity tick loop with target acquisition, bounded A* navigation, melee cooldowns and random stroll. */
 public final class EntityRuntime {
@@ -15,8 +16,10 @@ public final class EntityRuntime {
     private final Map<UUID,EntityActor> entities=new LinkedHashMap<>();
     private final RandomGenerator random;
     private long tick;
+    private LootTableRegistry lootTables;
 
     public EntityRuntime(EntityRegistry registry,RandomGenerator random){this.registry=registry;this.random=random;}
+    public void setLootTables(LootTableRegistry lootTables){this.lootTables=lootTables;}
     public EntityActor spawn(String identifier,double x,double y,double z,EntityWorldAccess world){
         EntityInstance instance=registry.createForSpawn(identifier);
         EntityActor actor=new EntityActor(UUID.randomUUID(),instance,x,y,z);entities.put(actor.id(),actor);
@@ -25,8 +28,15 @@ public final class EntityRuntime {
     public boolean damage(UUID id,double amount,EntityWorldAccess world){
         EntityActor actor=entities.get(id);if(actor==null||!actor.alive()||amount<=0)return false;
         actor.damage(amount);trigger(actor,"minecraft:entity_hurt",world);
-        if(!actor.alive()){trigger(actor,"minecraft:entity_die",world);remove(id,world);}
+        if(!actor.alive()){trigger(actor,"minecraft:entity_die",world);dropLoot(actor,world);remove(id,world);}
         return true;
+    }
+    private void dropLoot(EntityActor actor,EntityWorldAccess world){
+        if(lootTables==null)return;
+        String reference=actor.instance().lootTableReference();
+        if(reference==null||reference.isBlank())return;
+        List<LootTableRegistry.ItemDrop> drops=lootTables.rollReference(reference,random);
+        if(!drops.isEmpty())world.entityLootDropped(actor,drops);
     }
     private void trigger(EntityActor actor,String event,EntityWorldAccess world){
         if(actor.instance().definition().events().containsKey(event))
@@ -40,7 +50,7 @@ public final class EntityRuntime {
     public void tick(EntityWorldAccess world){
         tick++;List<EntityActor> dead=new ArrayList<>();
         for(EntityActor actor:entities.values()){if(!actor.alive()){dead.add(actor);continue;}tickActor(actor,world);if(!actor.alive())dead.add(actor);}
-        for(EntityActor actor:dead){trigger(actor,"minecraft:entity_die",world);remove(actor.id(),world);}
+        for(EntityActor actor:dead){trigger(actor,"minecraft:entity_die",world);dropLoot(actor,world);remove(actor.id(),world);}
     }
     private void tickActor(EntityActor actor,EntityWorldAccess world){
         Map<String,com.fasterxml.jackson.databind.JsonNode> components=actor.instance().components();

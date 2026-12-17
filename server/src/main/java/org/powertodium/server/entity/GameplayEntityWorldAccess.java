@@ -64,6 +64,10 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
         packet.setHeadRotation(0);packet.setBodyRotation(0);packetSink.accept(packet);
         eventSink.accept("entity.spawn",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier(),"x",actor.x(),"y",actor.y(),"z",actor.z(),"health",actor.health())));
     }
+    @Override public void entityLootDropped(EntityActor actor,List<org.powertodium.server.behavior.LootTableRegistry.ItemDrop> drops){
+        List<Map<String,Object>> items=drops.stream().map(drop->Map.<String,Object>of("identifier",drop.identifier(),"count",drop.count())).toList();
+        eventSink.accept("entity.loot",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier(),"x",actor.x(),"y",actor.y(),"z",actor.z()),"drops",items));
+    }
     @Override public void entityRemoved(EntityActor actor){
         if(actorRuntimeIds.remove(actor.id())==null)return;
         RemoveActorPacket packet=new RemoveActorPacket();packet.setTargetActorID(actor.id().getMostSignificantBits()&Long.MAX_VALUE);

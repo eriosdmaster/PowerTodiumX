@@ -59,6 +59,14 @@ public final class EntityInstance {
     public boolean hasGravity() { return hasGravity; }
     public boolean hasCollision() { return hasCollision; }
     public double attribute(String id, double fallback) { return attributes.getOrDefault(id, fallback); }
+    /** Returns the active Bedrock loot-table reference, if this entity declares one. */
+    public String lootTableReference() {
+        JsonNode loot = activeComponents.get("minecraft:loot");
+        if (loot == null || loot.isNull()) return null;
+        if (loot.isTextual()) return loot.asText();
+        if (loot.isObject()) return loot.path("table").asText(loot.path("loot_table").asText(null));
+        return null;
+    }
     public JsonNode builtInValue(String id) { return builtInValues.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
     public JsonNode property(String id) { return properties.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
 

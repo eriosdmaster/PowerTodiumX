@@ -106,6 +106,7 @@ public final class PowerTodiumServer {
                         case "block.place"->"pocketmine\\event\\block\\BlockPlaceEvent";
                         case "entity.damage"->"pocketmine\\event\\entity\\EntityDamageEvent";
                         case "entity.death"->"pocketmine\\event\\entity\\EntityDeathEvent";
+                    case "entity.loot"->"pocketmine\\event\\entity\\EntityLootEvent";
                         case "player.death"->"pocketmine\\event\\player\\PlayerDeathEvent";
                         default->null;
                     };
@@ -140,6 +141,7 @@ public final class PowerTodiumServer {
                 LOG.info("Behavior Pack runtime loaded: custom items="+behaviorLoaded.items()+", custom blocks="+behaviorLoaded.blocks()
                         +", functions="+behaviorLoaded.functions());
                 behaviorLoaded.warnings().forEach(w->LOG.warning("Behavior Pack runtime: "+w));
+                entityRuntime.setLootTables(behaviorRuntime.lootTables());
             }
             pluginManager.customItems().all().forEach(item->gameplay.registerCustomItem(item.identifier(),item.maxStackSize()));
             pluginManager.customBlocks().all().forEach(block->world.registerCustomBlock(block.identifier(),block.solid()));

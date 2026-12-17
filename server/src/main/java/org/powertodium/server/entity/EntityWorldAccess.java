@@ -21,6 +21,7 @@ public interface EntityWorldAccess {
     void applyDamage(String targetId, double amount, UUID sourceEntity);
     default void entitySpawned(EntityActor entity) {}
     default void entityRemoved(EntityActor entity) {}
+    default void entityLootDropped(EntityActor entity, List<org.powertodium.server.behavior.LootTableRegistry.ItemDrop> drops) {}
     default void executeAction(EntityActor entity, EntityInstance.Action action) {}
 
     record LivingTarget(String id, double x, double y, double z, double health,
