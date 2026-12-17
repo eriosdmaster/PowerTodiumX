@@ -1,18 +1,80 @@
 # PHP plugins — PocketMine-style API
 
-PowerTodiumX loads PHP plugins from folders in \`plugins/\`. Each plugin has a \`plugin.yml\` manifest and PHP source under \`src/\`. The public PHP namespace intentionally follows PocketMine conventions (\`pocketmine\plugin\PluginBase\`, \`pocketmine\event\Listener\`, \`pocketmine\player\Player\`, \`pocketmine\command\Command\`).
+PowerTodiumX loads PHP plugins from folders in `plugins/`. Each plugin has a `plugin.yml` manifest and PHP source under `src/`. The public PHP namespace intentionally follows PocketMine conventions (`pocketmine\plugin\PluginBase`, `pocketmine\event\Listener`, `pocketmine\player\Player`, `pocketmine\command\Command`).
 
 ## Requirements
 
-- PHP CLI 8.2 or newer available as \`php\` on PATH.
+- PHP CLI 8.2 or newer available as `php` on PATH.
 - Java 25 and the normal PowerTodiumX runtime requirements.
 - PHP plugins are trusted server-side code. They execute in a separate PHP process, but this is **not** an OS sandbox. Only install plugins whose source you trust.
 
-Override the PHP executable with \`-Dpowertodium.php=/path/to/php\`.
+Override the PHP executable with `-Dpowertodium.php=/path/to/php`.
+
+## Custom items and blocks
+
+Register definitions during `onEnable()`. Identifiers must be namespaced (`namespace:name`), duplicate identifiers are rejected, item stack size must be 1–64 and durability must be non-negative.
+
+```php
+use pocketmine\item\CustomItemRegistry;
+use pocketmine\block\CustomBlockRegistry;
+
+CustomItemRegistry::register(
+    "demo:power_gem",
+    "Power Gem",
+    16,
+    0,
+    [
+        "minecraft:display_name" => ["value" => "Power Gem"],
+        "minecraft:icon" => ["textures" => ["default" => "power_gem"]]
+    ]
+);
+
+CustomBlockRegistry::register(
+    "demo:glowing_block",
+    "Glowing Block",
+    2.0,
+    6.0,
+    true,
+    false,
+    ["demo:active" => true]
+);
+```
+
+- `CustomItemRegistry::register(identifier, displayName, maxStackSize=64, maxDamage=0, components=[])`
+- `CustomItemRegistry::count()`
+- `CustomBlockRegistry::register(identifier, displayName, hardness=1.0, resistance=1.0, solid=true, transparent=false, states=[])`
+- `CustomBlockRegistry::count()`
+
+The server assigns custom item runtime IDs after the extracted vanilla item palette. Custom items are added to the item component registry and creative content packet. Custom block states are appended to StartGame's block palette and to the chunk palette; the `solid` property is used by server collision checks. Full Bedrock behavior-pack delivery to clients, texture/model resource-pack delivery, complete typed component conversion, block breaking/drops and all vanilla component semantics are still in progress. A definition being registered server-side does not by itself create a client-side texture or model.
+
+## Behavior packs and functions
+
+Pass a folder containing behavior-pack subfolders:
+
+```sh
+gradle :server:run --args="--data-dir=gamedata --behavior-packs=examples/behavior_packs"
+```
+
+The first runtime stage loads `manifest.json`, custom definitions under `items/` and `blocks/`, and `.mcfunction` files under `functions/`. Function names use the lowercased pack-folder name as namespace. For the sample pack, run this in the server console:
+
+```text
+function powertodiumdemo:welcome
+function powertodiumdemo:give_gem
+```
+
+Supported commands inside functions in this stage:
+
+- `say <message>` — broadcast to online players.
+- `give <player> <item> [count]` — add an item to the player's inventory.
+- `setblock <x> <y> <z> <namespace:block>` — set and broadcast a block update.
+- `tp <player> <x> <y> <z>` — teleport an online player.
+- `function <namespace:path>` — call another function.
+
+Function execution has recursion-depth and command-count limits. Unknown commands fail instead of being silently ignored. This is a deliberately small command subset, not full Minecraft command or Molang support.
 
 ## Folder layout
 
-\`\`\`text
+```text
 plugins/
 └── HelloWorld/
     ├── plugin.yml
@@ -20,11 +82,11 @@ plugins/
         └── Main.php
 plugin_data/
 └── HelloWorld/
-\`\`\`
+```
 
 ## plugin.yml
 
-\`\`\`yaml
+```yaml
 name: HelloWorld
 main: example\helloworld\Main
 version: 1.0.0
@@ -38,11 +100,11 @@ commands:
 permissions:
   helloworld.command:
     default: true
-\`\`\`
+```
 
 ## Example plugin
 
-\`\`\`php
+```php
 <?php
 declare(strict_types=1);
 
@@ -72,35 +134,23 @@ final class Main extends PluginBase implements Listener{
         return true;
     }
 }
-\`\`\`
+```
 
 ## Implemented API surface
 
-- \`PluginBase\`: \`onLoad\`, \`onEnable\`, \`onDisable\`, \`onCommand\`, \`getServer\`, \`getName\`, \`getDescription\`, \`getDataFolder\`, \`getLogger\`, \`getScheduler\`, enabled state.
-- \`PluginManager\`: \`registerEvents()\`, \`getPlugin()\`, \`getPlugins()\`.
-- Events: \`Event\`, \`CancellableEvent\`, \`PlayerJoinEvent\`, \`PlayerQuitEvent\`, \`PlayerChatEvent\`, \`EntitySpawnEvent\`, \`EntityDamageEvent\`, \`ServerStartedEvent\`, \`ServerStopEvent\`.
-- Commands: \`Command\`, \`CommandSender\`, manifest command registration and \`onCommand()\`.
-- Players: \`Player\` name/XUID/UUID/world accessors, message, permission, teleport and kick API methods.
+- `PluginBase`: lifecycle hooks, `onCommand`, `getServer`, `getName`, `getDescription`, `getDataFolder`, `getLogger`, `getScheduler`.
+- `PluginManager`: `registerEvents()`, `getPlugin()`, `getPlugins()`.
+- Events: `Event`, `CancellableEvent`, player join/quit/chat, entity spawn/damage and server start/stop.
+- Commands: `Command`, `CommandSender`, manifest command registration and `onCommand()`.
+- Players: name/XUID/UUID, message delivery, permissions, teleport, kick and inventory operations currently wired to the live session.
 - Scheduler: immediate-next-tick, delayed and repeating tasks, cancellation.
-- Logging and per-plugin data directories.
-- Java host hooks for event dispatch, command dispatch and scheduler ticks.
+- Custom item/block definition registration through the APIs above.
+- Logging, per-plugin data directories, server-side behavior function command dispatch and generic decoded serverbound packet event.
 
 ## Bedrock protocol receive event
 
-Plugins may subscribe to the server's generic decoded-packet event:
-
-- Event name: `powertodium\\event\\protocol\\BedrockPacketReceiveEvent`
-- `protocol`: negotiated Bedrock protocol number (2259).
-- `gameVersion`: protocol profile game version.
-- `packetId`: numeric packet identifier from the selected codec.
-- `packetClass`: fully qualified decoded Cloudburst packet class.
-- `direction`: `SERVERBOUND`.
-- `player`: authenticated player name, XUID and session UUID when available.
-
-The event is cancellable. Cancelling it prevents the packet from reaching the built-in packet dispatcher. This is useful for packet auditing, custom validation and blocking unsupported client actions. It does **not** mean the server implements the packet's vanilla gameplay behavior, and the event intentionally exposes metadata rather than arbitrary Java packet objects to the PHP process.
+Plugins may subscribe to `powertodium\\event\\protocol\\BedrockPacketReceiveEvent`. It provides protocol number, game version, packet ID/class, direction and authenticated player metadata. The event is cancellable and runs before the built-in packet dispatcher. It exposes packet metadata rather than arbitrary Java objects to the PHP process.
 
 ## Compatibility boundary
 
-This is a PocketMine-shaped compatibility layer, not the PocketMine-MP implementation and not yet a drop-in replacement for every PMMP plugin. The current NetherNet transport does not yet expose a complete player/session/world API. Consequently online-player enumeration, player lookup, actual player message delivery/teleport/kick, world access, inventory, forms, blocks, items, permissions attachments, full Config/YAML handling, plugin phar loading, async tasks and many PMMP events are not implemented. Those methods must not be treated as live gameplay functionality until the matching server subsystems are connected.
-
-PHP plugins are loaded before the transport starts. The host ticks the PHP scheduler at 20 ticks per second. Event and command dispatch methods are exposed by the manager for the future gameplay pipeline; the current transport does not yet emit all player/entity events or route chat commands into this manager.
+This is a PocketMine-shaped compatibility subset, not the PocketMine-MP implementation and not a drop-in replacement for arbitrary PMMP 5 plugins. Full player/world APIs, all event sources, permission attachments, YAML Config, PHAR loading, async tasks, complete block/item semantics and full behavior/resource-pack delivery remain incomplete.
