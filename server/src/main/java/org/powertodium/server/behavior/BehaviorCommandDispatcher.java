@@ -9,6 +9,7 @@ import org.powertodium.server.entity.EntityWorldAccess;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /** Small authoritative command surface used by behavior-pack functions. */
