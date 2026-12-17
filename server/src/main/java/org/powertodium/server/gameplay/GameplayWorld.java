@@ -66,6 +66,10 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     }
     public boolean setPlayerDynamicProperty(java.util.UUID playerId,String identifier,Object value){
         if(playerId==null||!validDynamicPropertyIdentifier(identifier))return false;
+        if(value==null){
+            Map<String,Object> existing=playerDynamicProperties.get(playerId);if(existing==null)return true;
+            existing.remove(identifier);if(existing.isEmpty())playerDynamicProperties.remove(playerId,existing);return true;
+        }
         Map<String,Object> values=playerDynamicProperties.computeIfAbsent(playerId,key->new ConcurrentHashMap<>());
         return setScopedDynamicProperty(values,identifier,value);
     }
