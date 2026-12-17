@@ -215,6 +215,14 @@ public final class PowerTodiumServer {
                             try { var uuid=java.util.UUID.fromString(player.id()); for(int i=0;i<amount;i++) if(!gameplay.addItem(uuid,new GameplayRuntime.ItemStack(typeId,1,0)))return false; return true; }
                             catch(IllegalArgumentException ignored) { return false; }
                         }
+                        @Override public boolean setPlayerSlot(RhinoBedrockScriptRuntime.Player player,int slot,String typeId,int amount) {
+                            try { return gameplay.setSlot(java.util.UUID.fromString(player.id()),slot,amount<=0?null:new GameplayRuntime.ItemStack(typeId,amount,0)); }
+                            catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public boolean removePlayerItem(RhinoBedrockScriptRuntime.Player player,String typeId,int amount) {
+                            try { return gameplay.removeItem(java.util.UUID.fromString(player.id()),typeId,amount); }
+                            catch(IllegalArgumentException ignored) { return false; }
+                        }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
                             try {
                                 var session=gameplay.player(java.util.UUID.fromString(player.id()));
