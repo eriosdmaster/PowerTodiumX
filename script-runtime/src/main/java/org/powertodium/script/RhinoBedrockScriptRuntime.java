@@ -143,6 +143,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable world = object();
         Scriptable after = object();
         Scriptable before = object();
+        put(after, "worldLoad", signal("afterEvents.worldLoad"));
         put(after, "playerSpawn", signal("afterEvents.playerSpawn"));
         put(after, "entitySpawn", signal("afterEvents.entitySpawn"));
         put(after, "entityDie", signal("afterEvents.entityDie"));
@@ -574,6 +575,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             case "item.drop"->"afterEvents.itemDrop";
             case "item.pickup"->"afterEvents.itemPickup";
             case "entity.hurt"->"afterEvents.entityHurt";
+            case "world.load"->"afterEvents.worldLoad";
             default->null;
         };
         if(key==null)return;
@@ -610,7 +612,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         if (found == null) return;
         Context cx = Context.enter();
         try {
-            Scriptable player = object();
+            Entity snapshot=host.entities("minecraft:overworld").stream().filter(entity->entity.player()&&entity.id().equals(found.id())).findFirst().orElse(null);
+            Scriptable player=snapshot==null?object():wrapEntity(snapshot);
             put(player, "name", found.name()); put(player, "id", found.id()); put(player, "typeId", "minecraft:player");
             put(player, "sendMessage", function(args -> { found.sendMessage(args.length == 0 ? "" : Context.toString(args[0])); return Undefined.instance; }));
             Scriptable event = object();
@@ -622,7 +625,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         } finally { Context.exit(); }
     }
 
-    @Override public void emitStartup() { log("INFO", "JavaScript behavior runtime started (" + modules.size() + " modules)"); }
+    @Override public void emitStartup() {
+        log("INFO", "JavaScript behavior runtime started (" + modules.size() + " modules)");
+        emitEvent("world.load",Map.of());
+    }
 
     @Override public void tick(long tickNumber) throws Exception {
         ensureOpen();
