@@ -25,8 +25,12 @@ public final class EntityRuntime {
         EntityActor actor=new EntityActor(UUID.randomUUID(),instance,x,y,z);entities.put(actor.id(),actor);
         trigger(actor,"minecraft:entity_spawned",world);world.entitySpawned(actor);return actor;
     }
-    public boolean damage(UUID id,double amount,EntityWorldAccess world){
+    public boolean damage(UUID id,double amount,EntityWorldAccess world){return damage(id,amount,world,"none");}
+    public boolean damage(UUID id,double amount,EntityWorldAccess world,String cause){
         EntityActor actor=entities.get(id);if(actor==null||!actor.alive()||amount<=0)return false;
+        EntityInstance.DamageResponse response=actor.instance().onDamage(cause);
+        for(String event:response.events())trigger(actor,event,world);
+        if(!response.dealsDamage())return true;
         actor.damage(amount);trigger(actor,"minecraft:entity_hurt",world);
         if(!actor.alive()){trigger(actor,"minecraft:entity_die",world);dropLoot(actor,world);remove(id,world);}
         return true;
