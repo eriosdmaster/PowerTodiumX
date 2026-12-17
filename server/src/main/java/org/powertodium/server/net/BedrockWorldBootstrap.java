@@ -170,11 +170,12 @@ public final class BedrockWorldBootstrap {
         }
         return packet;
     }
-    public ItemData itemDataFor(GameplayRuntime.ItemStack stack){
+    public ItemData itemDataFor(GameplayRuntime.ItemStack stack){return itemDataFor(stack,0);}
+    public ItemData itemDataFor(GameplayRuntime.ItemStack stack,int netId){
         if(stack==null)return ItemData.AIR;
         ItemDefinition definition=cachedItemDefinitions.get(stack.identifier());
         if(definition==null)return ItemData.AIR;
-        return ItemData.builder().definition(definition).damage(stack.damage()).count(stack.count()).build();
+        return ItemData.builder().definition(definition).damage(stack.damage()).count(stack.count()).usingNetId(true).netId(netId).build();
     }
     private static ItemData itemData(ItemDefinition definition,int damage){
         if(definition==null||definition.getRuntimeId()==0)return ItemData.AIR;

@@ -43,6 +43,7 @@ public final class GameplayRuntime {
         default void broadcastBlock(BlockPosition position,BlockState state){}
         default void broadcastPosition(UUID player,Position position){}
         default void broadcastInventory(UUID player,List<ItemStack> contents){}
+        default void broadcastInventory(UUID player,List<ItemStack> contents,int[] netIds){broadcastInventory(player,contents);}
         default void entityChanged(EntityState entity){}
     }
     public interface Events {
@@ -54,6 +55,7 @@ public final class GameplayRuntime {
         private final String xuid,name;
         private Position position;
         private final ItemStack[] inventory=new ItemStack[36];
+        private final int[] inventoryNetIds=new int[36];
         private double health=20, maxHealth=20, food=20;
         private boolean connected=true, operator, sprinting, sneaking;
         private int selectedHotbarSlot;
@@ -69,6 +71,7 @@ public final class GameplayRuntime {
         public boolean sprinting(){return sprinting;} public boolean sneaking(){return sneaking;}
         public int selectedHotbarSlot(){return selectedHotbarSlot;}
         public List<ItemStack> inventory(){return Collections.unmodifiableList(Arrays.asList(inventory.clone()));}
+        public int inventoryNetId(int slot){return slot<0||slot>=inventoryNetIds.length?0:inventoryNetIds[slot];}
         public boolean hasPermission(String permission){return operator||permissions.contains("*")||permissions.contains(permission);}
         public void grantPermission(String permission){permissions.add(Objects.requireNonNull(permission));}
         public void revokePermission(String permission){permissions.remove(permission);}
@@ -81,6 +84,7 @@ public final class GameplayRuntime {
     private volatile java.util.function.Consumer<PlayerSession> playerStateSink=player->{};
     private final BlockState air=new BlockState("minecraft:air",0);
     private long tick;
+    private int nextStackNetworkId=1;
 
     public GameplayRuntime(WorldAccess world,Events events,BiConsumer<String,Map<String,Object>> phpEvents){
         this.world=Objects.requireNonNull(world);this.events=events==null?new Events(){}:events;
@@ -96,7 +100,7 @@ public final class GameplayRuntime {
         if(players.values().stream().anyMatch(p->p.xuid.equals(xuid)&&p.connected))throw new IllegalStateException("XUID already online");
         PlayerSession p=new PlayerSession(id,xuid==null?"":xuid,name,spawn,operator);
         if(events.cancel("player.join",Map.of("player",name)))return null;
-        players.put(id,p);world.broadcastInventory(id,p.inventory());playerStateSink.accept(p);emit("player.join",Map.of("player",playerPayload(p),"joinMessage",""));return p;
+        players.put(id,p);syncInventory(p);playerStateSink.accept(p);emit("player.join",Map.of("player",playerPayload(p),"joinMessage",""));return p;
     }
     public synchronized boolean quit(UUID id,String reason){
         PlayerSession p=players.remove(id);if(p==null)return false;p.connected=false;
@@ -244,6 +248,7 @@ public final class GameplayRuntime {
         return Map.of("name",p.name,"xuid",p.xuid,"uuid",p.id.toString(),"op",p.operator,"world","world",
                 "health",p.health,"x",p.position.x(),"y",p.position.y(),"z",p.position.z());
     }
-    private void syncInventory(PlayerSession p){world.broadcastInventory(p.id,p.inventory());}
+    private void syncInventory(PlayerSession p){for(int i=0;i<p.inventory.length;i++)p.inventoryNetIds[i]=p.inventory[i]==null?0:nextStackNetworkId++;world.broadcastInventory(p.id,p.inventory(),p.inventoryNetIds.clone());}
+    public synchronized void syncInventory(UUID playerId){PlayerSession p=players.get(playerId);if(p!=null)syncInventory(p);}
     private void emit(String event,Map<String,Object> data){events.dispatch(event,data);phpEvents.accept(event,Map.copyOf(data));}
 }

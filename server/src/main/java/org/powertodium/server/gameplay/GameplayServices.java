@@ -24,6 +24,7 @@ public final class GameplayServices {
         private final UUID id;
         private final int size;
         private final GameplayRuntime.ItemStack[] slots;
+        private final int[] networkIds;
         private long revision;
         private Container(UUID id,int size){this.id=id;this.size=size;this.slots=new GameplayRuntime.ItemStack[size];}
         public UUID id(){return id;} public int size(){return size;} public long revision(){return revision;}
@@ -36,6 +37,7 @@ public final class GameplayServices {
     private volatile java.util.function.BiConsumer<UUID,Form> formSender=(player,form)->{};
     private volatile ScoreboardSink scoreboardSink=new ScoreboardSink(){public void display(UUID p,String o,Map<String,Integer>s){}public void clear(UUID p,String o){}};
     private final Map<UUID,Container> containers=new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicInteger nextStackNetworkId=new java.util.concurrent.atomic.AtomicInteger(1);
     private final Map<WindowKey,UUID> openWindows=new ConcurrentHashMap<>();
     private final Map<UUID,Container> virtualContainers=new ConcurrentHashMap<>();
     private volatile ContainerWindowSink containerWindowSink=new ContainerWindowSink(){public void open(UUID p,int w,Container c){}public void update(UUID p,int w,Container c){}public void close(UUID p,int w){}};
@@ -80,7 +82,7 @@ public final class GameplayServices {
             GameplayRuntime.ItemStack newSource=source.withCount(source.count()-amount);
             GameplayRuntime.ItemStack newTarget=target==null?moved:new GameplayRuntime.ItemStack(target.identifier(),target.count()+amount,target.damage());
             if(!gameplay.setSlot(playerId,playerSlot,newSource))return false;
-            c.slots[containerSlot]=newTarget;c.revision++;notifyContainerViewers(c);
+            c.slots[containerSlot]=newTarget;c.networkIds[containerSlot]=newTarget==null?0:nextStackNetworkId.getAndIncrement();c.revision++;notifyContainerViewers(c);
             return true;
         }
     }
@@ -89,6 +91,7 @@ public final class GameplayServices {
         synchronized(c){
             if(c.revision!=expectedRevision||first<0||second<0||first>=c.size||second>=c.size)return false;
             GameplayRuntime.ItemStack value=c.slots[first];c.slots[first]=c.slots[second];c.slots[second]=value;
+            c.networkIds[first]=c.slots[first]==null?0:nextStackNetworkId.getAndIncrement();c.networkIds[second]=c.slots[second]==null?0:nextStackNetworkId.getAndIncrement();
             c.revision++;notifyContainerViewers(c);return true;
         }
     }
@@ -99,7 +102,7 @@ public final class GameplayServices {
             if(c.revision!=expectedRevision||playerSlot<0||playerSlot>=36||containerSlot<0||containerSlot>=c.size)return false;
             GameplayRuntime.ItemStack value=player.inventory().get(playerSlot);
             if(!gameplay.setSlot(playerId,playerSlot,c.slots[containerSlot]))return false;
-            c.slots[containerSlot]=value;c.revision++;notifyContainerViewers(c);return true;
+            c.slots[containerSlot]=value;c.networkIds[containerSlot]=value==null?0:nextStackNetworkId.getAndIncrement();c.revision++;notifyContainerViewers(c);return true;
         }
     }
     public synchronized boolean removeFromContainer(UUID containerId,int slot,int amount,long expectedRevision){
@@ -107,7 +110,7 @@ public final class GameplayServices {
         synchronized(c){
             if(c.revision!=expectedRevision||slot<0||slot>=c.size)return false;
             GameplayRuntime.ItemStack value=c.slots[slot];if(value==null||value.count()<amount)return false;
-            c.slots[slot]=value.withCount(value.count()-amount);c.revision++;notifyContainerViewers(c);return true;
+            c.slots[slot]=value.withCount(value.count()-amount);c.networkIds[slot]=c.slots[slot]==null?0:nextStackNetworkId.getAndIncrement();c.revision++;notifyContainerViewers(c);return true;
         }
     }
 
@@ -152,7 +155,7 @@ public final class GameplayServices {
             GameplayRuntime.ItemStack newSource=source.withCount(source.count()-amount);
             GameplayRuntime.ItemStack newTarget=target==null?moved:new GameplayRuntime.ItemStack(target.identifier(),target.count()+amount,target.damage());
             if(!gameplay.setSlot(playerId,playerSlot,newTarget))return false;
-            c.slots[containerSlot]=newSource;c.revision++;notifyContainerViewers(c);return true;
+            c.slots[containerSlot]=newSource;c.networkIds[containerSlot]=newSource==null?0:nextStackNetworkId.getAndIncrement();c.revision++;notifyContainerViewers(c);return true;
         }
     }
     public void registerRecipe(Recipe recipe){if(recipes.putIfAbsent(recipe.id(),recipe)!=null)throw new IllegalStateException("Duplicate recipe "+recipe.id());}

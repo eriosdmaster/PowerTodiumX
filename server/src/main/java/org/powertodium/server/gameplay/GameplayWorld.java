@@ -19,7 +19,8 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private volatile long seed=DEFAULT_SEED;
     private volatile java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blockUpdateSink=(p,s)->{};
     private volatile java.util.function.Consumer<org.cloudburstmc.protocol.bedrock.packet.BedrockPacket> entityPacketSink=packet->{};
-    private volatile java.util.function.BiConsumer<java.util.UUID,java.util.List<GameplayRuntime.ItemStack>> inventoryUpdateSink=(id,items)->{};
+    @FunctionalInterface public interface InventoryUpdateSink{void accept(java.util.UUID id,java.util.List<GameplayRuntime.ItemStack> items,int[] netIds);}
+    private volatile InventoryUpdateSink inventoryUpdateSink=(id,items,netIds)->{};
     private volatile java.util.function.BiConsumer<java.util.UUID,GameplayRuntime.Position> positionUpdateSink=(id,pos)->{};
     private static final GameplayRuntime.BlockState AIR=new GameplayRuntime.BlockState("minecraft:air",0);
     private static final GameplayRuntime.BlockState BEDROCK=new GameplayRuntime.BlockState("minecraft:bedrock",0);
