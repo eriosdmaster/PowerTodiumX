@@ -1,0 +1,64 @@
+package org.cloudburstmc.protocol.bedrock.packet;
+
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
+import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.protocol.bedrock.data.ServerSoundHandle;
+import org.cloudburstmc.protocol.common.PacketSignal;
+
+@Data
+@EqualsAndHashCode(doNotUseGetters = true)
+@ToString(doNotUseGetters = true)
+public class PlaySoundPacket implements BedrockPacket {
+    private String name;
+    private Vector3f position;
+    private float volume;
+    private float pitch;
+    /**
+     * @since v2168
+     */
+    private int loopCount;
+    /**
+     * @since v2192
+     */
+    private boolean bypassListenerRangeCheck;
+    /**
+     * @since v975
+     */
+    private ServerSoundHandle serverSoundHandle;
+    /**
+     * @since v2192
+     */
+    private Float playbackPositionSeconds;
+    /**
+     * Null starts playback once the audio is ready, otherwise the timeline starts after this delay
+     * and audio that shows up late seeks forward to catch up.
+     *
+     * @since v2259
+     */
+    private Float startDelaySeconds;
+    /**
+     * @since v2259
+     */
+    private Long attachToActorRuntimeId;
+
+    @Override
+    public final PacketSignal handle(BedrockPacketHandler handler) {
+        return handler.handle(this);
+    }
+
+    public BedrockPacketType getPacketType() {
+        return BedrockPacketType.PLAY_SOUND;
+    }
+
+    @Override
+    public PlaySoundPacket clone() {
+        try {
+            return (PlaySoundPacket) super.clone();
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+}
+
