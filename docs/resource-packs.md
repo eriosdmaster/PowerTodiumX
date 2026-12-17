@@ -77,7 +77,7 @@ Unknown pack IDs, mismatched versions and out-of-range chunk indexes are rejecte
 
 ## Current boundaries
 
-This is the archive loader and network transfer foundation, not a full Bedrock Add-On runtime. It does not currently provide CDN hosting, live hot reload, PHAR/JAR pack loaders, pack file decryption/re-encryption, per-world pack stacks, subpack selection, full pack dependency/version solving, or client-side script execution. The built-in server-side behavior function runtime supports only its documented command subset. A pack being transferred successfully does not guarantee its JSON components, textures, geometry, Molang or scripts are supported by PowerTodiumX.
+This is the archive loader and network transfer foundation, not a full Bedrock Add-On runtime. It does not currently provide PHAR/JAR pack loaders, pack file decryption/re-encryption, per-world pack stacks, full pack dependency/version solving, or client-side script execution. Hot reload updates the manager and CDN immediately for new sessions; already-connected clients do not renegotiate their pack stack. The built-in server-side behavior function runtime supports only its documented command subset. A pack being transferred successfully does not guarantee its JSON components, textures, geometry, Molang or scripts are supported by PowerTodiumX.
 
 ## CDN hosting
 

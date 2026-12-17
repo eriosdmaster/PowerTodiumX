@@ -45,7 +45,7 @@ CustomBlockRegistry::register(
 - `CustomBlockRegistry::register(identifier, displayName, hardness=1.0, resistance=1.0, solid=true, transparent=false, states=[])`
 - `CustomBlockRegistry::count()`
 
-The server assigns custom item runtime IDs after the extracted vanilla item palette. Custom items are added to the item component registry and creative content packet. Custom block states are appended to StartGame's block palette and to the chunk palette; the `solid` property is used by server collision checks. Full Bedrock behavior-pack delivery to clients, texture/model resource-pack delivery, complete typed component conversion, block breaking/drops and all vanilla component semantics are still in progress. A definition being registered server-side does not by itself create a client-side texture or model.
+The server assigns custom item runtime IDs after the extracted vanilla item palette. Custom items are added to the item component registry and creative content packet. Custom block states are appended to StartGame's block palette and to the chunk palette; the `solid` property is used by server collision checks. Resource and behavior pack archives are transferred to clients through the Bedrock pack negotiation/chunk protocol or the optional HTTP CDN. However, the server does not synthesize client-side item/block JSON, textures, atlases, geometry or models. Complete typed component conversion, block breaking/drops and all vanilla component semantics remain in progress. A definition being registered server-side does not by itself create a client-side texture or model.
 
 ## Behavior packs and functions
 
@@ -145,6 +145,10 @@ final class Main extends PluginBase implements Listener{
 - Players: name/XUID/UUID, message delivery, permissions, teleport, kick and inventory operations currently wired to the live session.
 - Scheduler: immediate-next-tick, delayed and repeating tasks, cancellation.
 - Custom item/block definition registration through the APIs above.
+- Bedrock SimpleForm, ModalForm and CustomForm builders, `Player::sendForm()` and `PlayerFormRespondedEvent`.
+- Scoreboard sidebar API with stable fake-player identities, line/objective removal and per-viewer display.
+- Experimental protocol-2259 DDUI screen opening, typed DataStore updates and client update/close events.
+- `pocketmine\\resourcepacks\\ResourcePackAPI` to reload pack archives and inspect the loaded pack list.
 - Logging, per-plugin data directories, server-side behavior function command dispatch and generic decoded serverbound packet event.
 
 ## Bedrock protocol receive event
@@ -153,4 +157,4 @@ Plugins may subscribe to `powertodium\\event\\protocol\\BedrockPacketReceiveEven
 
 ## Compatibility boundary
 
-This is a PocketMine-shaped compatibility subset, not the PocketMine-MP implementation and not a drop-in replacement for arbitrary PMMP 5 plugins. Full player/world APIs, all event sources, permission attachments, YAML Config, PHAR loading, async tasks, complete block/item semantics and full behavior/resource-pack delivery remain incomplete.
+This is a PocketMine-shaped compatibility subset, not the PocketMine-MP implementation and not a drop-in replacement for arbitrary PMMP 5 plugins. Full player/world APIs, all event sources, permission attachments, YAML Config, PHAR loading, async tasks, complete block/item semantics, per-world pack stacks and full Behavior Pack script/Molang execution remain incomplete. DDUI is experimental and has not yet been validated against a real Bedrock 1.26.70 client.
