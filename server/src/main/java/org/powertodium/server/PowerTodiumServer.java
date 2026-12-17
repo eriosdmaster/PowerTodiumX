@@ -336,6 +336,10 @@ public final class PowerTodiumServer {
                                 var values=playerDynamicProperties.get(uuid);if(values!=null)values.clear();
                             } catch(IllegalArgumentException ignored) {}
                         }
+                        @Override public Object worldDynamicProperty(String propertyId) { return world.dynamicProperty(propertyId); }
+                        @Override public boolean setWorldDynamicProperty(String propertyId,Object value) { return world.setDynamicProperty(propertyId,value); }
+                        @Override public java.util.List<String> worldDynamicPropertyIds() { return new java.util.ArrayList<>(world.dynamicPropertyIds()); }
+                        @Override public void clearWorldDynamicProperties() { world.clearDynamicProperties(); }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
                             try {
                                 var session=gameplay.player(java.util.UUID.fromString(player.id()));
