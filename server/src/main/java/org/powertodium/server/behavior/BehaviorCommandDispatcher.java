@@ -50,7 +50,10 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
                 require(args.length >= 5, "Usage: setblock <x> <y> <z> <block>");
                 int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]), z = Integer.parseInt(args[3]);
                 String identifier = args[4];
-                world.setBlock(new GameplayRuntime.BlockPosition(x, y, z), new GameplayRuntime.BlockState(identifier, 0));
+                GameplayRuntime.BlockPosition position=new GameplayRuntime.BlockPosition(x,y,z);
+                GameplayRuntime.BlockState state=new GameplayRuntime.BlockState(identifier,0);
+                world.setBlock(position,state);
+                world.broadcastBlock(position,state);
             }
             case "tp", "teleport" -> {
                 require(args.length >= 5, "Usage: tp <player> <x> <y> <z>");
