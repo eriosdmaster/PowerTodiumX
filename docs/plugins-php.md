@@ -189,12 +189,12 @@ Entity snapshots include UUID, identifier, position, health, maxHealth, scale an
 
 The server now indexes additional Behavior Pack data resources at load time:
 
-- `loot_tables/*.json`: weighted item entries, pool rolls, bonus rolls and `set_count` item functions.
+- `loot_tables/*.json`: weighted item entries, pool rolls, bonus rolls and `set_count` item functions. Entity definitions that declare `minecraft:loot` now roll their referenced table on death and dispatch `pocketmine\\event\\entity\\EntityLootEvent` with the entity snapshot and item/count drop list. The event currently exposes calculated drops to plugins; spawning collectible item actors in the world is still pending.
 - `recipes/*.json`: shaped and shapeless recipe definitions; 2×2/3×3 shaped matching (including offsets and mirroring) and shapeless ingredient matching.
 - `trading/*.json` or `trading_tables/*.json`: tier/trade JSON is retained for integrations.
 - Script modules declared in `manifest.json` and JavaScript files under `scripts/` are validated, bounded and indexed.
 
-The script catalog is **not** a JavaScript execution engine and does not expose the Bedrock `@minecraft/server` API. Script files are not executed. Trading definitions are indexed but villager trade sessions, inventory payment and synchronization are not implemented. Recipe matching and loot rolling are registry-level services and are not yet wired to all gameplay crafting/death events.
+The script catalog is **not** a JavaScript execution engine and does not expose the Bedrock `@minecraft/server` API. Script files are not executed. Trading definitions are indexed but villager trade sessions, inventory payment and synchronization are not implemented. Recipe matching is not yet wired to the complete Bedrock crafting UI/inventory transaction flow. Loot rolls are connected to entity death and exposed to PHP plugins, but physical collectible item entities, pickup, despawn and item merge are not yet implemented.
 
 ### Molang subset
 

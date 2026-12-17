@@ -292,6 +292,7 @@ namespace pocketmine\event\player {
 namespace pocketmine\event\entity {
     class EntityEvent extends \pocketmine\event\Event { public function getEntity():array{return $this->data["entity"]??[];} }
     class EntitySpawnEvent extends EntityEvent {}
+    class EntityLootEvent extends EntityEvent { public function getDrops():array{return $this->data["drops"]??[];} }
     class EntityDamageEvent extends \pocketmine\event\CancellableEvent {
         public function getEntity():array{return $this->data["entity"]??[];}
         public function getFinalDamage():float{return (float)($this->data["damage"]??0);}
