@@ -1,5 +1,7 @@
 package org.powertodium.server.net;
 
+import org.powertodium.protocol.BedrockPacketSnapshot;
+
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
 import org.junit.jupiter.api.Test;
 
