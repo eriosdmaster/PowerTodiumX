@@ -3,12 +3,12 @@ declare(strict_types=1);
 
 namespace example\uidemo;
 
-use pocketmine\event\Listener;
-use pocketmine\event\player\PlayerFormRespondedEvent;
-use pocketmine\event\player\PlayerJoinEvent;
-use pocketmine\form\SimpleForm;
-use pocketmine\plugin\PluginBase;
-use pocketmine\scoreboard\ScoreboardAPI;
+use todium\event\Listener;
+use todium\event\player\PlayerFormRespondedEvent;
+use todium\event\player\PlayerJoinEvent;
+use todium\form\SimpleForm;
+use todium\plugin\PluginBase;
+use todium\scoreboard\ScoreboardAPI;
 
 final class Main extends PluginBase implements Listener {
     protected function onEnable(): void {

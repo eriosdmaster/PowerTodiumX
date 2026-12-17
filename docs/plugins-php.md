@@ -1,6 +1,6 @@
-# PHP plugins — PocketMine-style API
+# PHP plugins — Todium-style API
 
-PowerTodiumX loads PHP plugins from folders in `plugins/`. Each plugin has a `plugin.yml` manifest and PHP source under `src/`. The public PHP namespace intentionally follows PocketMine conventions (`pocketmine\plugin\PluginBase`, `pocketmine\event\Listener`, `pocketmine\player\Player`, `pocketmine\command\Command`).
+PowerTodiumX loads PHP plugins from folders in `plugins/`. Each plugin has a `plugin.yml` manifest and PHP source under `src/`. The public PHP namespace intentionally follows PocketMine conventions (`todium\plugin\PluginBase`, `todium\event\Listener`, `todium\player\Player`, `todium\command\Command`).
 
 ## Requirements
 
@@ -15,8 +15,8 @@ Override the PHP executable with `-Dpowertodium.php=/path/to/php`.
 Register definitions during `onEnable()`. Identifiers must be namespaced (`namespace:name`), duplicate identifiers are rejected, item stack size must be 1–64 and durability must be non-negative.
 
 ```php
-use pocketmine\item\CustomItemRegistry;
-use pocketmine\block\CustomBlockRegistry;
+use todium\item\CustomItemRegistry;
+use todium\block\CustomBlockRegistry;
 
 CustomItemRegistry::register(
     "demo:power_gem",
@@ -114,11 +114,11 @@ declare(strict_types=1);
 
 namespace example\helloworld;
 
-use pocketmine\command\Command;
-use pocketmine\command\CommandSender;
-use pocketmine\event\Listener;
-use pocketmine\event\player\PlayerJoinEvent;
-use pocketmine\plugin\PluginBase;
+use todium\command\Command;
+use todium\command\CommandSender;
+use todium\event\Listener;
+use todium\event\player\PlayerJoinEvent;
+use todium\plugin\PluginBase;
 
 final class Main extends PluginBase implements Listener{
     protected function onEnable() : void{
@@ -152,7 +152,7 @@ final class Main extends PluginBase implements Listener{
 - Bedrock SimpleForm, ModalForm and CustomForm builders, `Player::sendForm()` and `PlayerFormRespondedEvent`.
 - Scoreboard sidebar API with stable fake-player identities, line/objective removal and per-viewer display.
 - Experimental protocol-2259 DDUI screen opening, typed DataStore updates and client update/close events.
-- `pocketmine\\resourcepacks\\ResourcePackAPI` to reload pack archives and inspect the loaded pack list.
+- `todium\\resourcepacks\\ResourcePackAPI` to reload pack archives and inspect the loaded pack list.
 - Logging, per-plugin data directories, server-side behavior function command dispatch and generic decoded serverbound packet event.
 
 ## Bedrock protocol receive event
@@ -161,15 +161,15 @@ Plugins may subscribe to `powertodium\\event\\protocol\\BedrockPacketReceiveEven
 
 ## Compatibility boundary
 
-This is a PocketMine-shaped compatibility subset, not the PocketMine-MP implementation and not a drop-in replacement for arbitrary PMMP 5 plugins. Full player/world APIs, all event sources, permission attachments, YAML Config, PHAR loading, async tasks, complete block/item semantics, per-world pack stacks and full Behavior Pack script/Molang execution remain incomplete. DDUI is experimental and has not yet been validated against a real Bedrock 1.26.70 client.
+This is a Todium-shaped compatibility subset, not the PocketMine-MP implementation and not a drop-in replacement for arbitrary PMMP 5 plugins. Full player/world APIs, all event sources, permission attachments, YAML Config, PHAR loading, async tasks, complete block/item semantics, per-world pack stacks and full Behavior Pack script/Molang execution remain incomplete. DDUI is experimental and has not yet been validated against a real Bedrock 1.26.70 client.
 
 
 ## Entity API
 
-The PHP runtime exposes the live entity registry through `pocketmine\\entity\\EntityAPI`:
+The PHP runtime exposes the live entity registry through `todium\\entity\\EntityAPI`:
 
 ```php
-use pocketmine\\entity\\EntityAPI;
+use todium\\entity\\EntityAPI;
 
 $id = EntityAPI::spawn("minecraft:zombie", 100, 64, 100);
 $entity = $id !== null ? EntityAPI::get($id) : null;
@@ -189,7 +189,7 @@ Entity snapshots include UUID, identifier, position, health, maxHealth, scale an
 
 The server now indexes additional Behavior Pack data resources at load time:
 
-- `loot_tables/*.json`: weighted item entries, pool rolls, bonus rolls and `set_count` item functions. Entity definitions that declare `minecraft:loot` now roll their referenced table on death and dispatch `pocketmine\\event\\entity\\EntityLootEvent` with the entity snapshot and item/count drop list. The event currently exposes calculated drops to plugins; spawning collectible item actors in the world is still pending.
+- `loot_tables/*.json`: weighted item entries, pool rolls, bonus rolls and `set_count` item functions. Entity definitions that declare `minecraft:loot` now roll their referenced table on death and dispatch `todium\\event\\entity\\EntityLootEvent` with the entity snapshot and item/count drop list. The event currently exposes calculated drops to plugins; spawning collectible item actors in the world is still pending.
 - `recipes/*.json`: shaped and shapeless recipe definitions; 2×2/3×3 shaped matching (including offsets and mirroring) and shapeless ingredient matching.
 - `trading/*.json` or `trading_tables/*.json`: tier/trade JSON is retained for integrations.
 - Script modules declared in `manifest.json` and JavaScript files under `scripts/` are validated, bounded and indexed.
@@ -205,10 +205,10 @@ Entity component identifiers for movement and physical attributes are also recog
 
 ## Villager trade runtime
 
-Behavior Pack trade tables under `trading/` or `trading_tables/` are loaded into the server trade registry. PHP plugins can open a server-authoritative session and query/execute offers through `pocketmine\entity\VillagerTradeAPI`:
+Behavior Pack trade tables under `trading/` or `trading_tables/` are loaded into the server trade registry. PHP plugins can open a server-authoritative session and query/execute offers through `todium\entity\VillagerTradeAPI`:
 
 ```php
-use pocketmine\entity\VillagerTradeAPI;
+use todium\entity\VillagerTradeAPI;
 
 VillagerTradeAPI::open($player, $villagerUuid, "PowerTodiumDemo:farmer", 0);
 $offers = VillagerTradeAPI::getOffers($player);

@@ -3,11 +3,11 @@ declare(strict_types=1);
 
 namespace example\helloworld;
 
-use pocketmine\command\Command;
-use pocketmine\command\CommandSender;
-use pocketmine\event\Listener;
-use pocketmine\event\player\PlayerJoinEvent;
-use pocketmine\plugin\PluginBase;
+use todium\command\Command;
+use todium\command\CommandSender;
+use todium\event\Listener;
+use todium\event\player\PlayerJoinEvent;
+use todium\plugin\PluginBase;
 
 final class Main extends PluginBase implements Listener{
     protected function onEnable() : void{

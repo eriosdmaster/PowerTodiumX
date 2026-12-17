@@ -64,7 +64,7 @@ The AI and spawn controllers are testable runtime foundations, but they are not 
 
 ## PHP plugin API
 
-PHP is the intended high-level plugin language. The loader reads plugin.yml, resolves hard dependencies, creates per-plugin data directories, starts a PHP CLI worker, and provides a PocketMine-shaped API in the pocketmine namespaces. Implemented areas include PluginBase lifecycle hooks, typed event listeners, basic commands, player wrappers, permissions checks, logging and repeating/delayed tasks.
+PHP is the intended high-level plugin language. The loader reads plugin.yml, resolves hard dependencies, creates per-plugin data directories, starts a PHP CLI worker, and provides a Todium-shaped API in the todium namespaces. Implemented areas include PluginBase lifecycle hooks, typed event listeners, basic commands, player wrappers, permissions checks, logging and repeating/delayed tasks.
 
 The PHP worker runs as a separate process and communicates with Java over line-delimited JSON RPC. This is a process boundary, not a security sandbox: plugins execute with the server process user's operating-system permissions. Install only trusted PHP code.
 
@@ -85,6 +85,6 @@ Not yet implemented: persistent world storage, natural terrain generation, playe
 
 ## Custom content and behavior functions
 
-PHP plugins can register custom definitions with `pocketmine\\item\\CustomItemRegistry` and `pocketmine\\block\\CustomBlockRegistry`. The server assigns item runtime IDs after the vanilla palette, includes custom items in the item registry and creative inventory, appends custom block states to StartGame and chunk palettes, and applies custom block solidity to collision checks. See [docs/plugins-php.md](docs/plugins-php.md) and [the CustomContent example](examples/plugins/CustomContent).
+PHP plugins can register custom definitions with `todium\\item\\CustomItemRegistry` and `todium\\block\\CustomBlockRegistry`. The server assigns item runtime IDs after the vanilla palette, includes custom items in the item registry and creative inventory, appends custom block states to StartGame and chunk palettes, and applies custom block solidity to collision checks. See [docs/plugins-php.md](docs/plugins-php.md) and [the CustomContent example](examples/plugins/CustomContent).
 
 Behavior packs are indexed for `items/`, `blocks/` and `functions/`. The runtime executes a bounded `.mcfunction` subset (`say`, `give`, `setblock`, `tp` and nested `function` calls). Try [the sample pack](examples/behavior_packs/PowerTodiumDemo) with `--behavior-packs=examples/behavior_packs`, then run `function powertodiumdemo:welcome` in the console. Behavior pack archive transfer is supported, but Molang, JavaScript script execution, the full vanilla command syntax and complete vanilla component semantics are not implemented yet.

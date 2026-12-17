@@ -12,7 +12,7 @@ namespace {
         if(!($reply["ok"]??false)) throw new \RuntimeException($reply["error"]??"Host API call failed"); return $reply["value"]??null;
     }
 }
-namespace pocketmine\form {
+namespace todium\form {
     interface Form extends \JsonSerializable {}
     final class SimpleForm implements Form {
         private array $buttons=[];
@@ -52,7 +52,7 @@ namespace pocketmine\form {
         public function jsonSerialize():array{return ["type"=>"custom_form","title"=>$this->title,"content"=>$this->elements];}
     }
 }
-namespace pocketmine\scoreboard {
+namespace todium\scoreboard {
     final class ScoreboardAPI {
         public static function set(string $objective,string $entry,int $score):void {
             \ptx_call("scoreboard.set",["objective"=>$objective,"entry"=>$entry,"score"=>$score]);
@@ -60,8 +60,8 @@ namespace pocketmine\scoreboard {
         public static function display(string $player,string $objective):void {
             \ptx_call("scoreboard.display",["name"=>$player,"objective"=>$objective]);
         }
-        public static function clear(\pocketmine\player\Player|string $player):void {
-            \ptx_call("scoreboard.clear",["name"=>$player instanceof \pocketmine\player\Player?$player->getName():$player]);
+        public static function clear(\todium\player\Player|string $player):void {
+            \ptx_call("scoreboard.clear",["name"=>$player instanceof \todium\player\Player?$player->getName():$player]);
         }
         public static function removeLine(string $objective,string $entry):void {
             \ptx_call("scoreboard.remove",["objective"=>$objective,"entry"=>$entry]);
@@ -71,7 +71,7 @@ namespace pocketmine\scoreboard {
         }
     }
 }
-namespace pocketmine\resourcepacks {
+namespace todium\resourcepacks {
     final class ResourcePackAPI {
         public static function reload():int {
             return (int)\ptx_call("resourcepacks.reload");
@@ -82,7 +82,7 @@ namespace pocketmine\resourcepacks {
         }
     }
 }
-namespace pocketmine\entity {
+namespace todium\entity {
     final class EntityAPI {
         public static function spawn(string $identifier,float $x,float $y,float $z):?string {
             $id=\ptx_call("entity.spawn",["identifier"=>$identifier,"x"=>$x,"y"=>$y,"z"=>$z]);
@@ -108,24 +108,24 @@ namespace pocketmine\entity {
         }
     }
 }
-namespace pocketmine\entity {
+namespace todium\entity {
     final class VillagerTradeAPI {
-        public static function open(\pocketmine\player\Player $player,string $villagerId,string $table,int $tier=0):bool {
+        public static function open(\todium\player\Player $player,string $villagerId,string $table,int $tier=0):bool {
             return (bool)\ptx_call("villager.trade.open",["name"=>$player->getName(),"villagerId"=>$villagerId,"table"=>$table,"tier"=>$tier]);
         }
-        public static function getOffers(\pocketmine\player\Player $player):array {
+        public static function getOffers(\todium\player\Player $player):array {
             $offers=\ptx_call("villager.trade.offers",["name"=>$player->getName()]);
             return is_array($offers)?$offers:[];
         }
-        public static function execute(\pocketmine\player\Player $player,string $villagerId,int $offer):bool {
+        public static function execute(\todium\player\Player $player,string $villagerId,int $offer):bool {
             return (bool)\ptx_call("villager.trade.execute",["name"=>$player->getName(),"villagerId"=>$villagerId,"offer"=>$offer]);
         }
-        public static function close(\pocketmine\player\Player $player):void {
+        public static function close(\todium\player\Player $player):void {
             \ptx_call("villager.trade.close",["name"=>$player->getName()]);
         }
     }
 }
-namespace pocketmine\inventory {
+namespace todium\inventory {
     final class ContainerAPI {
         public static function create(int $size=27):?string {
             $hex=bin2hex(random_bytes(16));
@@ -133,37 +133,37 @@ namespace pocketmine\inventory {
             $result=\ptx_call("container.create",["id"=>$id,"size"=>$size]);
             return is_string($result)?$result:null;
         }
-        public static function deposit(\pocketmine\player\Player $player,string $container,int $playerSlot,int $containerSlot,int $amount,int $revision):bool {
+        public static function deposit(\todium\player\Player $player,string $container,int $playerSlot,int $containerSlot,int $amount,int $revision):bool {
             return (bool)\ptx_call("container.transfer",["name"=>$player->getName(),"container"=>$container,"playerSlot"=>$playerSlot,"containerSlot"=>$containerSlot,"amount"=>$amount,"revision"=>$revision]);
         }
-        public static function open(\pocketmine\player\Player $player,string $container,int $windowId=1):bool {
+        public static function open(\todium\player\Player $player,string $container,int $windowId=1):bool {
             return (bool)\ptx_call("container.open",["name"=>$player->getName(),"id"=>$container,"windowId"=>$windowId]);
         }
-        public static function openVirtual(\pocketmine\player\Player $player,string $container,int $windowId=1,string $title=""):bool {
+        public static function openVirtual(\todium\player\Player $player,string $container,int $windowId=1,string $title=""):bool {
             return (bool)\ptx_call("container.openVirtual",["name"=>$player->getName(),"id"=>$container,"windowId"=>$windowId,"title"=>$title]);
         }
-        public static function closeVirtual(\pocketmine\player\Player $player,int $windowId):void {
+        public static function closeVirtual(\todium\player\Player $player,int $windowId):void {
             \ptx_call("container.closeVirtual",["name"=>$player->getName(),"windowId"=>$windowId]);
         }
-        public static function closeWindow(\pocketmine\player\Player $player,int $windowId):bool {
+        public static function closeWindow(\todium\player\Player $player,int $windowId):bool {
             return (bool)\ptx_call("container.closeWindow",["name"=>$player->getName(),"windowId"=>$windowId]);
         }
         public static function close(string $container):bool {
             return (bool)\ptx_call("container.close",["id"=>$container]);
         }
-        public static function withdraw(\pocketmine\player\Player $player,string $container,int $playerSlot,int $containerSlot,int $amount,int $revision):bool {
+        public static function withdraw(\todium\player\Player $player,string $container,int $playerSlot,int $containerSlot,int $amount,int $revision):bool {
             return (bool)\ptx_call("container.withdraw",["name"=>$player->getName(),"container"=>$container,"playerSlot"=>$playerSlot,"containerSlot"=>$containerSlot,"amount"=>$amount,"revision"=>$revision]);
         }
     }
 }
-namespace pocketmine\crafting {
+namespace todium\crafting {
     final class CraftingAPI {
-        public static function craft(\pocketmine\player\Player $player,string $recipe):bool {
+        public static function craft(\todium\player\Player $player,string $recipe):bool {
             return (bool)\ptx_call("crafting.craft",["name"=>$player->getName(),"recipe"=>$recipe]);
         }
     }
 }
-namespace pocketmine\item {
+namespace todium\item {
     final class CustomItemRegistry {
         public static function register(string $identifier,string $displayName,int $maxStackSize=64,int $maxDamage=0,array $components=[]):bool {
             return (bool)\ptx_call("items.register",[
@@ -174,7 +174,7 @@ namespace pocketmine\item {
         public static function count():int { return (int)\ptx_call("items.count"); }
     }
 }
-namespace pocketmine\block {
+namespace todium\block {
     final class CustomBlockRegistry {
         public static function register(string $identifier,string $displayName,float $hardness=1.0,float $resistance=1.0,
                                          bool $solid=true,bool $transparent=false,array $states=[]):bool {
@@ -186,13 +186,13 @@ namespace pocketmine\block {
         public static function count():int { return (int)\ptx_call("blocks.count"); }
     }
 }
-namespace pocketmine\event {
+namespace todium\event {
     class Event { public function __construct(protected array $data=[]){} public function getData():array{return $this->data;} }
     interface Listener {}
     interface Cancellable { public function isCancelled():bool; public function cancel():void; }
     class CancellableEvent extends Event implements Cancellable { private bool $cancelled=false; public function isCancelled():bool{return $this->cancelled;} public function cancel():void{$this->cancelled=true;} }
 }
-namespace pocketmine\command {
+namespace todium\command {
     class CommandSender {
         public function __construct(protected array $data=[]){}
         public function getName():string{return (string)($this->data["name"]??"Console");}
@@ -207,7 +207,7 @@ namespace pocketmine\command {
         public function getPermission():?string{return $this->permission;}
     }
 }
-namespace pocketmine\player {
+namespace todium\player {
         class PlayerInventory {
         public function __construct(private string $playerName){}
         public function addItem(string $identifier,int $count=1,int $damage=0):bool {
@@ -224,7 +224,7 @@ namespace pocketmine\player {
             return is_array($items)?$items:[];
         }
     }
-class Player extends \pocketmine\command\CommandSender {
+class Player extends \todium\command\CommandSender {
         public function getXuid():string{return (string)($this->data["xuid"]??"");}
         public function getUniqueId():string{return (string)($this->data["uuid"]??"");}
         public function getWorldName():string{return (string)($this->data["world"]??"");}
@@ -233,7 +233,7 @@ class Player extends \pocketmine\command\CommandSender {
         public function getInventory():PlayerInventory{return new PlayerInventory($this->getName());}
         public function teleport(array $position):bool{return (bool)\ptx_call("player.teleport",["name"=>$this->getName(),"position"=>$position]);}
         public function kick(string $reason):void{\ptx_call("player.kick",["name"=>$this->getName(),"reason"=>$reason]);}
-        public function sendForm(\pocketmine\form\Form|array $form,?int $formId=null):int {
+        public function sendForm(\todium\form\Form|array $form,?int $formId=null):int {
             static $nextFormId=1;
             $formId??=$nextFormId++;
             $data=$form instanceof \JsonSerializable?$form->jsonSerialize():$form;
@@ -250,34 +250,34 @@ class Player extends \pocketmine\command\CommandSender {
         }
     }
 }
-namespace pocketmine\event\player {
-    class PlayerEvent extends \pocketmine\event\Event { public function getPlayer():\pocketmine\player\Player{return new \pocketmine\player\Player($this->data["player"]??[]);} }
+namespace todium\event\player {
+    class PlayerEvent extends \todium\event\Event { public function getPlayer():\todium\player\Player{return new \todium\player\Player($this->data["player"]??[]);} }
     class PlayerJoinEvent extends PlayerEvent { public function getJoinMessage():string{return (string)($this->data["joinMessage"]??"");} public function setJoinMessage(string $m):void{$this->data["joinMessage"]=$m;} }
     class PlayerQuitEvent extends PlayerEvent {}
-    class PlayerChatEvent extends \pocketmine\event\CancellableEvent {
-        public function getPlayer():\pocketmine\player\Player{return new \pocketmine\player\Player($this->data["player"]??[]);}
+    class PlayerChatEvent extends \todium\event\CancellableEvent {
+        public function getPlayer():\todium\player\Player{return new \todium\player\Player($this->data["player"]??[]);}
         public function getMessage():string{return (string)($this->data["message"]??"");}
         public function setMessage(string $m):void{$this->data["message"]=$m;}
     }
 }
-namespace pocketmine\event\block {
-    class BlockEvent extends \pocketmine\event\Event {
+namespace todium\event\block {
+    class BlockEvent extends \todium\event\Event {
         public function getBlock():array{return $this->data["block"]??[];}
-        public function getPlayer():\pocketmine\player\Player{return new \pocketmine\player\Player($this->data["player"]??[]);}
+        public function getPlayer():\todium\player\Player{return new \todium\player\Player($this->data["player"]??[]);}
     }
-    class BlockBreakEvent extends BlockEvent implements \pocketmine\event\Cancellable {
+    class BlockBreakEvent extends BlockEvent implements \todium\event\Cancellable {
         private bool $cancelled=false;
         public function isCancelled():bool{return $this->cancelled;}
         public function cancel():void{$this->cancelled=true;}
     }
-    class BlockPlaceEvent extends BlockEvent implements \pocketmine\event\Cancellable {
+    class BlockPlaceEvent extends BlockEvent implements \todium\event\Cancellable {
         private bool $cancelled=false;
         public function isCancelled():bool{return $this->cancelled;}
         public function cancel():void{$this->cancelled=true;}
     }
 }
-namespace pocketmine\event\player {
-    class PlayerMoveEvent extends PlayerEvent implements \pocketmine\event\Cancellable {
+namespace todium\event\player {
+    class PlayerMoveEvent extends PlayerEvent implements \todium\event\Cancellable {
         private bool $cancelled=false;
         public function isCancelled():bool{return $this->cancelled;}
         public function cancel():void{$this->cancelled=true;}
@@ -286,13 +286,13 @@ namespace pocketmine\event\player {
     }
     class PlayerTeleportEvent extends PlayerMoveEvent {}
 }
-namespace pocketmine\event\player {
+namespace todium\event\player {
     class PlayerFormRespondedEvent extends PlayerEvent {
         public function getFormId():int{return (int)($this->data["formId"]??-1);}
         public function getResponse():mixed{$value=$this->data["response"]??null;if(!is_string($value))return $value;$decoded=json_decode($value,true);return json_last_error()===JSON_ERROR_NONE?$decoded:null;}
     }
 }
-namespace pocketmine\event\player {
+namespace todium\event\player {
     class PlayerDataDrivenScreenUpdateEvent extends PlayerEvent {
         public function getVariableName():string{return (string)($this->data["variableName"]??"");}
         public function getValue():mixed{return $this->data["value"]??null;}
@@ -303,24 +303,24 @@ namespace pocketmine\event\player {
         public function getReason():string{return (string)($this->data["reason"]??"");}
     }
 }
-namespace pocketmine\event\player {
+namespace todium\event\player {
     class PlayerDeathEvent extends PlayerEvent {}
 }
-namespace pocketmine\event\entity {
-    class EntityEvent extends \pocketmine\event\Event { public function getEntity():array{return $this->data["entity"]??[];} }
+namespace todium\event\entity {
+    class EntityEvent extends \todium\event\Event { public function getEntity():array{return $this->data["entity"]??[];} }
     class EntitySpawnEvent extends EntityEvent {}
     class EntityLootEvent extends EntityEvent { public function getDrops():array{return $this->data["drops"]??[];} }
-    class EntityDamageEvent extends \pocketmine\event\CancellableEvent {
+    class EntityDamageEvent extends \todium\event\CancellableEvent {
         public function getEntity():array{return $this->data["entity"]??[];}
         public function getFinalDamage():float{return (float)($this->data["damage"]??0);}
         public function getCause():string{return (string)($this->data["cause"]??"custom");}
     }
 }
-namespace pocketmine\event\server {
-    class ServerStartedEvent extends \pocketmine\event\Event {}
-    class ServerStopEvent extends \pocketmine\event\Event {}
+namespace todium\event\server {
+    class ServerStartedEvent extends \todium\event\Event {}
+    class ServerStopEvent extends \todium\event\Event {}
 }
-namespace pocketmine\plugin {
+namespace todium\plugin {
     class PluginDescription {
         public function __construct(private array $data){}
         public function getName():string{return (string)$this->data["name"];}
@@ -350,12 +350,12 @@ namespace pocketmine\plugin {
     }
     class PluginManager {
         private array $listeners=[];
-        public function registerEvents(\pocketmine\event\Listener $listener,PluginBase $plugin):void{
+        public function registerEvents(\todium\event\Listener $listener,PluginBase $plugin):void{
             foreach((new \ReflectionObject($listener))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method){
                 if($method->isStatic()||$method->getNumberOfParameters()<1)continue;
                 $type=$method->getParameters()[0]->getType();
                 if(!$type instanceof \ReflectionNamedType||$type->isBuiltin())continue;
-                $event=$type->getName();if(!is_a($event,\pocketmine\event\Event::class,true))continue;
+                $event=$type->getName();if(!is_a($event,\todium\event\Event::class,true))continue;
                 $this->listeners[$event][]=[$listener,$method->getName()];
                 \ptx_call("events.register",["plugin"=>$plugin->getName(),"event"=>$event,"method"=>$method->getName()]);
             }
@@ -365,7 +365,7 @@ namespace pocketmine\plugin {
         public function __ptxDispatch(string $event,array $data):void{
             foreach($this->listeners[$event]??[] as [$listener,$method]){
                 $instance=new $event($data);$listener->$method($instance);
-                if($instance instanceof \pocketmine\event\Cancellable)\ptx_call("events.cancelled",["event"=>$event,"cancelled"=>$instance->isCancelled()]);
+                if($instance instanceof \todium\event\Cancellable)\ptx_call("events.cancelled",["event"=>$event,"cancelled"=>$instance->isCancelled()]);
             }
         }
     }
@@ -377,8 +377,8 @@ namespace pocketmine\plugin {
         public function getName():string{return (string)\ptx_call("server.name");}
         public function getVersion():string{return (string)\ptx_call("server.version");}
         public function getOnlinePlayers():array{return \ptx_call("server.onlinePlayers")??[];}
-        public function getPlayerExact(string $name):?\pocketmine\player\Player{$p=\ptx_call("server.getPlayer",["name"=>$name]);return is_array($p)?new \pocketmine\player\Player($p):null;}
-        public function dispatchCommand(\pocketmine\command\CommandSender $sender,string $command):bool{return (bool)\ptx_call("server.dispatchCommand",["sender"=>$sender->getName(),"command"=>$command]);}
+        public function getPlayerExact(string $name):?\todium\player\Player{$p=\ptx_call("server.getPlayer",["name"=>$name]);return is_array($p)?new \todium\player\Player($p):null;}
+        public function dispatchCommand(\todium\command\CommandSender $sender,string $command):bool{return (bool)\ptx_call("server.dispatchCommand",["sender"=>$sender->getName(),"command"=>$command]);}
     }
     abstract class PluginBase {
         private bool $enabled=false;private string $name="";private string $dataFolder="";
@@ -392,7 +392,7 @@ namespace pocketmine\plugin {
         final public function __ptxDisable():void{if($this->enabled)$this->onDisable();$this->enabled=false;$this->scheduler->cancelAllTasks();}
         final public function __ptxTick(int $tick):void{$this->scheduler->__ptxTick($tick);}
         protected function onLoad():void{} protected function onEnable():void{} protected function onDisable():void{}
-        public function onCommand(\pocketmine\command\CommandSender $sender,\pocketmine\command\Command $command,string $label,array $args):bool{return false;}
+        public function onCommand(\todium\command\CommandSender $sender,\todium\command\Command $command,string $label,array $args):bool{return false;}
         final public function isEnabled():bool{return $this->enabled;} final public function isDisabled():bool{return !$this->enabled;}
         final public function getName():string{return $this->name;} final public function getDescription():PluginDescription{return $this->description;}
         final public function getDataFolder():string{return $this->dataFolder;} final public function getLogger():PluginLogger{return $this->logger;}
@@ -407,7 +407,7 @@ namespace {
             $root=rtrim((string)$meta["path"],DIRECTORY_SEPARATOR);$src=$root.DIRECTORY_SEPARATOR."src";
             if(is_dir($src)){ $it=new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src,\FilesystemIterator::SKIP_DOTS));foreach($it as $file)if($file->isFile()&&strtolower($file->getExtension())==="php")require_once $file->getPathname(); }
             $class=(string)$meta["main"];if(!class_exists($class))throw new \RuntimeException("Main class not found: ".$class);
-            $plugin=new $class();if(!$plugin instanceof \pocketmine\plugin\PluginBase)throw new \RuntimeException("Main class must extend pocketmine\\plugin\\PluginBase");
+            $plugin=new $class();if(!$plugin instanceof \todium\plugin\PluginBase)throw new \RuntimeException("Main class must extend todium\\plugin\\PluginBase");
             $plugin->__ptxInit($meta,(string)$meta["dataFolder"]);$plugins[strtolower($plugin->getName())]=$plugin;$GLOBALS["ptx_plugins"]=$plugins;$plugin->__ptxEnable();
             ptx_write(["type"=>"plugin_loaded","name"=>$plugin->getName()]);
         }catch(\Throwable $e){ptx_write(["type"=>"plugin_error","name"=>$meta["name"]??"unknown","error"=>$e->getMessage()]);}
@@ -416,8 +416,8 @@ namespace {
     while(($line=fgets(STDIN))!==false){
         $id=null;
         try{$msg=json_decode($line,true,512,JSON_THROW_ON_ERROR);$id=$msg["id"]??null;$action=$msg["action"]??"";
-            if($action==="dispatch_event"){\pocketmine\plugin\Server::getInstance()->getPluginManager()->__ptxDispatch((string)$msg["event"],$msg["data"]??[]);ptx_write(["type"=>"result","id"=>$id,"ok"=>true,"value"=>null]);}
-            elseif($action==="dispatch_command"){$senderData=$msg["sender"]??[];$sender=(($senderData["type"]??"")==="player")?new \pocketmine\player\Player($senderData):new \pocketmine\command\CommandSender($senderData);$command=new \pocketmine\command\Command((string)$msg["name"]);$handled=false;foreach($plugins as $plugin){if(isset($msg["owner"])&&strtolower($plugin->getName())!==strtolower((string)$msg["owner"]))continue;if($plugin->onCommand($sender,$command,(string)$msg["name"],$msg["args"]??[])){$handled=true;break;}}ptx_write(["type"=>"result","id"=>$id,"ok"=>true,"value"=>$handled]);}
+            if($action==="dispatch_event"){\todium\plugin\Server::getInstance()->getPluginManager()->__ptxDispatch((string)$msg["event"],$msg["data"]??[]);ptx_write(["type"=>"result","id"=>$id,"ok"=>true,"value"=>null]);}
+            elseif($action==="dispatch_command"){$senderData=$msg["sender"]??[];$sender=(($senderData["type"]??"")==="player")?new \todium\player\Player($senderData):new \todium\command\CommandSender($senderData);$command=new \todium\command\Command((string)$msg["name"]);$handled=false;foreach($plugins as $plugin){if(isset($msg["owner"])&&strtolower($plugin->getName())!==strtolower((string)$msg["owner"]))continue;if($plugin->onCommand($sender,$command,(string)$msg["name"],$msg["args"]??[])){$handled=true;break;}}ptx_write(["type"=>"result","id"=>$id,"ok"=>true,"value"=>$handled]);}
             elseif($action==="tick"){foreach($plugins as $plugin)$plugin->__ptxTick((int)$msg["tick"]);ptx_write(["type"=>"result","id"=>$id,"ok"=>true,"value"=>null]);}
             elseif($action==="shutdown"){foreach(array_reverse($plugins) as $plugin)$plugin->__ptxDisable();ptx_write(["type"=>"result","id"=>$id,"ok"=>true,"value"=>null]);break;}
             else ptx_write(["type"=>"result","id"=>$id,"ok"=>false,"error"=>"Unknown action"]);

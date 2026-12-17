@@ -3,13 +3,13 @@ declare(strict_types=1);
 
 namespace example\customcontent;
 
-use pocketmine\command\Command;
-use pocketmine\command\CommandSender;
-use pocketmine\event\Listener;
-use pocketmine\player\Player;
-use pocketmine\plugin\PluginBase;
-use pocketmine\item\CustomItemRegistry;
-use pocketmine\block\CustomBlockRegistry;
+use todium\command\Command;
+use todium\command\CommandSender;
+use todium\event\Listener;
+use todium\player\Player;
+use todium\plugin\PluginBase;
+use todium\item\CustomItemRegistry;
+use todium\block\CustomBlockRegistry;
 
 final class Main extends PluginBase implements Listener{
     protected function onEnable() : void{

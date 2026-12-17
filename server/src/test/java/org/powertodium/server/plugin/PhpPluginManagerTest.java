@@ -33,11 +33,11 @@ class PhpPluginManagerTest {
             <?php
             declare(strict_types=1);
             namespace test\\sample;
-            use pocketmine\\plugin\\PluginBase;
-            use pocketmine\\event\\Listener;
-            use pocketmine\\event\\player\\PlayerJoinEvent;
-            use pocketmine\\command\\Command;
-            use pocketmine\\command\\CommandSender;
+            use todium\\plugin\\PluginBase;
+            use todium\\event\\Listener;
+            use todium\\event\\player\\PlayerJoinEvent;
+            use todium\\command\\Command;
+            use todium\\command\\CommandSender;
             final class Main extends PluginBase implements Listener{
                 protected function onEnable(): void{
                     $this->getServer()->getPluginManager()->registerEvents($this,$this);
@@ -54,8 +54,8 @@ class PhpPluginManagerTest {
 
         try(PhpPluginManager manager=new PhpPluginManager(temp.resolve("plugin_data"))){
             assertEquals(List.of("Hello"),manager.load(plugins));
-            assertTrue(manager.eventSubscriptions().containsKey("pocketmine\\event\\player\\PlayerJoinEvent"));
-            manager.dispatchEvent("pocketmine\\event\\player\\PlayerJoinEvent",
+            assertTrue(manager.eventSubscriptions().containsKey("todium\\event\\player\\PlayerJoinEvent"));
+            manager.dispatchEvent("todium\\event\\player\\PlayerJoinEvent",
                     Map.of("player",Map.of("name","Steve","type","player","op",false)));
             assertTrue(manager.dispatchCommand("hello",Map.of("name","Steve","type","player","op",false),List.of()));
             manager.tick();

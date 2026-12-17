@@ -35,7 +35,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
 
-/** PocketMine-shaped PHP plugin loader and live gameplay bridge. */
+/** Todium-shaped PHP plugin loader and live gameplay bridge. */
 public final class PhpPluginManager implements AutoCloseable {
     private static final Logger LOG=Logger.getLogger("PowerTodiumX/Plugins");
     private static final ObjectMapper JSON=new ObjectMapper();
@@ -291,7 +291,7 @@ public final class PhpPluginManager implements AutoCloseable {
         payload.put("variableName",update.getVariableName());
         payload.put("value",update.getData());
         payload.put("valueType",update.getType()==null?"":update.getType().name());
-        dispatchEvent("pocketmine\\event\\player\\PlayerDataDrivenScreenUpdateEvent",payload);
+        dispatchEvent("todium\\event\\player\\PlayerDataDrivenScreenUpdateEvent",payload);
     }
     public void dispatchDataDrivenClosed(UUID playerId,int formId,String reason)throws Exception{
         GameplayRuntime.PlayerSession player=gameplay==null?null:gameplay.player(playerId);
@@ -300,7 +300,7 @@ public final class PhpPluginManager implements AutoCloseable {
         payload.put("player",JSON.convertValue(playerNode(player),Map.class));
         payload.put("formId",formId);
         payload.put("reason",reason==null?"":reason);
-        dispatchEvent("pocketmine\\event\\player\\PlayerDataDrivenScreenClosedEvent",payload);
+        dispatchEvent("todium\\event\\player\\PlayerDataDrivenScreenClosedEvent",payload);
     }
     private JsonNode sendForm(JsonNode args){
         if(services==null||gameplay==null)return JSON.getNodeFactory().numberNode(-1);
@@ -423,7 +423,7 @@ public final class PhpPluginManager implements AutoCloseable {
         payload.put("formId",form.id());
         payload.put("response",response);
         payload.put("cancelReason",packet.getFormCancelReason()==null?null:packet.getFormCancelReason().map(Enum::name).orElse(null));
-        dispatchEvent("pocketmine\\event\\player\\PlayerFormRespondedEvent",payload);
+        dispatchEvent("todium\\event\\player\\PlayerFormRespondedEvent",payload);
     }
     public void dispatchEvent(String eventClass,Map<String,Object> payload)throws Exception{
         if(runtime!=null&&eventSubscriptions.containsKey(eventClass))runtime.dispatchEvent(eventClass,JSON.valueToTree(payload),tick);
