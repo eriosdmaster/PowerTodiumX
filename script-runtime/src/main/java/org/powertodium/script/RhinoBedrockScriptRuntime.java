@@ -47,6 +47,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default void clearWorldDynamicProperties(){}
         default WorldClockSnapshot worldClockState(String name){return null;}
         default boolean saveWorldClockState(String name,long time,boolean paused){return false;}
+        default void retainWorldClockStates(Set<String> names){}
         void log(String level, String message);
     }
     public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
@@ -1099,6 +1100,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 for(Function listener:List.copyOf(startup))try{listener.call(cx,scope,scope,new Object[]{event});}catch(Exception e){log("ERROR","startup subscriber failed: "+e.getMessage());}
             }finally{Context.exit();}
         }
+        host.retainWorldClockStates(worldClocks.keySet());
         emitEvent("world.load",Map.of());
     }
 
