@@ -14,6 +14,7 @@ import org.cloudburstmc.protocol.bedrock.data.payload.inventory.net.ItemStackReq
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ItemStackRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ItemStackResponsePacket;
+import org.powertodium.server.entity.GameplayEntityWorldAccess;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -30,11 +31,13 @@ public final class BedrockItemStackRequestHandler {
     private final UUID playerId;
     private final Consumer<BedrockPacket> sender;
     private final GameplayServices services;
+    private final GameplayEntityWorldAccess entityWorld;
 
 
-    public BedrockItemStackRequestHandler(GameplayRuntime gameplay,UUID playerId,Consumer<BedrockPacket> sender){this(gameplay,null,playerId,sender);}
-    public BedrockItemStackRequestHandler(GameplayRuntime gameplay,GameplayServices services,UUID playerId,Consumer<BedrockPacket> sender){
-        this.gameplay=Objects.requireNonNull(gameplay);this.services=services;this.playerId=Objects.requireNonNull(playerId);
+    public BedrockItemStackRequestHandler(GameplayRuntime gameplay,UUID playerId,Consumer<BedrockPacket> sender){this(gameplay,null,null,playerId,sender);}
+    public BedrockItemStackRequestHandler(GameplayRuntime gameplay,GameplayServices services,UUID playerId,Consumer<BedrockPacket> sender){this(gameplay,services,null,playerId,sender);}
+    public BedrockItemStackRequestHandler(GameplayRuntime gameplay,GameplayServices services,GameplayEntityWorldAccess entityWorld,UUID playerId,Consumer<BedrockPacket> sender){
+        this.gameplay=Objects.requireNonNull(gameplay);this.services=services;this.entityWorld=entityWorld;this.playerId=Objects.requireNonNull(playerId);
         this.sender=sender==null?packet->{}:sender;
     }
 
@@ -47,6 +50,7 @@ public final class BedrockItemStackRequestHandler {
             LinkedHashMap<FullContainerName,LinkedHashSet<Integer>> touched=new LinkedHashMap<>();
             boolean accepted=player!=null&&request.getActions()!=null&&request.getActions().length>0;
             boolean crafted=false;
+            List<GameplayRuntime.ItemStack> dropped=new ArrayList<>();
             List<ItemStackResponseContainerInfo> containerResponse=null;
             if(accepted){
                 for(var action:request.getActions()){
@@ -138,6 +142,14 @@ public final class BedrockItemStackRequestHandler {
                             GameplayRuntime.ItemStack value=working.get(from);
                             if(value==null||value.count()<amount){accepted=false;break;}
                             working.set(from,value.withCount(value.count()-amount));touch(touched,source,from);
+                        }else if(type.equals("DROP")){
+                            if(source==null||entityWorld==null){accepted=false;break;}
+                            int from=inventoryIndex(source),amount=readInt(action,"getAmount",1);
+                            if(from<0||amount<1||!validPlayerStack(source,player,from)){accepted=false;break;}
+                            GameplayRuntime.ItemStack value=working.get(from);
+                            if(value==null||value.count()<amount){accepted=false;break;}
+                            dropped.add(value.withCount(amount));
+                            working.set(from,value.withCount(value.count()-amount));touch(touched,source,from);
                         }else if(type.equals("CRAFT_RECIPE")||type.equals("CRAFT_RECIPE_AUTO")){
                             if(services==null){accepted=false;break;}
                             int recipeNetworkId=readInt(action,"getRecipeNetworkId",-1);
@@ -153,6 +165,7 @@ public final class BedrockItemStackRequestHandler {
                 }
             }
             if(accepted&&containerResponse==null&&!crafted)accepted=gameplay.replaceInventory(playerId,working);
+            if(accepted&&entityWorld!=null)for(GameplayRuntime.ItemStack drop:dropped)entityWorld.dropItemStack(playerId,drop);
             List<ItemStackResponseContainerInfo> containers=accepted?(containerResponse!=null?containerResponse:buildResponseContainers(touched,working)):List.of();
             responsePacket.getResponses().add(new ItemStackResponseInfo(
                     accepted?ItemStackNetResult.SUCCESS:ItemStackNetResult.ERROR,
