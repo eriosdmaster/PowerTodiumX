@@ -46,6 +46,10 @@ public final class EntityRuntime {
         if(actor.instance().definition().events().containsKey(event))
             actor.instance().triggerEvent(event,random,action->world.executeAction(actor,action));
     }
+    public boolean despawn(UUID id,EntityWorldAccess world){
+        EntityActor actor=entities.remove(id);if(actor==null)return false;
+        world.entityDespawned(actor);return true;
+    }
     public boolean remove(UUID id,EntityWorldAccess world){EntityActor removed=entities.remove(id);if(removed==null)return false;world.entityRemoved(removed);return true;}
     public List<EntityActor> entities(){return List.copyOf(entities.values());}
     public EntityActor entity(UUID id){return entities.get(id);}
@@ -58,7 +62,7 @@ public final class EntityRuntime {
     }
     private void tickActor(EntityActor actor,EntityWorldAccess world){
         for(String event:actor.instance().tickBehaviorEvents())trigger(actor,event,world);
-        if(world.shouldDespawn(actor)){trigger(actor,"minecraft:entity_despawn",world);remove(actor.id(),world);return;}
+        if(world.shouldDespawn(actor)){trigger(actor,"minecraft:entity_despawn",world);despawn(actor.id(),world);return;}
         Map<String,com.fasterxml.jackson.databind.JsonNode> components=actor.instance().components();
         boolean hunts=components.containsKey("minecraft:behavior.nearest_attackable_target")||components.containsKey("minecraft:behavior.melee_attack");
         boolean looks=components.containsKey("minecraft:behavior.look_at_player");
