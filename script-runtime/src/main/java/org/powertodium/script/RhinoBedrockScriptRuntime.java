@@ -45,9 +45,6 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         context.setLanguageVersion(Context.VERSION_ES6);
         context.setClassShutter(name -> false);
         scope = context.initSafeStandardObjects(null, true);
-        defineFunction("console.log", args -> log("INFO", join(args)));
-        defineFunction("console.warn", args -> log("WARN", join(args)));
-        defineFunction("console.error", args -> log("ERROR", join(args)));
         Scriptable console = object();
         put(console, "log", function(args -> { log("INFO", join(args)); return Undefined.instance; }));
         put(console, "warn", function(args -> { log("WARN", join(args)); return Undefined.instance; }));
