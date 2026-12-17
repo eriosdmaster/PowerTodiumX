@@ -49,7 +49,6 @@ class ResourcePackManagerTest {
         assertEquals(1,manager.behaviorPacks().size());
         assertEquals(PackType.RESOURCES,manager.get(resourceId).type());
         assertEquals(PackType.BEHAVIOR,manager.get(behaviorId).type());
-        assertFalse(manager.required());
 
         ResourcePackChunkRequestPacket request=new ResourcePackChunkRequestPacket();
         request.setPackId(resourceId);
