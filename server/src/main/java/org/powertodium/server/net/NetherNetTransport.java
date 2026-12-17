@@ -473,7 +473,8 @@ public final class NetherNetTransport implements AutoCloseable {
                             private long chunkKey(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
                             @Override public void channelActive(ChannelHandlerContext ctx)throws Exception{
                                 packetDispatcher.register(ResourcePackClientResponsePacket.class,packet->new ResourcePackClientResponsePacketHandler(value->{try{handleResourcePackResponse(ctx,value);}catch(Exception e){throw new IllegalStateException(e);}}).handle(packet));
-                                packetDispatcher.register(ResourcePackChunkRequestPacket.class,packet->{try{handleResourcePackChunkRequest(ctx,packet);}catch(Exception e){throw new IllegalStateException(e);}});\n                                packetDispatcher.register(ModalFormResponsePacket.class,packet->new ModalFormResponsePacketHandler(value->{if(sessionId!=null)try{plugins.dispatchFormResponse(sessionId,value);}catch(Exception e){LOG.log(Level.WARNING,"Could not dispatch form response",e);}}).handle(packet));
+                                packetDispatcher.register(ResourcePackChunkRequestPacket.class,packet->{try{handleResourcePackChunkRequest(ctx,packet);}catch(Exception e){throw new IllegalStateException(e);}});
+                                packetDispatcher.register(ModalFormResponsePacket.class,packet->new ModalFormResponsePacketHandler(value->{if(sessionId!=null)try{plugins.dispatchFormResponse(sessionId,value);}catch(Exception e){LOG.log(Level.WARNING,"Could not dispatch form response",e);}}).handle(packet));
                                 packetDispatcher.register(ServerboundDataStorePacket.class,packet->{
                                     if(sessionId!=null){
                                         var update=dataDrivenUi.clientUpdate(sessionId,packet);
