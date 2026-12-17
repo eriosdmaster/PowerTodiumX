@@ -346,6 +346,7 @@ public final class PowerTodiumServer {
                         @Override public boolean saveWorldClockState(String name,long time,boolean paused) {
                             return world.setWorldClockState(name,time,paused);
                         }
+                        @Override public void retainWorldClockStates(java.util.Set<String> names) { world.retainWorldClockStates(names); }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
                             try {
                                 var session=gameplay.player(java.util.UUID.fromString(player.id()));
