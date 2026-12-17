@@ -30,6 +30,7 @@ public final class EntityInstance {
     private int ageTicks;
     private int timerRemaining = -1;
     private int ageableRemaining = -1;
+    private final Set<Integer> activeEnvironmentTriggers = new LinkedHashSet<>();
 
     EntityInstance(EntityDefinition definition, EntityComponentRegistry componentRegistry) {
         this.definition = definition;
@@ -85,6 +86,22 @@ public final class EntityInstance {
                 if (timer.path("looping").asBoolean(false)) timerRemaining = durationTicks(timer.path("time"), 20);
             }
         } else timerRemaining = -1;
+        JsonNode sensor = activeComponents.get("minecraft:environment_sensor");
+        JsonNode triggers = sensor == null ? null : sensor.path("triggers");
+        if (triggers != null && triggers.isArray()) {
+            Set<Integer> nowActive = new LinkedHashSet<>();
+            for (int i=0;i<triggers.size();i++) {
+                JsonNode trigger=triggers.get(i);
+                if (!matchesFilters(trigger.path("filters"))) continue;
+                nowActive.add(i);
+                if (!activeEnvironmentTriggers.contains(i)) {
+                    String event=eventName(trigger.path("event"));
+                    if(event!=null&&definition.events().containsKey(event))fired.add(event);
+                }
+            }
+            activeEnvironmentTriggers.clear();
+            activeEnvironmentTriggers.addAll(nowActive);
+        } else activeEnvironmentTriggers.clear();
         JsonNode ageable = activeComponents.get("minecraft:ageable");
         if (ageable != null && ageable.isObject()) {
             ageTicks++;
