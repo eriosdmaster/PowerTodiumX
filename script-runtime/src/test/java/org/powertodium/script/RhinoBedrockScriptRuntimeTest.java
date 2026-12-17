@@ -59,7 +59,7 @@ final class RhinoBedrockScriptRuntimeTest {
         try {
             Path script=temp.resolve("vectors.js");
             Files.writeString(script, """
-                import { Vector3, Vector2, EntityDamageCause, Difficulty, WeatherType } from "@minecraft/server";
+                import { Vector3, Vector2, EntityDamageCause, EntityHealCause, EntityComponentTypes, BlockComponentTypes, Difficulty, WeatherType, world } from "@minecraft/server";
                 const a = {x: 1, y: 2, z: 3};
                 const b = {x: 4, y: 5, z: 6};
                 const cross = Vector3.cross(a, b);
@@ -72,6 +72,15 @@ final class RhinoBedrockScriptRuntimeTest {
                 if (sum2.x !== 6 || sum2.y !== 8) throw new Error("Vector2.add failed");
                 if (EntityDamageCause.entityAttack !== "entityAttack") throw new Error("EntityDamageCause export failed");
                 if (Difficulty.Hard !== "Hard" || WeatherType.Thunder !== "Thunder") throw new Error("Enum export failed");
+                if (EntityHealCause.Heal !== "Heal") throw new Error("EntityHealCause export failed");
+                if (EntityComponentTypes.Health !== "minecraft:health") throw new Error("EntityComponentTypes export failed");
+                if (BlockComponentTypes.FluidContainer !== "minecraft:fluid_container") throw new Error("BlockComponentTypes export failed");
+                world.setAbsoluteTime(48000);
+                if (world.getDay() !== 2 || world.getTimeOfDay() !== 0) throw new Error("World absolute time failed");
+                world.setTimeOfDay(1200);
+                if (world.getTimeOfDay() !== 1200) throw new Error("World time of day failed");
+                world.setDynamicProperties({ "test:count": 7, "test:enabled": true });
+                if (world.getDynamicProperty("test:count") !== 7 || world.getDynamicProperty("test:enabled") !== true) throw new Error("Bulk dynamic properties failed");
                 """);
             runtime.loadModule(script);
         } finally {
