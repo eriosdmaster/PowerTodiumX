@@ -21,6 +21,8 @@ import org.cloudburstmc.protocol.bedrock.packet.ItemStackRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ChatPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ServerboundRequestOnlineMusicPlaybackPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundOnlineMusicPlaybackResponsePacket;
+import org.cloudburstmc.protocol.bedrock.packet.ClientboundMusicPlaybackFailurePacket;
+import org.cloudburstmc.protocol.bedrock.data.payload.audio.MusicPlaybackFailureEntry;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerToggleArmorVisibilityRequestPacket;
 import org.cloudburstmc.protocol.bedrock.data.payload.audio.MusicPlaybackState;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryContentPacket;
@@ -370,8 +372,12 @@ public final class NetherNetTransport implements AutoCloseable {
                                     ClientboundOnlineMusicPlaybackResponsePacket response=new ClientboundOnlineMusicPlaybackResponsePacket();
                                     response.setRequestId(packet.getRequestId());response.setState(MusicPlaybackState.NOT_FOUND);
                                     response.setSharedMetadata("");response.setPlaybackContent("");
-                                    try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(response));}
-                                    catch(Exception e){LOG.log(Level.WARNING,"Could not reject unsupported online music request",e);}
+                                    ClientboundMusicPlaybackFailurePacket failure=new ClientboundMusicPlaybackFailurePacket();
+                                    failure.getFailures().add(new MusicPlaybackFailureEntry(MusicPlaybackState.NOT_FOUND,"No online music catalog is configured."));
+                                    try{
+                                        ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(response));
+                                        ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(failure));
+                                    }catch(Exception e){LOG.log(Level.WARNING,"Could not reject unsupported online music request",e);}
                                 });
                                 packetDispatcher.register(ChatPacket.class,packet->handleSignedChat(ctx,sessionId,packet));
 
