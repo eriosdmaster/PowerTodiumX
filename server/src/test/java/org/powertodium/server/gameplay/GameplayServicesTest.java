@@ -31,6 +31,46 @@ class GameplayServicesTest {
         assertEquals(3,chest.get(4).count());
         assertFalse(services.withdraw(player,chest.id(),1,4,1,1));
     }
+    @Test void normalAndVirtualContainerWindowsTrackTheirViewers(){
+        var game=new GameplayRuntime(new World(),null,null);UUID player=UUID.randomUUID();
+        game.join(player,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        var services=new GameplayServices(game);var chest=services.createContainer(UUID.randomUUID(),27);
+        int[] opened={0},updated={0},closed={0},virtualOpened={0},virtualClosed={0};
+        services.setContainerWindowSink(new GameplayServices.ContainerWindowSink(){
+            public void open(UUID p,int w,GameplayServices.Container c){opened[0]++;}
+            public void update(UUID p,int w,GameplayServices.Container c){updated[0]++;}
+            public void close(UUID p,int w){closed[0]++;}
+        });
+        services.setVirtualContainerSink(new GameplayServices.VirtualContainerSink(){
+            public void open(UUID p,int w,String title,GameplayServices.Container c){virtualOpened[0]++;}
+            public void close(UUID p,int w){virtualClosed[0]++;}
+        });
+        assertTrue(services.openContainer(player,chest.id(),7));
+        assertSame(chest,services.containerForWindow(player,7));
+        game.addItem(player,new GameplayRuntime.ItemStack("minecraft:stone",4,0));
+        assertTrue(services.transfer(player,chest.id(),0,0,2,0));
+        assertEquals(1,opened[0]);assertEquals(1,updated[0]);
+        assertTrue(services.closeWindow(player,7));assertEquals(1,closed[0]);
+        assertNull(services.containerForWindow(player,7));
+        assertTrue(services.openVirtualContainer(player,chest.id(),8,"Trade"));
+        assertSame(chest,services.virtualContainerForPlayer(player));
+        assertEquals(1,virtualOpened[0]);
+        services.closeVirtualContainer(player,8);
+        assertEquals(1,virtualClosed[0]);assertNull(services.virtualContainerForPlayer(player));
+    }
+
+    @Test void containerSwapAndRemovalAreRevisionChecked(){
+        var game=new GameplayRuntime(new World(),null,null);UUID player=UUID.randomUUID();
+        game.join(player,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        var services=new GameplayServices(game);var chest=services.createContainer(UUID.randomUUID(),9);
+        game.addItem(player,new GameplayRuntime.ItemStack("minecraft:stone",5,0));
+        assertTrue(services.transfer(player,chest.id(),0,0,5,0));
+        assertTrue(services.swapPlayerContainerSlots(player,chest.id(),1,0,1));
+        assertEquals("minecraft:stone",game.player(player).inventory().get(1).identifier());
+        assertTrue(services.removeFromContainer(chest.id(),0,1,2));
+        assertFalse(services.removeFromContainer(chest.id(),0,1,2));
+    }
+
     @Test void craftingConsumesOnlyWhenOutputFits(){
         var game=new GameplayRuntime(new World(),null,null);UUID player=UUID.randomUUID();
         game.join(player,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
