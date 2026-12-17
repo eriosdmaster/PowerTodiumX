@@ -24,7 +24,7 @@ public final class DataDrivenUiManager {
     }
 
     public boolean open(UUID player, String screenId, int formId, int dataInstanceId, Map<String, ?> initialValues) {
-        if (player == null || screenId == null || !screenId.matches("[a-zA-Z0-9_.:/-]{1,256}") || formId < 0 || dataInstanceId < 0) return false;
+        if (player == null || screenId == null || !screenId.matches("[a-zA-Z0-9_.:/-]{1,256}") || screenId.contains("..") || formId < 0 || dataInstanceId < 0) return false;
         Screen screen = new Screen(screenId, formId, dataInstanceId, new ConcurrentHashMap<>());
         screens.put(player, screen);
         ClientboundDataDrivenUIShowScreenPacket show = new ClientboundDataDrivenUIShowScreenPacket();
