@@ -53,6 +53,7 @@ public final class EntityRuntime {
         for(EntityActor actor:dead){trigger(actor,"minecraft:entity_die",world);dropLoot(actor,world);remove(actor.id(),world);}
     }
     private void tickActor(EntityActor actor,EntityWorldAccess world){
+        for(String event:actor.instance().tickBehaviorEvents())trigger(actor,event,world);
         Map<String,com.fasterxml.jackson.databind.JsonNode> components=actor.instance().components();
         boolean hunts=components.containsKey("minecraft:behavior.nearest_attackable_target")||components.containsKey("minecraft:behavior.melee_attack");
         boolean looks=components.containsKey("minecraft:behavior.look_at_player");
