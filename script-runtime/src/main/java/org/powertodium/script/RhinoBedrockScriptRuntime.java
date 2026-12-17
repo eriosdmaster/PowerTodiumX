@@ -27,6 +27,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean teleportPlayer(Player player,double x,double y,double z){return false;}
         default boolean setPlayerHealth(Player player,double health){return false;}
         default boolean givePlayerItem(Player player,String typeId,int amount){return false;}
+        default boolean setPlayerSlot(Player player,int slot,String typeId,int amount){return false;}
+        default boolean removePlayerItem(Player player,String typeId,int amount){return false;}
         default List<Item> playerInventory(Player player){return List.of();}
         void log(String level, String message);
     }
@@ -240,7 +242,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 put(health,"setCurrentValue",function(values -> values.length>0&&host.damageEntity(entity.id(),entity.health()-Context.toNumber(values[0]),"script")));
                 return health;
             }
-            if(component.equals("minecraft:inventory")&&entity.player())return inventoryComponent(entity.id());
+            if(component.equals("minecraft:inventory")&&entity.player()){Player p=host.players().stream().filter(value->value.id().equals(entity.id())).findFirst().orElse(null);return p==null?null:inventoryComponent(p);}
             return null;
         }));
         put(wrapped,"getComponents",function(args -> {Scriptable a=Context.getCurrentContext().newArray(scope,0);Object h=ScriptableObject.getProperty(wrapped,"getComponent");return a;}));
@@ -252,10 +254,46 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return wrapped;
     }
 
-    private Scriptable inventoryComponent(String playerId) {
+    private Scriptable inventoryComponent(Player player) {
         Scriptable component=object();
-        put(component,"container",object());
+        Scriptable container=object();
+        put(container,"size",36);
+        put(container,"emptySlotsCount",36-host.playerInventory(player).size());
+        put(container,"getItem",function(args -> {
+            if(args.length==0)return null;int slot=(int)Context.toNumber(args[0]);
+            Item item=host.playerInventory(player).stream().filter(value->value.slot()==slot).findFirst().orElse(null);
+            return item==null?null:itemStack(item.typeId(),item.amount());
+        }));
+        put(container,"setItem",function(args -> {
+            if(args.length<2||!(args[1] instanceof Scriptable stack))return false;
+            int slot=(int)Context.toNumber(args[0]);String type=stringOption(stack,"typeId");int amount=(int)numberOption(stack,"amount",1);
+            return host.setPlayerSlot(player,slot,type,amount);
+        }));
+        put(container,"addItem",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable stack))return null;
+            String type=stringOption(stack,"typeId");int amount=(int)numberOption(stack,"amount",1);
+            return host.givePlayerItem(player,type,amount)?null:args[0];
+        }));
+        put(container,"removeItem",function(args -> {
+            if(args.length<2)return false;int slot=(int)Context.toNumber(args[0]);int amount=(int)Context.toNumber(args[1]);
+            Item item=host.playerInventory(player).stream().filter(value->value.slot()==slot).findFirst().orElse(null);
+            return item!=null&&host.removePlayerItem(player,item.typeId(),Math.min(amount,item.amount()));
+        }));
+        put(container,"contains",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable stack))return false;
+            String type=stringOption(stack,"typeId");int amount=(int)numberOption(stack,"amount",1);
+            return host.playerInventory(player).stream().filter(item->item.typeId().equals(type)).mapToInt(Item::amount).sum()>=amount;
+        }));
+        put(container,"emptySlotsCount",36-host.playerInventory(player).size());
+        put(component,"container",container);
         return component;
+    }
+
+    private Scriptable itemStack(String typeId,int amount) {
+        Scriptable stack=object();put(stack,"typeId",typeId);put(stack,"amount",amount);put(stack,"isStackable",true);
+        put(stack,"maxAmount",64);put(stack,"clone",function(args -> itemStack(typeId,amount)));
+        put(stack,"getComponent",function(args -> null));
+        return stack;
     }
 
     private Scriptable vector(double x,double y,double z){Scriptable v=object();put(v,"x",x);put(v,"y",y);put(v,"z",z);return v;}
@@ -306,7 +344,27 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             put(wrapped, "id", player.id());
             put(wrapped, "typeId", "minecraft:player");
             put(wrapped, "isValid", true);
-            put(wrapped, "sendMessage", function(args -> {
+            Entity snapshot=host.entities("minecraft:overworld").stream().filter(e->e.player()&&e.id().equals(player.id())).findFirst().orElse(null);
+            put(wrapped,"location",snapshot==null?vector(0,0,0):vector(snapshot.x(),snapshot.y(),snapshot.z()));
+            put(wrapped,"nameTag",player.name());
+            put(wrapped,"getComponent",function(args -> {
+                if(args.length==0)return null;String component=Context.toString(args[0]);
+                if(component.equals("minecraft:health")||component.equals("health")){
+                    Scriptable health=object();double current=snapshot==null?20:snapshot.health();
+                    put(health,"currentValue",current);put(health,"effectiveMax",20);put(health,"defaultValue",20);
+                    put(health,"setCurrentValue",function(values -> values.length>0&&host.setPlayerHealth(player,Context.toNumber(values[0]))));
+                    return health;
+                }
+                if(component.equals("minecraft:inventory")||component.equals("inventory"))return inventoryComponent(player);
+                return null;
+            }));
+            put(wrapped,"getComponents",function(args -> {Scriptable a=Context.getCurrentContext().newArray(scope,0);a.put(0,a,ScriptableObject.getProperty(wrapped,"getComponent"));return a;}));
+            put(wrapped,"hasComponent",function(args -> args.length>0&&(Context.toString(args[0]).contains("health")||Context.toString(args[0]).contains("inventory"))));
+            put(wrapped,"teleport",function(args -> {
+                if(args.length==0||!(args[0] instanceof Scriptable pos))return false;
+                return host.teleportPlayer(player,coord(pos,"x"),coord(pos,"y"),coord(pos,"z"));
+            }));
+            put(wrapped,"sendMessage", function(args -> {
                 player.sendMessage(args.length == 0 ? "" : Context.toString(args[0]));
                 return Undefined.instance;
             }));
