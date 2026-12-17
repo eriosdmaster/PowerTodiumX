@@ -161,6 +161,7 @@ public final class PowerTodiumServer {
                             }).toList();
                         }
                         @Override public void runCommand(String command) { behaviorCommands.accept(command); }
+                        @Override public void runPlayerCommand(RhinoBedrockScriptRuntime.Player player,String command) { behaviorCommands.execute(command,player.name()); }
                         @Override public void log(String level, String message) {
                             LOG.log(level.equals("ERROR") ? Level.SEVERE : level.equals("WARN") ? Level.WARNING : Level.INFO,
                                     "[Behavior JS] " + message);
