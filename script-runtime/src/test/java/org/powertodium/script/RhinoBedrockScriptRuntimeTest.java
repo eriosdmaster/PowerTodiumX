@@ -99,12 +99,15 @@ final class RhinoBedrockScriptRuntimeTest {
             Path script=temp.resolve("job.js");
             Files.writeString(script, """
                 import { system } from "@minecraft/server";
-                function* work() {
-                    yield;
-                    yield;
-                    console.log("job-complete");
-                }
-                system.runJob(work());
+                let steps = 0;
+                const work = {
+                    next() {
+                        steps++;
+                        if (steps === 3) console.log("job-complete");
+                        return { done: steps >= 3, value: steps };
+                    }
+                };
+                system.runJob(work);
                 """);
             runtime.loadModule(script);
             runtime.tick(1);
