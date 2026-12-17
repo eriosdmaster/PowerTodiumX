@@ -372,19 +372,11 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private Scriptable wrapClock(ClockState state) {
         Scriptable clock=object();
         put(clock,"name",state.name);
-        ((ScriptableObject)clock).defineProperty("time",function(args -> state.time),function(args -> {
-            if(args.length==0)throw new IllegalArgumentException("World clock time is required");
-            setClockTime(state,(long)Context.toNumber(args[0]),true);return Undefined.instance;
-        }),ScriptableObject.EMPTY);
-        ((ScriptableObject)clock).defineProperty("isPaused",function(args -> state.paused),function(args -> {
-            if(args.length==0)throw new IllegalArgumentException("isPaused requires a boolean");
-            boolean next=Context.toBoolean(args[0]);if(next!=state.paused){
-                state.paused=next;
-                emitClockEvent(next?"afterEvents.worldClockOnPaused":"afterEvents.worldClockOnResumed",Map.of("clock",clockEventValue(state)));
-            }
-            return Undefined.instance;
-        }),ScriptableObject.EMPTY);
-        ((ScriptableObject)clock).defineProperty("timeMarkers",function(args -> clockMarkers(state)),null,ScriptableObject.EMPTY);
+        ((ScriptableObject)clock).defineProperty("time",() -> state.time,value -> setClockTime(state,(long)Context.toNumber(value),true),ScriptableObject.EMPTY);
+        ((ScriptableObject)clock).defineProperty("isPaused",() -> state.paused,value -> {
+            boolean next=Context.toBoolean(value);if(next!=state.paused){state.paused=next;emitClockEvent(next?"afterEvents.worldClockOnPaused":"afterEvents.worldClockOnResumed",Map.of("clock",clockEventValue(state)));}
+        },ScriptableObject.EMPTY);
+        ((ScriptableObject)clock).defineProperty("timeMarkers",() -> clockMarkers(state),null,ScriptableObject.EMPTY);
         put(clock,"addTimeMarker",function(args -> {
             if(args.length==0||!(args[0] instanceof Scriptable options))throw new IllegalArgumentException("addTimeMarker requires TimeMarkerOptions");
             ClockMarker marker=readClockMarker(options);
