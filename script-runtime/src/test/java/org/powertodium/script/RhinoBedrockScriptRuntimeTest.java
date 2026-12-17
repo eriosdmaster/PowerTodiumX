@@ -129,9 +129,13 @@ final class RhinoBedrockScriptRuntimeTest {
                 "entity-1","minecraft:zombie",4,65,-2,12,20,false,List.of("undead","monster"),List.of("boss"),
                 Map.of("minecraft:movement",Map.of("value",0.25),"minecraft:fire_immune",Map.of()),
                 Map.of("minecraft:health",20.0),List.of("minecraft:adult","todium:elite"),1.5,0.8,2.1,Map.of("todium:level",5));
+        Map<String,Object> entityProperties=new java.util.LinkedHashMap<>(entity.properties());
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
             @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) { return List.of(entity); }
+            @Override public Object entityProperty(String id,String propertyId) { return entityProperties.get(propertyId); }
+            @Override public boolean setEntityProperty(String id,String propertyId,Object value) { entityProperties.put(propertyId,value);return true; }
+            @Override public List<String> entityPropertyIds(String id) { return new java.util.ArrayList<>(entityProperties.keySet()); }
             @Override public void runCommand(String command) {}
             @Override public void log(String level,String message) {}
         });
