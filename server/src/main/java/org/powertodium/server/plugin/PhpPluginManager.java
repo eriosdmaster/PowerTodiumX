@@ -277,6 +277,24 @@ public final class PhpPluginManager implements AutoCloseable {
         if(runtime!=null&&eventSubscriptions.containsKey(eventClass))runtime.dispatchEvent(eventClass,JSON.valueToTree(payload),tick);
         return currentEventCancelled;
     }
+    public void dispatchFormResponse(UUID playerId,ModalFormResponsePacket packet)throws Exception{
+        if(gameplay==null||services==null||playerId==null||packet==null)return;
+        GameplayServices.Form form=services.consumeFormResponse(playerId,packet.getFormID());
+        if(form==null)return;
+        GameplayRuntime.PlayerSession player=gameplay.player(playerId);
+        if(player==null)return;
+        Object response=null;
+        String raw=packet.getJsonResponse();
+        if(raw!=null&&!raw.isBlank()&&!raw.equals("null")){
+            try{response=JSON.readTree(raw);}catch(IOException e){LOG.warning("Rejected malformed form response from "+player.name()+": "+e.getMessage());return;}
+        }
+        Map<String,Object> payload=new LinkedHashMap<>();
+        payload.put("player",JSON.convertValue(playerNode(player),Map.class));
+        payload.put("formId",form.id());
+        payload.put("response",response);
+        payload.put("cancelReason",packet.getFormCancelReason()==null?null:packet.getFormCancelReason().map(Enum::name).orElse(null));
+        dispatchEvent("pocketmine\\event\\player\\PlayerFormRespondedEvent",payload);
+    }
     public void dispatchEvent(String eventClass,Map<String,Object> payload)throws Exception{
         if(runtime!=null&&eventSubscriptions.containsKey(eventClass))runtime.dispatchEvent(eventClass,JSON.valueToTree(payload),tick);
     }
