@@ -2,6 +2,9 @@ package org.powertodium.protocol;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+import java.util.stream.Collectors;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class BedrockProtocol2259Test {
@@ -27,5 +30,29 @@ class BedrockProtocol2259Test {
             assertFalse(definition.packetClass().isBlank());
             previous = definition.id();
         }
+    }
+
+    @Test
+    void registersEveryProtocol2259PacketWithItsOfficialIdAndDirection() {
+        Map<Integer, BedrockCodecCatalog.Entry> byId =
+                BedrockProtocol2259.packetDefinitions().stream()
+                        .collect(Collectors.toMap(BedrockCodecCatalog.Entry::id, entry -> entry));
+
+        assertPacket(byId, 361, "ChatPacket", "BOTH");
+        assertPacket(byId, 362, "ServerboundRequestOnlineMusicPlaybackPacket", "SERVER");
+        assertPacket(byId, 363, "ClientboundOnlineMusicPlaybackResponsePacket", "CLIENT");
+        assertPacket(byId, 364, "PlayerToggleArmorVisibilityRequestPacket", "SERVER");
+        assertPacket(byId, 365, "ClientboundMusicPlaybackFailurePacket", "CLIENT");
+        assertPacket(byId, 366, "VirtualContainerOpenPacket", "CLIENT");
+        assertPacket(byId, 367, "VirtualContainerClosePacket", "BOTH");
+    }
+
+    private static void assertPacket(Map<Integer, BedrockCodecCatalog.Entry> byId,
+                                     int id, String simpleName, String recipient) {
+        var definition = byId.get(id);
+        assertNotNull(definition, "Missing packet ID " + id);
+        assertTrue(definition.packetClass().endsWith("." + simpleName),
+                "Unexpected packet class for ID " + id + ": " + definition.packetClass());
+        assertEquals(recipient, definition.recipient(), "Wrong direction for packet ID " + id);
     }
 }
