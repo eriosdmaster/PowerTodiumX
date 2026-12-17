@@ -22,6 +22,7 @@ import org.cloudburstmc.protocol.bedrock.data.payload.pack.PackIdVersion;
 import org.cloudburstmc.protocol.bedrock.packet.*;
 import org.cloudburstmc.protocol.common.util.OptionalBoolean;
 import org.powertodium.data.BedrockRuntimeRegistries;
+import org.powertodium.protocol.BedrockCodecPacketEncoder;
 import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import java.util.HashMap;
