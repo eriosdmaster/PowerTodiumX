@@ -85,6 +85,20 @@ final class Main extends PluginBase implements Listener{
 - Logging and per-plugin data directories.
 - Java host hooks for event dispatch, command dispatch and scheduler ticks.
 
+## Bedrock protocol receive event
+
+Plugins may subscribe to the server's generic decoded-packet event:
+
+- Event name: `powertodium\\event\\protocol\\BedrockPacketReceiveEvent`
+- `protocol`: negotiated Bedrock protocol number (2259).
+- `gameVersion`: protocol profile game version.
+- `packetId`: numeric packet identifier from the selected codec.
+- `packetClass`: fully qualified decoded Cloudburst packet class.
+- `direction`: `SERVERBOUND`.
+- `player`: authenticated player name, XUID and session UUID when available.
+
+The event is cancellable. Cancelling it prevents the packet from reaching the built-in packet dispatcher. This is useful for packet auditing, custom validation and blocking unsupported client actions. It does **not** mean the server implements the packet's vanilla gameplay behavior, and the event intentionally exposes metadata rather than arbitrary Java packet objects to the PHP process.
+
 ## Compatibility boundary
 
 This is a PocketMine-shaped compatibility layer, not the PocketMine-MP implementation and not yet a drop-in replacement for every PMMP plugin. The current NetherNet transport does not yet expose a complete player/session/world API. Consequently online-player enumeration, player lookup, actual player message delivery/teleport/kick, world access, inventory, forms, blocks, items, permissions attachments, full Config/YAML handling, plugin phar loading, async tasks and many PMMP events are not implemented. Those methods must not be treated as live gameplay functionality until the matching server subsystems are connected.
