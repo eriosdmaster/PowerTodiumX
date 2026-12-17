@@ -343,9 +343,20 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(component.equals("minecraft:inventory")&&entity.player()){Player p=host.players().stream().filter(value->value.id().equals(entity.id())).findFirst().orElse(null);return p==null?null:inventoryComponent(p);}
             return null;
         }));
-        put(wrapped,"getComponents",function(args -> {Scriptable a=Context.getCurrentContext().newArray(scope,0);Object h=ScriptableObject.getProperty(wrapped,"getComponent");return a;}));
+        put(wrapped,"getComponents",function(args -> {
+            Scriptable a=Context.getCurrentContext().newArray(scope,0);int i=0;
+            Function getter=(Function)ScriptableObject.getProperty(wrapped,"getComponent");
+            for(String component:entity.player()?List.of("minecraft:health","minecraft:inventory"):List.of("minecraft:health")){
+                Object value=getter.call(Context.getCurrentContext(),scope,wrapped,new Object[]{component});
+                if(value!=null&&value!=Undefined.instance)a.put(i++,a,value);
+            }
+            return a;
+        }));
         put(wrapped,"getComponentGroups",function(args -> Context.getCurrentContext().newArray(scope,0)));
-        put(wrapped,"hasComponent",function(args -> args.length>0&&ScriptableObject.getProperty(wrapped,"getComponent")!=null));
+        put(wrapped,"hasComponent",function(args -> {
+            if(args.length==0)return false;String component=Context.toString(args[0]);
+            return component.equals("health")||component.equals("minecraft:health")||entity.player()&&(component.equals("inventory")||component.equals("minecraft:inventory"));
+        }));
         put(wrapped,"applyDamage",function(args -> args.length>0&&host.damageEntity(entity.id(),Context.toNumber(args[0]),"entity_attack")));
         put(wrapped,"kill",function(args -> host.damageEntity(entity.id(),entity.health()+entity.maxHealth(),"override")));
         put(wrapped,"teleport",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable pos))return false;return host.teleportPlayer(new Player(){public String name(){return entity.id();}public String id(){return entity.id();}public void sendMessage(String m){}},coord(pos,"x"),coord(pos,"y"),coord(pos,"z"));}));
