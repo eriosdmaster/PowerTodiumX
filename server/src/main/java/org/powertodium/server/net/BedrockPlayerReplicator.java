@@ -2,6 +2,7 @@ package org.powertodium.server.net;
 
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.actor.ActorDataMap;
+import org.cloudburstmc.protocol.bedrock.data.actor.ActorFlags;
 import org.cloudburstmc.protocol.bedrock.data.command.CommandPermissionLevel;
 import org.cloudburstmc.protocol.bedrock.data.payload.abilities.SerializedAbilitiesData;
 import org.cloudburstmc.protocol.bedrock.data.*;
@@ -62,6 +63,13 @@ public final class BedrockPlayerReplicator {
             PlayerListPacket list=new PlayerListPacket();PlayerListRemoveEntry entry=new PlayerListRemoveEntry();
             entry.setUuid(removed.id());list.getEntries().add(entry);sender.accept(recipient.id(),list);
         }
+    }
+
+    public synchronized void setArmorHidden(UUID playerId,boolean hidden){
+        PlayerView player=players.get(playerId);if(player==null)return;
+        ActorDataMap data=new ActorDataMap();data.setFlag(ActorFlags.HIDE_ARMOR,hidden);
+        SetActorDataPacket packet=new SetActorDataPacket();packet.setTargetRuntimeID(player.runtimeId());packet.setActorData(data);
+        for(PlayerView recipient:players.values())sender.accept(recipient.id(),packet);
     }
 
     public synchronized void updateAttributes(GameplayRuntime.PlayerSession session){

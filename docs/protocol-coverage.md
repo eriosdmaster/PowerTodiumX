@@ -10,6 +10,9 @@
 
 - NetherNet ingress, protocol negotiation, Login and encryption handshake.
 - Resource-pack info/stack response for the empty required-pack set.
+- Protocol-2259 virtual-container open/close handshake with deferred-open confirmation.
+- Armor-visibility requests update the actor HIDE_ARMOR flag.
+- Online music requests receive an explicit NOT_FOUND response when no signed online audio catalog is configured.
 - StartGame bootstrap, initial chunk stream and requested chunk radius.
 - PlayerAuthInput/MovePlayer movement validation, teleport and player action flags.
 - Verified client-data skin decoding, player-list entries, AddPlayer/RemoveActor replication, and health/hunger attribute updates.

@@ -18,6 +18,11 @@ import org.cloudburstmc.protocol.bedrock.data.ObjectiveSortOrder;
 import org.cloudburstmc.protocol.bedrock.data.ResourcePackResponse;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ItemStackRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ChatPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ServerboundRequestOnlineMusicPlaybackPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ClientboundOnlineMusicPlaybackResponsePacket;
+import org.cloudburstmc.protocol.bedrock.packet.PlayerToggleArmorVisibilityRequestPacket;
+import org.cloudburstmc.protocol.bedrock.data.payload.audio.MusicPlaybackState;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryContentPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerClosePacket;
@@ -203,6 +208,18 @@ public final class NetherNetTransport implements AutoCloseable {
         });
     }
 
+    private void handleSignedChat(ChannelHandlerContext ctx,UUID sessionId,ChatPacket packet){
+        var signed=packet.getSignedChat();
+        if(signed==null||signed.getScanText()==null||signed.getScanText().isBlank())return;
+        // ChatPacket v2259 carries Mojang-signed chat. Until the signing-key chain is verified,
+        // never relay client-provided text as an authenticated speaker.
+        LOG.warning("Rejected unverified signed chat from "+sessionId+" ("+signed.getAuthorName()+")");
+        MessageOnly body=new MessageOnly();body.setMessage("O chat assinado ainda não está habilitado neste servidor.");
+        TextPacket notice=new TextPacket();notice.setMessageType(TextPacketType.RAW);notice.setSendersXUID("");notice.setBody(body);
+        try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(notice));}
+        catch(Exception e){LOG.log(Level.WARNING,"Could not notify client about rejected signed chat",e);}
+    }
+
     private void sendPlayerPacket(UUID playerId,BedrockPacket packet){
         var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
         try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
@@ -344,6 +361,16 @@ public final class NetherNetTransport implements AutoCloseable {
                                 packetDispatcher.register(ResourcePackClientResponsePacket.class,packet->handleResourcePackResponse(ctx,packet));
                                 packetDispatcher.register(ContainerClosePacket.class,packet->{if(sessionId!=null)services.closeWindow(sessionId,packet.getContainerID());});
                                 packetDispatcher.register(VirtualContainerClosePacket.class,packet->{if(sessionId!=null)virtualContainers.handleClose(sessionId,packet);});
+                                packetDispatcher.register(PlayerToggleArmorVisibilityRequestPacket.class,packet->{if(sessionId!=null)playerReplicator.setArmorHidden(sessionId,packet.isHideArmor());});
+                                packetDispatcher.register(ServerboundRequestOnlineMusicPlaybackPacket.class,packet->{
+                                    ClientboundOnlineMusicPlaybackResponsePacket response=new ClientboundOnlineMusicPlaybackResponsePacket();
+                                    response.setRequestId(packet.getRequestId());response.setState(MusicPlaybackState.NOT_FOUND);
+                                    response.setSharedMetadata("");response.setPlaybackContent("");
+                                    try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(response));}
+                                    catch(Exception e){LOG.log(Level.WARNING,"Could not reject unsupported online music request",e);}
+                                });
+                                packetDispatcher.register(ChatPacket.class,packet->handleSignedChat(ctx,sessionId,packet));
+
 packetDispatcher.register(ItemStackRequestPacket.class,request->{
                                     if(sessionId==null)return;
                                     new org.powertodium.server.gameplay.BedrockItemStackRequestHandler(gameplay,services,sessionId,
