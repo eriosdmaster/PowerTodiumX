@@ -58,6 +58,7 @@ public final class EntityRuntime {
     }
     private void tickActor(EntityActor actor,EntityWorldAccess world){
         for(String event:actor.instance().tickBehaviorEvents())trigger(actor,event,world);
+        if(world.shouldDespawn(actor)){trigger(actor,"minecraft:entity_despawn",world);remove(actor.id(),world);return;}
         Map<String,com.fasterxml.jackson.databind.JsonNode> components=actor.instance().components();
         boolean hunts=components.containsKey("minecraft:behavior.nearest_attackable_target")||components.containsKey("minecraft:behavior.melee_attack");
         boolean looks=components.containsKey("minecraft:behavior.look_at_player");
