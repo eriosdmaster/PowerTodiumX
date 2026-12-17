@@ -151,7 +151,7 @@ public final class BedrockWorldBootstrap {
         settings.setHasConfirmedPlatformLockedContent(false);settings.setMultiplayerGameIntent(true);
         settings.setLanBroadcastIntent(false);settings.setXboxLiveBroadcastSetting(GamePublishSetting.NO_MULTI_PLAY);
         settings.setPlatformBroadcastSetting(GamePublishSetting.NO_MULTI_PLAY);settings.setCommandsEnabled(false);
-        settings.setTexturePacksRequired(false);settings.setExperiments(new Experiments());
+        settings.setTexturePacksRequired(resourcePacks!=null&&resourcePacks.required());settings.setExperiments(new Experiments());
         settings.setWereAnyExperimentsEverToggled(false);settings.setHasBonusChestEnabled(false);
         settings.setStartWithMapEnabled(false);settings.setPlayerPermissions(PlayerPermissionLevel.MEMBER);
         settings.setServerChunkTickRange(4);settings.setHasLockedBehaviorPack(false);
