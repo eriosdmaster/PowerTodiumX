@@ -95,7 +95,7 @@ final class RhinoBedrockScriptRuntimeTest {
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
             @Override public void runCommand(String command) {}
-            @Override public void log(String level,String message) {}
+            @Override public void log(String level,String message) { if(message.startsWith("marker:"))markers.incrementAndGet(); if(message.equals("paused"))paused.incrementAndGet(); }
         });
         try {
             Path script=temp.resolve("world-clocks.js");
@@ -139,7 +139,8 @@ final class RhinoBedrockScriptRuntimeTest {
             runtime.loadModule(control);
             runtime.tick(1);
             runtime.tick(2);
-            assertTrue(true);
+            assertEquals(3,markers.get());
+            assertEquals(1,paused.get());
         } finally {
             runtime.close();
         }
