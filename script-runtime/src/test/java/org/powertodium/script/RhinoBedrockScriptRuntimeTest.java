@@ -1,0 +1,53 @@
+package org.powertodium.script;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+final class RhinoBedrockScriptRuntimeTest {
+    @TempDir Path temp;
+
+    @Test void exposesVectorBlockDimensionAndTickApisAgainstHost() throws Exception {
+        AtomicInteger writes = new AtomicInteger();
+        AtomicInteger messages = new AtomicInteger();
+        RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
+            @Override public void runCommand(String command) {}
+            @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z) {
+                assertEquals("minecraft:overworld",dimension);
+                assertEquals(4,x);assertEquals(65,y);assertEquals(-2,z);
+                return new RhinoBedrockScriptRuntime.Block("minecraft:stone",1,true,false);
+            }
+            @Override public boolean setBlockAt(String dimension,int x,int y,int z,String typeId) {
+                assertEquals("minecraft:gold_block",typeId);writes.incrementAndGet();return true;
+            }
+            @Override public void log(String level,String message) { if(message.equals("tick"))messages.incrementAndGet(); }
+        });
+        try {
+            Path script=temp.resolve("main.js");
+            Files.writeString(script,\"\""
+                import { world, system, Vector3 } from "@minecraft/server";
+                const sum = Vector3.add({x: 1, y: 2, z: 3}, {x: 3, y: 4, z: 5});
+                if (sum.x !== 4 || sum.y !== 6 || sum.z !== 8) throw new Error("Vector3.add failed");
+                const dimension = world.getDimension("overworld");
+                const block = dimension.getBlock({x: 4, y: 65, z: -2});
+                if (block.typeId !== "minecraft:stone" || !block.isSolid) throw new Error("Block read failed");
+                if (!block.setType("minecraft:gold_block")) throw new Error("Block write failed");
+                system.runTimeout(() => console.log("tick"), 1);
+                \"\");
+            runtime.loadModule(script);
+            runtime.tick(1);
+            assertEquals(1,writes.get());
+            assertEquals(1,messages.get());
+        } finally {
+            runtime.close();
+        }
+    }
+}
