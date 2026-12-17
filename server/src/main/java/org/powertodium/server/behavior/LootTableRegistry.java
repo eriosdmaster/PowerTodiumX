@@ -7,7 +7,7 @@ public final class LootTableRegistry{
  public boolean contains(String id){return tables.containsKey(id);}
  public String resolveReference(String reference){
   if(reference==null||reference.isBlank())return null;
-  String normalized=reference.replace('\\\\','/').replaceAll("^/+","").replaceAll("\\.json$","");
+  String normalized=reference.replace((char)92,'/').replaceAll("^/+","").replaceAll("\\.json$","");
   if(tables.containsKey(normalized))return normalized;
   if(!normalized.contains(":")){
    String suffix=":"+normalized;

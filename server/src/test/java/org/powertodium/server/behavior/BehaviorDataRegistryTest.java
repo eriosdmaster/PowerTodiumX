@@ -15,6 +15,7 @@ class BehaviorDataRegistryTest {
         LootTableRegistry registry=new LootTableRegistry();registry.load(pack);
         var drops=registry.roll("demo:entities/zombie",new Random(4));
         assertEquals(1,drops.size());assertEquals("minecraft:rotten_flesh",drops.get(0).identifier());assertEquals(2,drops.get(0).count());
+        assertEquals("demo:entities/zombie",registry.resolveReference("loot_tables/entities/zombie.json"));
     }
     @Test void loadsShapelessRecipeAndMatchesIngredientCounts() throws Exception {
         Path pack=temp.resolve("demo");Path recipes=pack.resolve("recipes");Files.createDirectories(recipes);
