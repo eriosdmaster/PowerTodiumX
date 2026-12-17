@@ -498,7 +498,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                 if(scriptRuntime!=null)scriptRuntime.emitPlayerSpawn(sessionId.toString());
                                 gameplay.syncInventory(sessionId);gameplay.syncPlayerState(sessionId);
                                 itemStackRequests=new BedrockItemStackRequestHandler(
-                                        gameplay,services,sessionId,response->sendPlayerPacket(sessionId,response));
+                                        gameplay,services,entityWorld,sessionId,response->sendPlayerPacket(sessionId,response));
                                 gameplayPackets=new BedrockGameplayPacketAdapter(gameplay,sessionId,(name,command)->{
                                     try{
                                         BehaviorCommandDispatcher builtins=behaviorCommands;
