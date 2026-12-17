@@ -18,10 +18,13 @@ class BedrockCodecPacketRouterTest {
                 packet -> unregistered.incrementAndGet());
 
         var entries = BedrockCodecCatalog.inspect(codec);
-        assertEquals(244, router.definitionCount(),
-                "Protocol 2259 must expose all 244 packet definitions");
+        assertTrue(entries.size() >= 244,
+                "Protocol 2259 must expose at least the 244 known packet definitions");
+        assertEquals(entries.size(), router.definitionCount(),
+                "Router definition count must match the live codec registry");
         for (var entry : entries) {
             var definition = codec.getPacketDefinition(entry.id());
+            assertNotNull(definition, "Missing codec definition for packet id " + entry.id());
             BedrockPacket packet = (BedrockPacket) definition.getFactory().get();
             router.dispatch(packet);
         }
