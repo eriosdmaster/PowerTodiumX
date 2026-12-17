@@ -200,7 +200,7 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
         }
     }
     public boolean attackRuntimeEntity(long runtimeId,double damage,UUID attacker){
-        for(var entry:actorRuntimeIds.entrySet())if(entry.getValue()==runtimeId)return entities.damage(entry.getKey(),damage,this);
+        for(var entry:actorRuntimeIds.entrySet())if(entry.getValue()==runtimeId)return entities.damage(entry.getKey(),damage,this,"entity_attack");
         return false;
     }
     public void syncActors(){
