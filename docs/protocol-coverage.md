@@ -13,7 +13,7 @@
 - StartGame bootstrap, initial chunk stream and requested chunk radius.
 - PlayerAuthInput/MovePlayer movement validation, teleport and player action flags.
 - Player block break/place and server block-update broadcast.
-- Inventory slot transactions in the supported container/inventory subset.
+- InventoryTransactionPacket slot transactions and ItemStackRequest/ItemStackResponse for validated player hotbar/inventory TAKE, PLACE, SWAP, DESTROY and CONSUME operations.
 - Item-use-on-actor attack requests for runtime entities.
 - CommandRequest, hotbar/equipment selection and modal-form responses.
 - Scoreboard objective/score and modal-form request packet output.
@@ -22,7 +22,7 @@
 ## Decoded but not fully implemented
 
 The versioned codec can decode more packet classes than the server currently simulates. Remaining work includes:
-- Full ItemStackRequest/ItemStackResponse semantics, armor/offhand/cursor and every container transaction.
+- ItemStackRequest/Response now validates and applies common player-inventory actions; container-window mapping, armor/offhand/cursor, creative output, dropping, crafting and specialized recipe actions still need dedicated processors.
 - Full container open/close/content synchronization and all crafting UI/recipe-book packets.
 - Player attributes/health replication, player death/respawn, skin and metadata synchronization.
 - Entity metadata/attributes/equipment, all actor interaction modes, player combat and complete behavior-pack action coverage.

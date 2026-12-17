@@ -152,6 +152,13 @@ public final class GameplayRuntime {
         syncInventory(p);return true;
     }
 
+    /** Replaces the complete player inventory after a validated multi-action Bedrock request. */
+    public synchronized boolean replaceInventory(UUID id,List<ItemStack> contents){
+        PlayerSession p=players.get(id);if(p==null||contents==null||contents.size()!=p.inventory.length)return false;
+        for(ItemStack stack:contents)if(stack!=null&&(stack.count()<1||stack.count()>64))return false;
+        for(int i=0;i<p.inventory.length;i++)p.inventory[i]=contents.get(i);
+        syncInventory(p);return true;
+    }
     public synchronized boolean addItem(UUID id,ItemStack incoming){
         PlayerSession p=players.get(id);if(p==null||incoming==null)return false;
         ItemStack[] before=p.inventory.clone();

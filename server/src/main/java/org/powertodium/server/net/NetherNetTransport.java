@@ -17,6 +17,7 @@ import org.cloudburstmc.protocol.bedrock.data.PacketRecipient;
 import org.cloudburstmc.protocol.bedrock.data.ObjectiveSortOrder;
 import org.cloudburstmc.protocol.bedrock.data.ResourcePackResponse;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ItemStackRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestChunkRadiusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
@@ -268,6 +269,14 @@ public final class NetherNetTransport implements AutoCloseable {
                             private long chunkKey(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
                             @Override public void channelActive(ChannelHandlerContext ctx)throws Exception{
                                 packetDispatcher.register(ResourcePackClientResponsePacket.class,packet->handleResourcePackResponse(ctx,packet));
+                                packetDispatcher.register(ItemStackRequestPacket.class,request->{
+                                    if(sessionId==null)return;
+                                    new org.powertodium.server.gameplay.BedrockItemStackRequestHandler(gameplay,sessionId,
+                                            response->{
+                                                try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(response));}
+                                                catch(Exception e){LOG.log(Level.WARNING,"Could not send ItemStackResponsePacket",e);}
+                                            }).handle(request);
+                                });
                                 packetDispatcher.register(RequestChunkRadiusPacket.class,packet->handleChunkRadius(ctx,packet));
                                 LOG.info("NetherNet channel active: "+ctx.channel().remoteAddress());super.channelActive(ctx);
                             }
