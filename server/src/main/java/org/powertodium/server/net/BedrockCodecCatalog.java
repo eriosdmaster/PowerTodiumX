@@ -2,7 +2,6 @@ package org.powertodium.server.net;
 
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
-import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -35,9 +34,8 @@ public final class BedrockCodecCatalog {
             if (definition == null) {
                 continue;
             }
-            BedrockPacket packet = definition.factory().get();
-            entries.add(new Entry(id, packet.getClass().getName(),
-                    definition.recipient().name()));
+            entries.add(new Entry(id, definition.getPacketClass().getName(),
+                    definition.getRecipient().name()));
         }
         entries.sort(Comparator.comparingInt(Entry::id));
         return List.copyOf(entries);
