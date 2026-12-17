@@ -176,6 +176,13 @@ public final class GameplayServices {
     }
     private void restore(UUID playerId,List<GameplayRuntime.ItemStack> slots){for(int i=0;i<slots.size();i++)gameplay.setSlot(playerId,i,slots.get(i));}
 
+    public void createObjective(String objective) {
+        if (objective == null || objective.isBlank()) throw new IllegalArgumentException("Objective is required");
+        if (scores.putIfAbsent(objective, new ConcurrentHashMap<>()) != null)
+            throw new IllegalStateException("Objective already exists: " + objective);
+    }
+    public List<String> objectiveNames() { return scores.keySet().stream().sorted().toList(); }
+
     public void setScore(String objective,String entry,int score){
         if(objective==null||objective.isBlank()||entry==null||entry.isBlank())throw new IllegalArgumentException("Objective and entry are required");
         scores.computeIfAbsent(objective,k->new ConcurrentHashMap<>()).put(entry,score);
