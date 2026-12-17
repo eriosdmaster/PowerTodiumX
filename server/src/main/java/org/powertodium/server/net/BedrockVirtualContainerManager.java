@@ -12,7 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /** Protocol-2259 virtual-container session handshake, including deferred opens during close. */
 public final class BedrockVirtualContainerManager {
@@ -23,11 +23,11 @@ public final class BedrockVirtualContainerManager {
     }
     private final Map<UUID,State> sessions=new HashMap<>();
     private final BiConsumer<UUID,BedrockPacket> sender;
-    private final Function<org.powertodium.server.gameplay.GameplayRuntime.ItemStack,ItemData> itemEncoder;
+    private final BiFunction<org.powertodium.server.gameplay.GameplayRuntime.ItemStack,Integer,ItemData> itemEncoder;
     private final BiConsumer<UUID,Integer> closeListener;
 
     public BedrockVirtualContainerManager(BiConsumer<UUID,BedrockPacket> sender,
-            Function<org.powertodium.server.gameplay.GameplayRuntime.ItemStack,ItemData> itemEncoder,
+            BiFunction<org.powertodium.server.gameplay.GameplayRuntime.ItemStack,Integer,ItemData> itemEncoder,
             BiConsumer<UUID,Integer> closeListener){
         this.sender=sender==null?(p,packet)->{}:sender;this.itemEncoder=itemEncoder;this.closeListener=closeListener==null?(p,w)->{}:closeListener;
     }
@@ -70,7 +70,7 @@ public final class BedrockVirtualContainerManager {
         state.currentSessionId=sessionId;
         VirtualContainerOpenPacket packet=new VirtualContainerOpenPacket();
         packet.setWindowId(entry.windowId());packet.setSessionId(sessionId);packet.setTitle(entry.title());
-        for(var stack:entry.container().contents())packet.getSlots().add(itemEncoder.apply(stack));
+        for(int slot=0;slot<entry.container().size();slot++)packet.getSlots().add(itemEncoder.apply(entry.container().get(slot),entry.container().networkId(slot)));
         sender.accept(player,packet);
     }
 

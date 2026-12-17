@@ -31,7 +31,7 @@ public final class BedrockItemStackRequestHandler {
     private final UUID playerId;
     private final Consumer<BedrockPacket> sender;
     private final GameplayServices services;
-    private final AtomicInteger stackNetworkIds=new AtomicInteger(1);
+
 
     public BedrockItemStackRequestHandler(GameplayRuntime gameplay,UUID playerId,Consumer<BedrockPacket> sender){this(gameplay,null,playerId,sender);}
     public BedrockItemStackRequestHandler(GameplayRuntime gameplay,GameplayServices services,UUID playerId,Consumer<BedrockPacket> sender){
@@ -64,14 +64,15 @@ public final class BedrockItemStackRequestHandler {
                             GameplayServices.Container container=resolveWindow(windowSlot);
                             int pslot=inventoryIndex(playerSlot),cslot=windowSlot.getSlot();
                             int amount=readInt(action,"getAmount",1);
-                            if(container==null||pslot<0||cslot<0||cslot>=container.size()||amount<1){accepted=false;break;}
+                            if(container==null||pslot<0||cslot<0||cslot>=container.size()||amount<1
+                                    ||!validPlayerStack(playerSlot,player,pslot)||!validContainerStack(windowSlot,container,cslot)){accepted=false;break;}
                             accepted=fromWindow?services.withdraw(playerId,container.id(),pslot,cslot,amount,container.revision())
                                     :services.transfer(playerId,container.id(),pslot,cslot,amount,container.revision());
                             if(!accepted)break;
                             GameplayRuntime.PlayerSession updated=gameplay.player(playerId);
                             containerResponse=new ArrayList<>();
-                            containerResponse.add(responseContainer(playerSlot,updated.inventory().get(pslot),playerSlot.getSlot()));
-                            containerResponse.add(responseContainer(windowSlot,container.get(cslot),cslot));
+                            containerResponse.add(responseContainer(playerSlot,updated.inventory().get(pslot),playerSlot.getSlot(),updated.inventoryNetId(pslot)));
+                            containerResponse.add(responseContainer(windowSlot,container.get(cslot),cslot,container.networkId(cslot)));
                             break;
                         }
                         if(type.equals("SWAP")&&source!=null&&destination!=null&&(isWindow(source)||isWindow(destination))){
@@ -113,6 +114,7 @@ public final class BedrockItemStackRequestHandler {
                             if(source==null||destination==null){accepted=false;break;}
                             int from=inventoryIndex(source),to=inventoryIndex(destination);
                             int amount=readInt(action,"getAmount",1);
+                            if(from>=0&&!validPlayerStack(source,player,from)||to>=0&&!validPlayerStack(destination,player,to)){accepted=false;break;}
                             if(from<0||to<0||from==to||amount<1){accepted=false;break;}
                             GameplayRuntime.ItemStack sourceStack=working.get(from),targetStack=working.get(to);
                             if(sourceStack==null||sourceStack.count()<amount){accepted=false;break;}
@@ -124,13 +126,13 @@ public final class BedrockItemStackRequestHandler {
                         }else if(type.equals("SWAP")){
                             if(source==null||destination==null){accepted=false;break;}
                             int from=inventoryIndex(source),to=inventoryIndex(destination);
-                            if(from<0||to<0||from==to){accepted=false;break;}
+                            if(from<0||to<0||from==to||!validPlayerStack(source,player,from)||!validPlayerStack(destination,player,to)){accepted=false;break;}
                             GameplayRuntime.ItemStack value=working.get(from);working.set(from,working.get(to));working.set(to,value);
                             touch(touched,source,from);touch(touched,destination,to);
                         }else if(type.equals("DESTROY")||type.equals("CONSUME")){
                             if(source==null){accepted=false;break;}
                             int from=inventoryIndex(source),amount=readInt(action,"getAmount",1);
-                            if(from<0||amount<1){accepted=false;break;}
+                            if(from<0||amount<1||!validPlayerStack(source,player,from)){accepted=false;break;}
                             GameplayRuntime.ItemStack value=working.get(from);
                             if(value==null||value.count()<amount){accepted=false;break;}
                             working.set(from,value.withCount(value.count()-amount));touch(touched,source,from);
@@ -165,12 +167,18 @@ public final class BedrockItemStackRequestHandler {
     private static int windowId(ItemStackRequestSlotInfo slot){
         Integer id=slot.getFullContainerName().getDynamicID();return id==null?-1:id;
     }
-    private ItemStackResponseContainerInfo responseContainer(ItemStackRequestSlotInfo slot,GameplayRuntime.ItemStack stack,int networkSlot){
+    private ItemStackResponseContainerInfo responseContainer(ItemStackRequestSlotInfo slot,GameplayRuntime.ItemStack stack,int networkSlot,int netId){
         FullContainerName full=slot.getFullContainerName();
         int count=stack==null?0:stack.count(),damage=stack==null?0:stack.damage();
-        ItemStackNetId netId=new ItemStackNetId(stack==null?0:stackNetworkIds.getAndIncrement());
-        ItemStackResponseSlotInfo info=new ItemStackResponseSlotInfo(networkSlot,networkSlot,count,netId,new RedactableString("",""),damage);
+        ItemStackNetId stackNetId=new ItemStackNetId(stack==null?0:netId);
+        ItemStackResponseSlotInfo info=new ItemStackResponseSlotInfo(networkSlot,networkSlot,count,stackNetId,new RedactableString("",""),damage);
         return new ItemStackResponseContainerInfo(full.getContainerName(),List.of(info),full);
+    }
+    private static boolean validPlayerStack(ItemStackRequestSlotInfo slot,GameplayRuntime.PlayerSession player,int index){
+        return slot.getStackNetworkId()!=null&&slot.getStackNetworkId().getID()==player.inventoryNetId(index);
+    }
+    private static boolean validContainerStack(ItemStackRequestSlotInfo slot,GameplayServices.Container container,int index){
+        return slot.getStackNetworkId()!=null&&slot.getStackNetworkId().getID()==container.networkId(index);
     }
     private static boolean sameItem(GameplayRuntime.ItemStack a,GameplayRuntime.ItemStack b){
         return a.identifier().equals(b.identifier())&&a.damage()==b.damage();
@@ -205,7 +213,7 @@ public final class BedrockItemStackRequestHandler {
                 int networkSlot=type==ContainerEnumName.INVENTORY_CONTAINER?index-9:index;
                 int count=stack==null?0:stack.count(),damage=stack==null?0:stack.damage();
                 ItemStackNetId netId=new ItemStackNetId(stack==null?0:stackNetworkIds.getAndIncrement());
-                slots.add(new ItemStackResponseSlotInfo(networkSlot,networkSlot,count,netId,new RedactableString("",""),damage));
+                slots.add(new ItemStackResponseSlotInfo(networkSlot,networkSlot,count,new ItemStackNetId(stack==null?0:playerId.hashCode()),new RedactableString("",""),damage));
             }
             result.add(new ItemStackResponseContainerInfo(type,slots,full));
         }

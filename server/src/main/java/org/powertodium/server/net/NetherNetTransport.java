@@ -110,7 +110,7 @@ public final class NetherNetTransport implements AutoCloseable {
                 var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
                 InventoryContentPacket contents=new InventoryContentPacket();contents.setContainerId(windowId);
                 contents.setFullContainerName(new FullContainerName(ContainerEnumName.LEVEL_ENTITY_CONTAINER,windowId));
-                for(var stack:container.contents())contents.getSlots().add(worldBootstrap.itemDataFor(stack));
+                for(int slot=0;slot<container.size();slot++)contents.getSlots().add(worldBootstrap.itemDataFor(container.get(slot),container.networkId(slot)));
                 try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(contents));}
                 catch(Exception e){LOG.log(Level.WARNING,"Could not synchronize container "+container.id(),e);}
             }
@@ -133,11 +133,11 @@ public final class NetherNetTransport implements AutoCloseable {
             }
         });
         this.world.setPositionUpdateSink(playerReplicator::updatePosition);
-        this.world.setInventoryUpdateSink((playerId,contents)->{
+        this.world.setInventoryUpdateSink((playerId,contents,netIds)->{
             var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
             InventoryContentPacket inventory=new InventoryContentPacket();inventory.setContainerId(ContainerId.INVENTORY);
             inventory.setFullContainerName(new FullContainerName(ContainerEnumName.INVENTORY_CONTAINER,null));
-            for(var stack:contents)inventory.getSlots().add(worldBootstrap.itemDataFor(stack));
+            for(int slot=0;slot<contents.size();slot++)inventory.getSlots().add(worldBootstrap.itemDataFor(contents.get(slot),netIds[slot]));
             try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(inventory));}
             catch(Exception e){LOG.log(Level.WARNING,"Could not synchronize player inventory "+playerId,e);}
         });
@@ -322,7 +322,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                 var session=gameplay.join(sessionId,player.xuid(),player.displayName(),spawn,false);
                                 if(session==null){sessionId=null;return;}
                                 playerChannels.put(sessionId,ctx);
-                                world.broadcastInventory(sessionId,session.inventory());gameplay.syncPlayerState(sessionId);
+                                gameplay.syncInventory(sessionId);gameplay.syncPlayerState(sessionId);
                                 gameplayPackets=new BedrockGameplayPacketAdapter(gameplay,sessionId,(name,command)->{
                                     try{
                                         String[] parts=command.replaceFirst("^/","").split("\\s+");
