@@ -27,6 +27,10 @@ public final class BehaviorPackRuntime {
     private final Map<String, List<String>> functions = new LinkedHashMap<>();
     private final Consumer<String> commandDispatcher;
     private int executedCommands;
+    private final LootTableRegistry lootTables = new LootTableRegistry();
+    private final RecipeRegistry recipes = new RecipeRegistry();
+    private final TradeTableRegistry tradeTables = new TradeTableRegistry();
+    private final BehaviorScriptCatalog scripts = new BehaviorScriptCatalog();
 
     public BehaviorPackRuntime(Consumer<String> commandDispatcher) {
         this.commandDispatcher = Objects.requireNonNull(commandDispatcher);
@@ -41,6 +45,7 @@ public final class BehaviorPackRuntime {
                 Path manifest = pack.resolve("manifest.json");
                 if (!Files.isRegularFile(manifest)) continue;
                 JsonNode header = read(manifest).path("header");
+                lootTables.load(pack); recipes.load(pack); tradeTables.load(pack); scripts.load(pack);
                 String namespace = pack.getFileName().toString().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
                 if (namespace.isBlank()) namespace = "behavior";
                 Path itemDir = pack.resolve("items");
@@ -94,7 +99,7 @@ public final class BehaviorPackRuntime {
                 }
             }
         }
-        return new LoadResult(itemCount, blockCount, functionCount, List.copyOf(functions.keySet()), List.copyOf(warnings));
+        return new LoadResult(itemCount, blockCount, functionCount, List.copyOf(functions.keySet()), List.copyOf(warnings), lootTables.identifiers().size(), recipes.recipes().size(), tradeTables.tables().size(), scripts.modules().size());
     }
 
     public boolean execute(String name) {
@@ -124,6 +129,10 @@ public final class BehaviorPackRuntime {
         return true;
     }
     public List<String> functionNames() { return List.copyOf(functions.keySet()); }
+    public LootTableRegistry lootTables() { return lootTables; }
+    public RecipeRegistry recipes() { return recipes; }
+    public TradeTableRegistry tradeTables() { return tradeTables; }
+    public BehaviorScriptCatalog scripts() { return scripts; }
 
     private static String normalize(String name) {
         String value = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
@@ -149,5 +158,5 @@ public final class BehaviorPackRuntime {
                     .sorted().toList();
         }
     }
-    public record LoadResult(int items, int blocks, int functions, List<String> functionNames, List<String> warnings) {}
+    public record LoadResult(int items, int blocks, int functions, List<String> functionNames, List<String> warnings, int lootTables, int recipes, int tradeTables, int scripts) {}
 }

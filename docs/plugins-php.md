@@ -183,3 +183,21 @@ if($id !== null){
 ```
 
 Entity snapshots include UUID, identifier, position, health, maxHealth, scale and alive state. `getAll()` returns a snapshot, not mutable Java-backed objects. Entity definitions, component groups, events, spawn rules and AI are loaded from Behavior Pack JSON; only components with runtime handlers are simulated. Removing an entity despawns it and emits the server-side removal/death notification.
+
+
+## Behavior Pack runtime extensions (initial implementation)
+
+The server now indexes additional Behavior Pack data resources at load time:
+
+- `loot_tables/*.json`: weighted item entries, pool rolls, bonus rolls and `set_count` item functions.
+- `recipes/*.json`: shaped and shapeless recipe definitions, including deterministic ingredient-grid matching.
+- `trading/*.json` or `trading_tables/*.json`: tier/trade JSON is retained for integrations.
+- Script modules declared in `manifest.json` and JavaScript files under `scripts/` are validated, bounded and indexed.
+
+The script catalog is **not** a JavaScript execution engine and does not expose the Bedrock `@minecraft/server` API. Script files are not executed. Trading definitions are indexed but villager trade sessions, inventory payment and synchronization are not implemented. Recipe matching and loot rolling are registry-level services and are not yet wired to all gameplay crafting/death events.
+
+### Molang subset
+
+Entity event response objects can use a textual `condition` expression. The evaluator supports arithmetic, comparisons, boolean operators, ternary expressions, variables and common `math.*` functions (`abs`, `floor`, `ceil`, `round`, `sqrt`, `sin`, `cos`, `min`, `max`, `pow`, `clamp`, `mod`). Entity property and query variables are exposed to these conditions. This is a bounded subset, not the complete Bedrock Molang language.
+
+Entity component identifiers for movement and physical attributes are also recognized and retained; only components with runtime handlers are simulated. The support matrix is deliberately explicit: recognized raw JSON does not imply vanilla gameplay parity.

@@ -103,6 +103,8 @@ public final class EntityInstance {
     private void executeNode(JsonNode node, RandomGenerator random, ActionSink sink, int depth) {
         if (depth >= MAX_EVENT_DEPTH) throw new IllegalStateException("Entity event recursion limit reached");
         if (node == null || node.isNull() || !node.isObject()) return;
+        JsonNode condition = node.path("condition");
+        if (condition.isTextual() && !org.powertodium.server.behavior.MolangExpression.test(condition.asText(), molangVariables())) return;
         JsonNode sequence = node.path("sequence");
         if (sequence.isArray()) {
             for (JsonNode child : sequence) executeNode(child, random, sink, depth + 1);
@@ -129,6 +131,14 @@ public final class EntityInstance {
         }
         JsonNode setProperty = node.path("set_property");
         if (setProperty.isObject()) setProperty.fields().forEachRemaining(entry -> setProperty(entry.getKey(), entry.getValue()));
+    }
+
+    private Map<String,Double> molangVariables() {
+        Map<String,Double> values=new LinkedHashMap<>();
+        attributes.forEach(values::put);
+        properties.forEach((key,value)->{if(value.isNumber())values.put("property."+key,value.asDouble());else if(value.isBoolean())values.put("property."+key,value.asBoolean()?1.0:0.0);});
+        values.put("query.health",health());values.put("query.max_health",maxHealth);values.put("query.scale",scale);
+        return values;
     }
 
     private void emitResponse(JsonNode node, String key, ActionSink sink) {
