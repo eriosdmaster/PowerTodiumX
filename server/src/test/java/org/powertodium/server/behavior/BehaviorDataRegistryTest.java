@@ -1,0 +1,26 @@
+package org.powertodium.server.behavior;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.*;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class BehaviorDataRegistryTest {
+    @TempDir Path temp;
+    @Test void loadsAndRollsWeightedLootTables() throws Exception {
+        Path pack=temp.resolve("demo");Path loot=pack.resolve("loot_tables/entities");Files.createDirectories(loot);
+        Files.writeString(pack.resolve("manifest.json"),"{\"header\":{\"name\":\"Demo\"},\"modules\":[]}");
+        Files.writeString(loot.resolve("zombie.json"),"{\"pools\":[{\"rolls\":1,\"entries\":[{\"type\":\"item\",\"name\":\"minecraft:rotten_flesh\",\"weight\":1,\"functions\":[{\"function\":\"set_count\",\"count\":2}]}]}]}");
+        LootTableRegistry registry=new LootTableRegistry();registry.load(pack);
+        var drops=registry.roll("demo:entities/zombie",new Random(4));
+        assertEquals(1,drops.size());assertEquals("minecraft:rotten_flesh",drops.get(0).identifier());assertEquals(2,drops.get(0).count());
+    }
+    @Test void loadsShapelessRecipeAndMatchesIngredientCounts() throws Exception {
+        Path pack=temp.resolve("demo");Path recipes=pack.resolve("recipes");Files.createDirectories(recipes);
+        Files.writeString(recipes.resolve("planks.json"),"{\"minecraft:recipe_shapeless\":{\"description\":{\"identifier\":\"demo:planks\"},\"ingredients\":[{\"item\":\"minecraft:log\"}],\"result\":{\"item\":\"minecraft:planks\",\"count\":4}}}");
+        RecipeRegistry registry=new RecipeRegistry();registry.load(pack);
+        var recipe=registry.findMatch(List.of("minecraft:log",null,null,null));
+        assertTrue(recipe.isPresent());assertEquals("minecraft:planks",recipe.get().result());assertEquals(4,recipe.get().count());
+    }
+}
