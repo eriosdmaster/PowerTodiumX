@@ -1,0 +1,13 @@
+name: CustomContent
+main: example\customcontent\Main
+version: 1.0.0
+api: 5.0.0
+load: POSTWORLD
+commands:
+  customcontent:
+    description: Gives the registered custom item
+    usage: "/customcontent"
+    permission: customcontent.use
+permissions:
+  customcontent.use:
+    default: true
