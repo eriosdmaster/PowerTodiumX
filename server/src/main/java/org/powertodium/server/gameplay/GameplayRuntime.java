@@ -78,6 +78,7 @@ public final class GameplayRuntime {
         public void revokePermission(String permission){permissions.remove(permission);}
     }
     private final Map<UUID,PlayerSession> players=new ConcurrentHashMap<>();
+    private final Map<String,Integer> customItemMaxStackSizes=new ConcurrentHashMap<>();
     private final Map<UUID,EntityState> entities=new ConcurrentHashMap<>();
     private final WorldAccess world;
     private final Events events;
@@ -107,6 +108,12 @@ public final class GameplayRuntime {
         PlayerSession p=players.remove(id);if(p==null)return false;p.connected=false;
         emit("player.quit",Map.of("player",playerPayload(p),"reason",reason==null?"":reason));return true;
     }
+    public void registerCustomItem(String identifier,int maxStackSize){
+        if(identifier==null||identifier.isBlank()||maxStackSize<1||maxStackSize>64)
+            throw new IllegalArgumentException("Invalid custom item stack definition");
+        customItemMaxStackSizes.put(identifier,maxStackSize);
+    }
+    private int maxStackSize(String identifier){return customItemMaxStackSizes.getOrDefault(identifier,64);}
     public PlayerSession player(UUID id){return players.get(id);}
     public PlayerSession player(String name){return players.values().stream().filter(p->p.name.equalsIgnoreCase(name)).findFirst().orElse(null);}
     public List<PlayerSession> onlinePlayers(){return List.copyOf(players.values());}
@@ -144,7 +151,7 @@ public final class GameplayRuntime {
         if(sprinting!=null)p.sprinting=sprinting;if(sneaking!=null)p.sneaking=sneaking;return true;
     }
     public synchronized boolean setSlot(UUID id,int slot,ItemStack stack){
-        PlayerSession p=players.get(id);if(p==null||slot<0||slot>=p.inventory.length)return false;
+        PlayerSession p=players.get(id);if(p==null||slot<0||slot>=p.inventory.length||(stack!=null&&stack.count()>maxStackSize(stack.identifier())))return false;
         p.inventory[slot]=stack;syncInventory(p);return true;
     }
     /** Applies a complete client inventory transaction only when every source slot still matches. */
@@ -156,7 +163,7 @@ public final class GameplayRuntime {
         for(var entry:updates.entrySet()){
             int slot=entry.getKey();ItemStack stack=entry.getValue();
             if(slot<0||slot>=p.inventory.length)return false;
-            if(stack!=null&&(stack.count()<1||stack.count()>64))return false;
+            if(stack!=null&&(stack.count()<1||stack.count()>maxStackSize(stack.identifier())))return false;
         }
         updates.forEach((slot,stack)->p.inventory[slot]=stack);
         syncInventory(p);return true;
@@ -165,22 +172,23 @@ public final class GameplayRuntime {
     /** Replaces the complete player inventory after a validated multi-action Bedrock request. */
     public synchronized boolean replaceInventory(UUID id,List<ItemStack> contents){
         PlayerSession p=players.get(id);if(p==null||contents==null||contents.size()!=p.inventory.length)return false;
-        for(ItemStack stack:contents)if(stack!=null&&(stack.count()<1||stack.count()>64))return false;
+        for(ItemStack stack:contents)if(stack!=null&&(stack.count()<1||stack.count()>maxStackSize(stack.identifier())))return false;
         for(int i=0;i<p.inventory.length;i++)p.inventory[i]=contents.get(i);
         syncInventory(p);return true;
     }
     public synchronized boolean addItem(UUID id,ItemStack incoming){
         PlayerSession p=players.get(id);if(p==null||incoming==null)return false;
         ItemStack[] before=p.inventory.clone();
+        int maxStack=maxStackSize(incoming.identifier());
         int remaining=incoming.count();
         for(int i=0;i<p.inventory.length&&remaining>0;i++){
             ItemStack current=p.inventory[i];
-            if(current!=null&&current.identifier().equals(incoming.identifier())&&current.damage()==incoming.damage()&&current.count()<64){
-                int add=Math.min(64-current.count(),remaining);p.inventory[i]=current.withCount(current.count()+add);remaining-=add;
+            if(current!=null&&current.identifier().equals(incoming.identifier())&&current.damage()==incoming.damage()&&current.count()<maxStack){
+                int add=Math.min(maxStack-current.count(),remaining);p.inventory[i]=current.withCount(current.count()+add);remaining-=add;
             }
         }
         for(int i=0;i<p.inventory.length&&remaining>0;i++)if(p.inventory[i]==null){
-            int add=Math.min(64,remaining);p.inventory[i]=new ItemStack(incoming.identifier(),add,incoming.damage());remaining-=add;
+            int add=Math.min(maxStack,remaining);p.inventory[i]=new ItemStack(incoming.identifier(),add,incoming.damage());remaining-=add;
         }
         if(remaining>0)System.arraycopy(before,0,p.inventory,0,before.length);
         syncInventory(p);return remaining==0;
