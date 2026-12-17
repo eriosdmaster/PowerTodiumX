@@ -66,6 +66,15 @@ import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayServices;
 import org.powertodium.server.entity.GameplayEntityWorldAccess;
 import org.powertodium.server.plugin.PhpPluginManager;
+import org.powertodium.server.net.handler.ResourcePackClientResponsePacketHandler;
+import org.powertodium.server.net.handler.ContainerClosePacketHandler;
+import org.powertodium.server.net.handler.VirtualContainerClosePacketHandler;
+import org.powertodium.server.net.handler.PlayerToggleArmorVisibilityRequestPacketHandler;
+import org.powertodium.server.net.handler.ServerboundRequestOnlineMusicPlaybackPacketHandler;
+import org.powertodium.server.net.handler.ChatPacketHandler;
+import org.powertodium.server.net.handler.ItemStackRequestPacketHandler;
+import org.powertodium.server.net.handler.RequestChunkRadiusPacketHandler;
+import org.powertodium.server.net.handler.ModalFormResponsePacketHandler;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -262,7 +271,7 @@ public final class NetherNetTransport implements AutoCloseable {
                             // than silently disappearing as unknown Java types.
                             private final BedrockCodecPacketRouter packetDispatcher =
                                     new BedrockCodecPacketRouter(CODEC, packet -> {
-                                        if(packet instanceof ModalFormResponsePacket response){handleFormResponse(response);return;}
+                                        if(packet instanceof ModalFormResponsePacket response){new ModalFormResponsePacketHandler(this::handleFormResponse).handle(response);return;}
                                         if(packet instanceof ItemStackRequestPacket request){
                                             if(itemStackRequests!=null)itemStackRequests.handle(request);
                                             return;
@@ -398,11 +407,12 @@ public final class NetherNetTransport implements AutoCloseable {
                             }
                             private long chunkKey(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
                             @Override public void channelActive(ChannelHandlerContext ctx)throws Exception{
-                                packetDispatcher.register(ResourcePackClientResponsePacket.class,packet->handleResourcePackResponse(ctx,packet));
-                                packetDispatcher.register(ContainerClosePacket.class,packet->{if(sessionId!=null)services.closeWindow(sessionId,packet.getContainerID());});
-                                packetDispatcher.register(VirtualContainerClosePacket.class,packet->{if(sessionId!=null)virtualContainers.handleClose(sessionId,packet);});
-                                packetDispatcher.register(PlayerToggleArmorVisibilityRequestPacket.class,packet->{if(sessionId!=null)playerReplicator.setArmorHidden(sessionId,packet.isHideArmor());});
-                                packetDispatcher.register(ServerboundRequestOnlineMusicPlaybackPacket.class,packet->{
+                                packetDispatcher.register(ResourcePackClientResponsePacket.class,packet->new ResourcePackClientResponsePacketHandler(value->{try{handleResourcePackResponse(ctx,value);}catch(Exception e){throw new IllegalStateException(e);}}).handle(packet));
+                                packetDispatcher.register(ContainerClosePacket.class,packet->new ContainerClosePacketHandler(value->{if(sessionId!=null)services.closeWindow(sessionId,value.getContainerID());}).handle(packet));
+                                packetDispatcher.register(VirtualContainerClosePacket.class,packet->new VirtualContainerClosePacketHandler(value->{if(sessionId!=null)virtualContainers.handleClose(sessionId,value);}).handle(packet));
+                                packetDispatcher.register(PlayerToggleArmorVisibilityRequestPacket.class,packet->new PlayerToggleArmorVisibilityRequestPacketHandler(value->{if(sessionId!=null)playerReplicator.setArmorHidden(sessionId,value.isHideArmor());}).handle(packet));
+                                packetDispatcher.register(ServerboundRequestOnlineMusicPlaybackPacket.class,packet->new ServerboundRequestOnlineMusicPlaybackPacketHandler(value->{
+                                    var packet=value;
                                     ClientboundOnlineMusicPlaybackResponsePacket response=new ClientboundOnlineMusicPlaybackResponsePacket();
                                     response.setRequestId(packet.getRequestId());response.setState(MusicPlaybackState.NOT_FOUND);
                                     response.setSharedMetadata("");response.setPlaybackContent("");
@@ -412,18 +422,19 @@ public final class NetherNetTransport implements AutoCloseable {
                                         ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(response));
                                         ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(failure));
                                     }catch(Exception e){LOG.log(Level.WARNING,"Could not reject unsupported online music request",e);}
-                                });
-                                packetDispatcher.register(ChatPacket.class,packet->handleSignedChat(ctx,sessionId,packet));
+                                }).handle(packet));
+                                packetDispatcher.register(ChatPacket.class,packet->new ChatPacketHandler(value->handleSignedChat(ctx,sessionId,value)).handle(packet));
 
-packetDispatcher.register(ItemStackRequestPacket.class,request->{
+packetDispatcher.register(ItemStackRequestPacket.class,request->new ItemStackRequestPacketHandler(value->{
+                                    var request=value;
                                     if(sessionId==null)return;
                                     new org.powertodium.server.gameplay.BedrockItemStackRequestHandler(gameplay,services,sessionId,
                                             response->{
                                                 try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(response));}
                                                 catch(Exception e){LOG.log(Level.WARNING,"Could not send ItemStackResponsePacket",e);}
                                             }).handle(request);
-                                });
-                                packetDispatcher.register(RequestChunkRadiusPacket.class,packet->handleChunkRadius(ctx,packet));
+                                }).handle(request));
+                                packetDispatcher.register(RequestChunkRadiusPacket.class,packet->new RequestChunkRadiusPacketHandler(value->{try{handleChunkRadius(ctx,value);}catch(Exception e){throw new IllegalStateException(e);}}).handle(packet));
                                 LOG.info("NetherNet channel active: "+ctx.channel().remoteAddress());super.channelActive(ctx);
                             }
                             @Override public void channelInactive(ChannelHandlerContext ctx)throws Exception{
