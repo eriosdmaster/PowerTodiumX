@@ -29,6 +29,7 @@ class ResourcePackManagerTest {
 
         ResourcePackManager manager=new ResourcePackManager(resources,behaviors,1024,false);
 
+        assertTrue(Files.exists(resources.resolve("resource_packs.yml")));
         assertEquals(1,manager.resourcePacks().size());
         assertEquals(1,manager.behaviorPacks().size());
         assertEquals(PackType.RESOURCES,manager.get(resourceId).type());

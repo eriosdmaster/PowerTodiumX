@@ -53,6 +53,7 @@ public final class ResourcePackManager {
         if (chunkSize < 1024 || chunkSize > 1024 * 1024) throw new IllegalArgumentException("Resource-pack chunk size must be 1 KiB..1 MiB");
         this.chunkSize = chunkSize;
         boolean configuredRequired = required;
+        Files.createDirectories(resourceDirectory);
         Path config = resourceDirectory.resolve("resource_packs.yml");
         if (!Files.exists(config)) Files.writeString(config, "# PowerTodiumX resource pack configuration\\nforce_resources: false\\nresource_stack: []\\nbehavior_stack: []\\n");
         try (var input = Files.newInputStream(config)) {
