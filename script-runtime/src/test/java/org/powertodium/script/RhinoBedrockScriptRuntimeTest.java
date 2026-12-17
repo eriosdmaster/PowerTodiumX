@@ -88,4 +88,36 @@ final class RhinoBedrockScriptRuntimeTest {
         }
     }
 
+    @Test void runsGeneratorJobsAcrossTicksAndStopsWhenComplete() throws Exception {
+        AtomicInteger completed = new AtomicInteger();
+        RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
+            @Override public void runCommand(String command) {}
+            @Override public void log(String level,String message) { if(message.equals("job-complete"))completed.incrementAndGet(); }
+        });
+        try {
+            Path script=temp.resolve("job.js");
+            Files.writeString(script, """
+                import { system } from "@minecraft/server";
+                function* work() {
+                    yield;
+                    yield;
+                    console.log("job-complete");
+                }
+                system.runJob(work());
+                """);
+            runtime.loadModule(script);
+            runtime.tick(1);
+            assertEquals(0,completed.get());
+            runtime.tick(2);
+            assertEquals(0,completed.get());
+            runtime.tick(3);
+            assertEquals(1,completed.get());
+            runtime.tick(4);
+            assertEquals(1,completed.get());
+        } finally {
+            runtime.close();
+        }
+    }
+
 }
