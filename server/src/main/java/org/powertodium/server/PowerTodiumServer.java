@@ -298,6 +298,10 @@ public final class PowerTodiumServer {
                             try { var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor==null?java.util.List.of():new java.util.ArrayList<>(actor.instance().properties().keySet()); }
                             catch(IllegalArgumentException ignored) { return java.util.List.of(); }
                         }
+                        @Override public boolean triggerEntityEvent(String id,String event) {
+                            try { return entityRuntime.triggerEvent(java.util.UUID.fromString(id),event,entityWorld); }
+                            catch(IllegalArgumentException ignored) { return false; }
+                        }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
                             try {
                                 var session=gameplay.player(java.util.UUID.fromString(player.id()));
