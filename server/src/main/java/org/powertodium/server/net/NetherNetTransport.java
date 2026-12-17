@@ -81,6 +81,12 @@ import org.powertodium.server.plugin.PhpPluginManager;
 import org.powertodium.server.ui.DataDrivenUiManager;
 import org.cloudburstmc.protocol.bedrock.packet.ServerboundDataStorePacket;
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
+import org.cloudburstmc.protocol.bedrock.packet.AvailableCommandsPacket;
+import org.cloudburstmc.protocol.bedrock.data.command.CommandData;
+import org.cloudburstmc.protocol.bedrock.data.command.CommandParam;
+import org.cloudburstmc.protocol.bedrock.data.command.CommandParamData;
+import org.cloudburstmc.protocol.bedrock.data.command.CommandOverloadData;
+import org.cloudburstmc.protocol.bedrock.data.command.CommandPermissionLevel;
 import org.cloudburstmc.protocol.bedrock.data.payload.crafting.ShapedRecipePayload;
 import org.cloudburstmc.protocol.bedrock.data.payload.crafting.ShapelessRecipePayload;
 import org.cloudburstmc.protocol.bedrock.data.payload.crafting.RecipeNetId;
@@ -290,6 +296,21 @@ public final class NetherNetTransport implements AutoCloseable {
         TextPacket notice=new TextPacket();notice.setMessageType(TextPacketType.RAW);notice.setSendersXUID("");notice.setBody(body);
         try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(notice));}
         catch(Exception e){LOG.log(Level.WARNING,"Could not notify client about rejected signed chat",e);}
+    }
+
+    private AvailableCommandsPacket createAvailableCommandsPacket() {
+        AvailableCommandsPacket packet=new AvailableCommandsPacket();
+        List<String> names=List.of("say","me","list","kill","summon","give","clear","scoreboard","execute","tag",
+                "setblock","fill","testforblock","tp","teleport","function");
+        for(String name:names){
+            CommandParamData argument=new CommandParamData();
+            argument.setName("args");argument.setOptional(true);argument.setType(CommandParam.RAW_TEXT);
+            CommandOverloadData overload=new CommandOverloadData(false,new CommandParamData[]{argument});
+            packet.getCommands().add(new CommandData(name,"PowerTodiumX server command",
+                    Set.of(CommandData.Flag.NOT_CHEAT),CommandPermissionLevel.ANY,null,List.of(),
+                    new CommandOverloadData[]{overload}));
+        }
+        return packet;
     }
 
     private CraftingDataPacket createCraftingDataPacket() {
@@ -540,6 +561,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                         if(!gameStarted){
                                             worldBootstrap.sendStartGame(ctx);gameStarted=true;
                                             ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(createCraftingDataPacket()));
+                                            ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(createAvailableCommandsPacket()));
                                             worldBootstrap.sendSpawnChunk(ctx,0,0);sentChunks.add(chunkKey(0,0));world.markChunkLoaded(0,0);
                                             ensureGameplaySession(ctx);
                                             ctx.channel().writeAndFlush(BedrockPacketWriter.playStatus(3));playerSpawnStatusSent=true;
