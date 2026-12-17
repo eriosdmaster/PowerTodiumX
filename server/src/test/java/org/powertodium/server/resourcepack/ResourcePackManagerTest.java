@@ -2,6 +2,7 @@ package org.powertodium.server.resourcepack;
 
 import io.netty.buffer.ByteBuf;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackChunkRequestPacket;
+import org.cloudburstmc.protocol.bedrock.data.PackType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
