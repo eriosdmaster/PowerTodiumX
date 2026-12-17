@@ -14,7 +14,7 @@ public final class GameplayServices {
         public Recipe{if(id==null||id.isBlank()||ingredients==null||ingredients.isEmpty()||result==null)throw new IllegalArgumentException("Invalid recipe");ingredients=List.copyOf(ingredients);}
     }
     public record Form(UUID player,int id,String json){}
-    public interface ScoreboardSink{void display(UUID player,String objective,Map<String,Integer> scores);void clear(UUID player,String objective);}
+    public interface ScoreboardSink{void display(UUID player,String objective,Map<String,Integer> scores);void remove(UUID player,String objective,String entry);void clear(UUID player,String objective);}
     public record CommandResult(boolean handled,String message){}
     public interface ContainerWindowSink{void open(UUID player,int windowId,Container container);void update(UUID player,int windowId,Container container);void close(UUID player,int windowId);}
     public interface VirtualContainerSink{void open(UUID player,int windowId,String title,Container container);void close(UUID player,int windowId);}
@@ -36,7 +36,7 @@ public final class GameplayServices {
 
     private final GameplayRuntime gameplay;
     private volatile java.util.function.BiConsumer<UUID,Form> formSender=(player,form)->{};
-    private volatile ScoreboardSink scoreboardSink=new ScoreboardSink(){public void display(UUID p,String o,Map<String,Integer>s){}public void clear(UUID p,String o){}};
+    private volatile ScoreboardSink scoreboardSink=new ScoreboardSink(){public void display(UUID p,String o,Map<String,Integer>s){}public void remove(UUID p,String o,String e){}public void clear(UUID p,String o){}};
     private final Map<UUID,Container> containers=new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicInteger nextStackNetworkId=new java.util.concurrent.atomic.AtomicInteger(1);
     private final Map<WindowKey,UUID> openWindows=new ConcurrentHashMap<>();
@@ -61,7 +61,7 @@ public final class GameplayServices {
     public Container containerForWindow(UUID playerId,int windowId){UUID id=openWindows.get(new WindowKey(playerId,windowId));return id==null?null:containers.get(id);}
     public boolean closeWindow(UUID playerId,int windowId){UUID id=openWindows.remove(new WindowKey(playerId,windowId));if(id==null)return false;containerWindowSink.close(playerId,windowId);return true;}
     private void notifyContainerViewers(Container c){for(var entry:openWindows.entrySet())if(entry.getValue().equals(c.id()))containerWindowSink.update(entry.getKey().player(),entry.getKey().windowId(),c);}
-    public void setScoreboardSink(ScoreboardSink sink){this.scoreboardSink=sink==null?new ScoreboardSink(){public void display(UUID p,String o,Map<String,Integer>s){}public void clear(UUID p,String o){}}:sink;}
+    public void setScoreboardSink(ScoreboardSink sink){this.scoreboardSink=sink==null?new ScoreboardSink(){public void display(UUID p,String o,Map<String,Integer>s){}public void remove(UUID p,String o,String e){}public void clear(UUID p,String o){}}:sink;}
     public Container createContainer(UUID id,int size){
         if(size<1||size>54)throw new IllegalArgumentException("Container size must be 1..54");
         Container c=new Container(Objects.requireNonNull(id),size);
@@ -180,6 +180,18 @@ public final class GameplayServices {
         if(objective==null||objective.isBlank()||entry==null||entry.isBlank())throw new IllegalArgumentException("Objective and entry are required");
         scores.computeIfAbsent(objective,k->new ConcurrentHashMap<>()).put(entry,score);
         for(var shown:displayedObjectives.entrySet())if(shown.getValue().equals(objective))scoreboardSink.display(shown.getKey(),objective,objective(objective));
+    }
+    public boolean removeScore(String objective,String entry){
+        Map<String,Integer> values=scores.get(objective);if(values==null||values.remove(entry)==null)return false;
+        for(var shown:displayedObjectives.entrySet())if(shown.getValue().equals(objective))scoreboardSink.remove(shown.getKey(),objective,entry);
+        return true;
+    }
+    public boolean removeObjective(String objective){
+        if(scores.remove(objective)==null)return false;
+        for(var shown:new ArrayList<>(displayedObjectives.entrySet()))if(shown.getValue().equals(objective)){
+            displayedObjectives.remove(shown.getKey(),objective);scoreboardSink.clear(shown.getKey(),objective);
+        }
+        return true;
     }
     public Map<String,Integer> objective(String objective){return Map.copyOf(scores.getOrDefault(objective,Map.of()));}
     public void displayObjective(UUID player,String objective){

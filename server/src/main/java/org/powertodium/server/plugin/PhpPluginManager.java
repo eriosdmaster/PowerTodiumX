@@ -153,6 +153,8 @@ public final class PhpPluginManager implements AutoCloseable {
             case "crafting.craft"->JSON.getNodeFactory().booleanNode(services!=null&&services.craft(playerId(args),args.path("recipe").asText()));
             case "scoreboard.set"->{if(services!=null)services.setScore(args.path("objective").asText(),args.path("entry").asText(),args.path("score").asInt());yield NullNode.getInstance();}
             case "scoreboard.display"->{if(services!=null)services.displayObjective(playerId(args),args.path("objective").asText());yield NullNode.getInstance();}
+            case "scoreboard.remove"->{if(services!=null)services.removeScore(args.path("objective").asText(),args.path("entry").asText());yield NullNode.getInstance();}
+            case "scoreboard.removeObjective"->{if(services!=null)services.removeObjective(args.path("objective").asText());yield NullNode.getInstance();}
             case "scoreboard.clear"->{if(services!=null)services.clearObjective(playerId(args));yield NullNode.getInstance();}
             case "entity.spawn"->spawnEntity(args);
             case "entity.damage"->JSON.getNodeFactory().booleanNode(damageEntity(args));

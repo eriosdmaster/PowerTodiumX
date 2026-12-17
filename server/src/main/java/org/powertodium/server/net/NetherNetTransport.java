@@ -50,6 +50,7 @@ import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetDisplayObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetScorePacket;
 import org.cloudburstmc.protocol.bedrock.data.payload.scoreboard.ChangeFakePlayerScore;
+import org.cloudburstmc.protocol.bedrock.data.payload.scoreboard.RemoveScore;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
@@ -234,6 +235,16 @@ public final class NetherNetTransport implements AutoCloseable {
                     });
                     ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(scores));
                 }catch(Exception e){LOG.log(Level.WARNING,"Could not update scoreboard "+objective+" for "+playerId,e);}
+            }
+            @Override public void remove(UUID playerId,String objective,String entry){
+                var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
+                SetScorePacket packet=new SetScorePacket();
+                RemoveScore removed=new RemoveScore();
+                long stableId=java.util.UUID.nameUUIDFromBytes((objective+"|"+entry).getBytes(StandardCharsets.UTF_8)).getMostSignificantBits()&Long.MAX_VALUE;
+                removed.setScoreboardId(stableId==0?1:stableId);removed.setObjectiveName(objective);
+                packet.getScoreInfo().add(removed);
+                try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
+                catch(Exception e){LOG.log(Level.WARNING,"Could not remove scoreboard line "+entry+" for "+playerId,e);}
             }
             @Override public void clear(UUID playerId,String objective){
                 var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
