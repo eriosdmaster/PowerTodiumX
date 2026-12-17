@@ -1,0 +1,34 @@
+package org.cloudburstmc.protocol.bedrock.packet;
+
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
+import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.protocol.common.PacketSignal;
+
+@Data
+@EqualsAndHashCode(doNotUseGetters = true)
+@ToString(doNotUseGetters = true)
+public class OpenSignPacket implements BedrockPacket {
+    private Vector3i pos;
+    private boolean isFrontSide;
+
+    @Override
+    public PacketSignal handle(BedrockPacketHandler handler) {
+        return handler.handle(this);
+    }
+
+    public BedrockPacketType getPacketType() {
+        return BedrockPacketType.OPEN_SIGN;
+    }
+
+    @Override
+    public OpenSignPacket clone() {
+        try {
+            return (OpenSignPacket) super.clone();
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+}
+
