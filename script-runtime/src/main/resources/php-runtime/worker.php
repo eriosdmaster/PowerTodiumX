@@ -71,6 +71,17 @@ namespace pocketmine\scoreboard {
         }
     }
 }
+namespace pocketmine\resourcepacks {
+    final class ResourcePackAPI {
+        public static function reload():int {
+            return (int)\ptx_call("resourcepacks.reload");
+        }
+        public static function getPacks():array {
+            $packs=\ptx_call("resourcepacks.list");
+            return is_array($packs)?$packs:[];
+        }
+    }
+}
 namespace pocketmine\entity {
     final class EntityAPI {
         public static function spawn(string $identifier,float $x,float $y,float $z):?string {

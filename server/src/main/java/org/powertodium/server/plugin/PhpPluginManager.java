@@ -13,6 +13,7 @@ import org.powertodium.api.CustomItemRegistry;
 import org.powertodium.api.CustomBlockRegistry;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.ui.DataDrivenUiManager;
+import org.powertodium.server.resourcepack.ResourcePackManager;
 import org.cloudburstmc.protocol.bedrock.data.ddui.DataStoreUpdate;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -46,6 +47,7 @@ public final class PhpPluginManager implements AutoCloseable {
     private volatile java.util.function.BiConsumer<String,String> messageSender=(name,message)->{};
     private org.powertodium.server.gameplay.GameplayServices services;
     private DataDrivenUiManager dataDrivenUi;
+    private ResourcePackManager resourcePackManager;
     private org.powertodium.server.entity.EntityRuntime entityRuntime;
     private org.powertodium.server.entity.GameplayEntityWorldAccess entityWorld;
     private long tick;
@@ -58,6 +60,7 @@ public final class PhpPluginManager implements AutoCloseable {
     public void attachGameplay(GameplayRuntime gameplay,org.powertodium.server.gameplay.GameplayServices services){this.gameplay=gameplay;this.services=services;}
     public void attachEntities(org.powertodium.server.entity.EntityRuntime runtime,org.powertodium.server.entity.GameplayEntityWorldAccess world){this.entityRuntime=runtime;this.entityWorld=world;}
     public void attachDataDrivenUi(DataDrivenUiManager manager){this.dataDrivenUi=manager;}
+    public void attachResourcePacks(ResourcePackManager manager){this.resourcePackManager=manager;}
     public void setMessageSender(java.util.function.BiConsumer<String,String> sender){this.messageSender=sender==null?(name,message)->{}:sender;}
     public void broadcastMessage(String message){messageSender.accept("*",message);}
 
@@ -157,6 +160,8 @@ public final class PhpPluginManager implements AutoCloseable {
             case "ddui.open"->JSON.getNodeFactory().booleanNode(openDdui(args));
             case "ddui.set"->JSON.getNodeFactory().booleanNode(dataDrivenUi!=null&&dataDrivenUi.set(playerId(args),args.path("variable").asText(),jsonValue(args.path("value"))));
             case "ddui.close"->JSON.getNodeFactory().booleanNode(dataDrivenUi!=null&&dataDrivenUi.close(playerId(args)));
+            case "resourcepacks.reload"->reloadResourcePacks();
+            case "resourcepacks.list"->resourcePackList();
             case "crafting.craft"->JSON.getNodeFactory().booleanNode(services!=null&&services.craft(playerId(args),args.path("recipe").asText()));
             case "scoreboard.set"->{if(services!=null)services.setScore(args.path("objective").asText(),args.path("entry").asText(),args.path("score").asInt());yield NullNode.getInstance();}
             case "scoreboard.display"->{if(services!=null)services.displayObjective(playerId(args),args.path("objective").asText());yield NullNode.getInstance();}
@@ -212,6 +217,22 @@ public final class PhpPluginManager implements AutoCloseable {
     }
     private boolean kickFromPhp(JsonNode args){if(gameplay==null)return false;GameplayRuntime.PlayerSession p=gameplay.player(args.path("name").asText());return p!=null&&gameplay.quit(p.id(),args.path("reason").asText("Kicked"));}
     private java.util.UUID playerId(JsonNode args){GameplayRuntime.PlayerSession p=gameplay==null?null:gameplay.player(args.path("name").asText());return p==null?new java.util.UUID(0,0):p.id();}
+    private JsonNode reloadResourcePacks(){
+        if(resourcePackManager==null)return JSON.getNodeFactory().numberNode(-1);
+        try{return JSON.getNodeFactory().numberNode(resourcePackManager.reload());}
+        catch(IOException e){LOG.warning("Resource pack reload failed: "+e.getMessage());return JSON.getNodeFactory().numberNode(-1);}
+    }
+    private ArrayNode resourcePackList(){
+        ArrayNode result=JSON.createArrayNode();
+        if(resourcePackManager==null)return result;
+        for(var pack:resourcePackManager.allPacks()){
+            ObjectNode node=result.addObject();
+            node.put("uuid",pack.id().toString());node.put("name",pack.name());node.put("version",pack.version());
+            node.put("type",pack.type().name());node.put("size",pack.size());node.put("subpack",pack.subPackName());
+            node.put("cdnUrl",pack.cdnUrl());
+        }
+        return result;
+    }
     private Object jsonValue(JsonNode value){
         if(value==null||value.isNull())return null;
         if(value.isBoolean())return value.booleanValue();

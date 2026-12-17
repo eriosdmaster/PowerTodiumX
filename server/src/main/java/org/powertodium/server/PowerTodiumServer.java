@@ -23,6 +23,7 @@ import org.powertodium.server.behavior.BehaviorPackCatalog;
 import org.powertodium.server.behavior.BehaviorPackRuntime;
 import org.powertodium.server.behavior.BehaviorCommandDispatcher;
 import org.powertodium.server.resourcepack.ResourcePackManager;
+import org.powertodium.server.resourcepack.ResourcePackCdnServer;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.Map;
