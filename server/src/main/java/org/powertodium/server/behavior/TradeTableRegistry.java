@@ -1,0 +1,9 @@
+package org.powertodium.server.behavior;
+import com.fasterxml.jackson.databind.JsonNode;import com.fasterxml.jackson.databind.ObjectMapper;import java.io.IOException;import java.nio.file.*;import java.util.*;import java.util.stream.Stream;
+/** Retains parsed Bedrock villager trade tiers for server-side trade-session integration. */
+public final class TradeTableRegistry{
+ private static final ObjectMapper JSON=new ObjectMapper();private final Map<String,TradeTable> tables=new LinkedHashMap<>();
+ public void load(Path pack)throws IOException{Path root=pack.resolve("trading");if(!Files.isDirectory(root))root=pack.resolve("trading_tables");if(!Files.isDirectory(root))return;try(Stream<Path>s=Files.walk(root,12)){for(Path f:s.filter(Files::isRegularFile).filter(p->p.toString().endsWith(".json")).sorted().toList()){JsonNode doc=JSON.readTree(f.toFile());if(!doc.path("tiers").isArray())continue;String id=root.relativize(f).toString().replace('\\','/').replaceAll("\\.json$","");List<Tier>tiers=new ArrayList<>();int ix=0;for(JsonNode tier:doc.path("tiers")){List<Trade>trades=new ArrayList<>();JsonNode ts=tier.path("trades");if(ts.isArray())for(JsonNode t:ts)trades.add(new Trade(t.path("wants").deepCopy(),t.path("gives").deepCopy(),t.path("max_uses").asInt(999999),t.path("trader_exp").asInt(0)));tiers.add(new Tier(ix++,List.copyOf(trades)));}tables.put(id,new TradeTable(id,List.copyOf(tiers),doc.deepCopy()));}}}
+ public Optional<TradeTable> get(String id){return Optional.ofNullable(tables.get(id));}public Collection<TradeTable> tables(){return List.copyOf(tables.values());}
+ public record Trade(JsonNode wants,JsonNode gives,int maxUses,int traderExperience){}public record Tier(int index,List<Trade> trades){}public record TradeTable(String identifier,List<Tier> tiers,JsonNode raw){}
+}

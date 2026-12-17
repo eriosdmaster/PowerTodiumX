@@ -20,7 +20,7 @@ class BehaviorDataRegistryTest {
         Path pack=temp.resolve("demo");Path recipes=pack.resolve("recipes");Files.createDirectories(recipes);
         Files.writeString(recipes.resolve("planks.json"),"{\"minecraft:recipe_shapeless\":{\"description\":{\"identifier\":\"demo:planks\"},\"ingredients\":[{\"item\":\"minecraft:log\"}],\"result\":{\"item\":\"minecraft:planks\",\"count\":4}}}");
         RecipeRegistry registry=new RecipeRegistry();registry.load(pack);
-        var recipe=registry.findMatch(List.of("minecraft:log",null,null,null));
+        var recipe=registry.findMatch(java.util.Arrays.asList("minecraft:log",null,null,null));
         assertTrue(recipe.isPresent());assertEquals("minecraft:planks",recipe.get().result());assertEquals(4,recipe.get().count());
     }
 }
