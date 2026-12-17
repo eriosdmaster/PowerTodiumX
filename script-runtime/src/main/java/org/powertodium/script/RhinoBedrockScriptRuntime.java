@@ -455,7 +455,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private void setClockTime(ClockState state,long time,boolean emit) {
         if(time<0)throw new IllegalArgumentException("World clock time cannot be negative");
         long previous=state.time;state.time=time;persistClock(state);
-        if(state.name.equals("minecraft:overworld")){tick=time;put((Scriptable)ScriptableObject.getProperty(scope,"system"),"currentTick",time);}
+        // World time is independent from the server scheduler tick.
         if(emit&&previous!=time){
             emitClockEvent("afterEvents.worldClockOnTimeModified",Map.of("clock",clockEventValue(state)));
             for(ClockMarker marker:state.markers.values())if(marker.time==time||(marker.period>0&&time>=marker.time&&(time-marker.time)%marker.period==0))
@@ -1108,8 +1108,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         ensureOpen();
         tick = tickNumber;
         ClockState overworld=worldClocks.get("minecraft:overworld");
-        if(overworld!=null&&!overworld.paused&&tickNumber>overworld.time){
-            long previous=overworld.time;overworld.time=tickNumber;persistClock(overworld);emitReachedClockMarkers(overworld,previous,tickNumber);
+        if(overworld!=null&&!overworld.paused&&overworld.time<Long.MAX_VALUE){
+            long previous=overworld.time;overworld.time++;persistClock(overworld);emitReachedClockMarkers(overworld,previous,overworld.time);
         }
         put((Scriptable) ScriptableObject.getProperty(scope, "system"), "currentTick", tickNumber);
         advanceWorldClocks();
