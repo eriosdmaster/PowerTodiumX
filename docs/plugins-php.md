@@ -201,3 +201,19 @@ The script catalog is **not** a JavaScript execution engine and does not expose 
 Entity event response objects can use a textual `condition` expression. The evaluator supports arithmetic, comparisons, boolean operators, ternary expressions, variables and common `math.*` functions (`abs`, `floor`, `ceil`, `round`, `sqrt`, `sin`, `cos`, `min`, `max`, `pow`, `clamp`, `mod`). Entity property and query variables are exposed to these conditions. This is a bounded subset, not the complete Bedrock Molang language.
 
 Entity component identifiers for movement and physical attributes are also recognized and retained; only components with runtime handlers are simulated. The support matrix is deliberately explicit: recognized raw JSON does not imply vanilla gameplay parity.
+
+
+## Villager trade runtime
+
+Behavior Pack trade tables under `trading/` or `trading_tables/` are loaded into the server trade registry. PHP plugins can open a server-authoritative session and query/execute offers through `pocketmine\entity\VillagerTradeAPI`:
+
+```php
+use pocketmine\entity\VillagerTradeAPI;
+
+VillagerTradeAPI::open($player, $villagerUuid, "trading/farmer", 0);
+$offers = VillagerTradeAPI::getOffers($player);
+$success = VillagerTradeAPI::execute($player, $villagerUuid, 0);
+VillagerTradeAPI::close($player);
+```
+
+A successful trade validates the session's villager, tier, offer index, remaining uses, player inventory costs, and reward capacity before committing the inventory update. The PHP API is an integration point for plugins; it does not yet implement the native Bedrock villager trading screen or client-side trade packet synchronization.
