@@ -1,5 +1,9 @@
 # Bedrock protocol coverage
 
+The server uses the PowerNukkitX Protocol codec fork (`org.powernukkitx.protocol:bedrock-codec`),
+with CloudburstMC packet/data APIs and the versioned `Bedrock_v2259.CODEC`. NetherNet remains the
+transport; the server gameplay model is authoritative.
+
 ## Target
 
 - Game version: Minecraft Bedrock 1.26.70
@@ -15,9 +19,11 @@
 - Online music requests receive an explicit NOT_FOUND response when no signed online audio catalog is configured.
 - StartGame bootstrap, initial chunk stream and requested chunk radius.
 - PlayerAuthInput/MovePlayer movement validation, teleport and player action flags.
+- PlayerList/AddPlayer/RemoveActor replication, verified login skin payloads, player movement, health/hunger attributes, armor visibility and held-item equipment.
 - Verified client-data skin decoding, player-list entries, AddPlayer/RemoveActor replication, player MovePlayer broadcasts, and health/hunger attribute updates.
 - Player block break/place and server block-update broadcast.
-- InventoryTransactionPacket slot transactions and ItemStackRequest/ItemStackResponse for validated player hotbar/inventory TAKE, PLACE, SWAP, DESTROY and CONSUME operations.
+- InventoryContent/PlayerHotbar/MobEquipment synchronization with per-slot server ItemStackNetId values.
+- ItemStackRequest/ItemStackResponse for validated hotbar/inventory and opened normal/virtual container TAKE, PLACE, SWAP, DESTROY and CONSUME operations. Client stack network IDs are checked against authoritative slot IDs.
 - Item-use-on-actor attack requests for runtime entities.
 - CommandRequest, hotbar/equipment selection and modal-form responses.
 - Scoreboard objective/score and modal-form request packet output.
@@ -28,9 +34,9 @@
 The versioned codec can decode more packet classes than the server currently simulates. Remaining work includes:
 - ItemStackRequest/Response now validates and applies common player-inventory actions; container-window mapping, armor/offhand/cursor, creative output, dropping, crafting and specialized recipe actions still need dedicated processors.
 - Full container open/close/content synchronization and all crafting UI/recipe-book packets.
-- Player movement replication, skin change packets, armor/offhand equipment replication, full player metadata/effects, death/respawn and persistence of player data.
+- Skin-change packets, armor/offhand equipment slots, full player metadata/effects, death/respawn, player persistence and complete game-mode/ability synchronization.
 - Entity metadata/attributes/equipment, all actor interaction modes, player combat and complete behavior-pack action coverage.
-- Full chunk streaming, subchunk/block-entity/light updates, world persistence and dimension transfer.
+- The server now generates seeded terrain, serializes all 24 vertical subchunks, stores modified/loaded chunks in checksummed per-chunk files, and computes cached server-side sky/block light. Full vanilla terrain/biome parity, client-compatible lighting updates, block entities, structures, incremental subchunk updates, world migration and dimension transfer remain incomplete.
 - Non-empty resource pack transfer, chunked downloads and pack stack validation.
 - Maps, emotes, camera, education/editor, telemetry, matchmaking and optional feature packet families.
 
