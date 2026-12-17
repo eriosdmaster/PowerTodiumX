@@ -33,24 +33,27 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default List<String> entityTags(String id){return List.of();}
         default boolean addEntityTag(String id,String tag){return false;}
         default boolean removeEntityTag(String id,String tag){return false;}
+        default Object entityProperty(String id,String propertyId){return null;}
+        default boolean setEntityProperty(String id,String propertyId,Object value){return false;}
+        default List<String> entityPropertyIds(String id){return List.of();}
         void log(String level, String message);
     }
     public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
     public record Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families,List<String> tags,
-                         Map<String,Map<String,Object>> components,Map<String,Double> attributes,List<String> componentGroups,double scale,double collisionWidth,double collisionHeight) {
+                         Map<String,Map<String,Object>> components,Map<String,Double> attributes,List<String> componentGroups,double scale,double collisionWidth,double collisionHeight,Map<String,Object> properties) {
         public Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player) {
-            this(id,typeId,x,y,z,health,maxHealth,player,List.of(),List.of(),Map.of(),Map.of(),List.of(),1.0,0.6,1.8);
+            this(id,typeId,x,y,z,health,maxHealth,player,List.of(),List.of(),Map.of(),Map.of(),List.of(),1.0,0.6,1.8,Map.of());
         }
         public Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families) {
-            this(id,typeId,x,y,z,health,maxHealth,player,families,List.of(),Map.of(),Map.of(),List.of(),1.0,0.6,1.8);
+            this(id,typeId,x,y,z,health,maxHealth,player,families,List.of(),Map.of(),Map.of(),List.of(),1.0,0.6,1.8,Map.of());
         }
         public Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families,List<String> tags) {
-            this(id,typeId,x,y,z,health,maxHealth,player,families,tags,Map.of(),Map.of(),List.of(),1.0,0.6,1.8);
+            this(id,typeId,x,y,z,health,maxHealth,player,families,tags,Map.of(),Map.of(),List.of(),1.0,0.6,1.8,Map.of());
         }
         public Entity {
             families=families==null?List.of():List.copyOf(families);tags=tags==null?List.of():List.copyOf(tags);
             components=components==null?Map.of():Map.copyOf(components);attributes=attributes==null?Map.of():Map.copyOf(attributes);
-            componentGroups=componentGroups==null?List.of():List.copyOf(componentGroups);
+            componentGroups=componentGroups==null?List.of():List.copyOf(componentGroups);properties=properties==null?Map.of():Map.copyOf(properties);
         }
     }
     public record Item(String typeId,int amount,int slot) {}
@@ -566,6 +569,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             for(String component:ids){Object value=getter.call(Context.getCurrentContext(),scope,wrapped,new Object[]{component});if(value!=null&&value!=Undefined.instance)a.put(i++,a,value);}
             return a;
         }));
+        put(wrapped,"getProperty",function(args -> args.length==0?null:toScriptValue(entity.properties().containsKey(Context.toString(args[0]))?entity.properties().get(Context.toString(args[0])):host.entityProperty(entity.id(),Context.toString(args[0])))));
+        put(wrapped,"setProperty",function(args -> args.length<2?false:host.setEntityProperty(entity.id(),Context.toString(args[0]),toJavaValue(args[1]))));
+        put(wrapped,"getPropertyIds",function(args -> stringArray(host.entityPropertyIds(entity.id()).isEmpty()?entity.properties().keySet():host.entityPropertyIds(entity.id()))));
         put(wrapped,"getComponentGroups",function(args -> stringArray(entity.componentGroups())));
         put(wrapped,"hasComponent",function(args -> {
             if(args.length==0)return false;String component=Context.toString(args[0]);if(!component.contains(":"))component="minecraft:"+component;
@@ -619,6 +625,19 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return stack;
     }
 
+    private Object toJavaValue(Object value){
+        if(value==null||value==Undefined.instance)return null;
+        if(value instanceof NativeJavaObject wrapped)return toJavaValue(wrapped.unwrap());
+        if(value instanceof Scriptable scriptable){
+            Object length=ScriptableObject.getProperty(scriptable,"length");
+            if(length!=Scriptable.NOT_FOUND&&length instanceof Number n){
+                List<Object> result=new ArrayList<>();for(int i=0;i<n.intValue();i++)result.add(toJavaValue(ScriptableObject.getProperty(scriptable,i)));return result;
+            }
+            Map<String,Object> result=new LinkedHashMap<>();for(Object key:scriptable.getIds())result.put(String.valueOf(key),toJavaValue(ScriptableObject.getProperty(scriptable,String.valueOf(key))));return result;
+        }
+        if(value instanceof Number||value instanceof String||value instanceof Boolean)return value;
+        return Context.toString(value);
+    }
     private Scriptable stringArray(Collection<String> values){Scriptable a=Context.getCurrentContext().newArray(scope,values.size());int i=0;for(String value:values)a.put(i++,a,value);return a;}
     @SuppressWarnings("unchecked")
     private Object toScriptValue(Object value){
