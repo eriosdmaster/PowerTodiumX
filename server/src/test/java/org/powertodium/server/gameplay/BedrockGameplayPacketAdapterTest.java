@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-class BedrockGameplayPacketAdapterTest {
+public class BedrockGameplayPacketAdapterTest {
     static final class World implements GameplayRuntime.WorldAccess {
         public boolean isChunkLoaded(int x,int z){return true;}
         public boolean isInsideBuildHeight(int y){return y>=-64&&y<=320;}
