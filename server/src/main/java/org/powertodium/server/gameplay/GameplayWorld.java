@@ -266,7 +266,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                 seed=in.readLong();int count=in.readInt();
                 if(count<0||count>1_000_000)throw new IOException("Invalid chunk count in world metadata");
                 for(int i=0;i<count;i++){int cx=in.readInt(),cz=in.readInt();loadedChunks.add(key(cx,cz));readChunk(cx,cz,chunkDirectory.resolve(chunkName(cx,cz)));}
-                if(magic==MAGIC_V4||magic==MAGIC_V5){
+                if(magic==MAGIC_V4||magic==MAGIC_V5||magic==MAGIC_V6){
                     int propertyCount=in.readInt();if(propertyCount<0||propertyCount>10000)throw new IOException("Invalid world dynamic property count");
                     for(int i=0;i<propertyCount;i++){
                         String id=in.readUTF();Object value=readDynamicPropertyValue(in);
