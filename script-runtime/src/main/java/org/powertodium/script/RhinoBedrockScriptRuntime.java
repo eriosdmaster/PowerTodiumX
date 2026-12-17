@@ -1123,7 +1123,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                     if(args.length>1&&args[1] instanceof Scriptable options){
                         Object markers=ScriptableObject.getProperty(options,"timeMarkers");
                         if(markers instanceof Scriptable list)for(Object index:list.getIds()){
-                            Object raw=ScriptableObject.getProperty(list,String.valueOf(index));
+                            Object raw=index instanceof Number numericIndex?ScriptableObject.getProperty(list,numericIndex.intValue()):ScriptableObject.getProperty(list,String.valueOf(index));
                             if(raw instanceof Scriptable markerOptions){
                                 ClockMarker marker=readClockMarker(markerOptions);
                                 if(state.markers.size()>=256)throw new IllegalStateException("World clock marker limit reached");
