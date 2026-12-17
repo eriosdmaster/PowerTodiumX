@@ -1,0 +1,15 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "PowerTodium Demo Behavior Pack",
+    "description": "Example custom item, block and function definitions",
+    "uuid": "73c40c55-0a10-4d3c-ae4c-8a5e70b3b0a1",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 0]
+  },
+  "modules": [{
+    "type": "data",
+    "uuid": "f20d7e82-9f9d-4c21-8c1e-2d16f3e2d991",
+    "version": [1, 0, 0]
+  }]
+}
