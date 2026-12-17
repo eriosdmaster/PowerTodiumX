@@ -93,6 +93,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(world, "afterEvents", after);
         put(world, "beforeEvents", before);
         put(world, "getAllPlayers", function(args -> players()));
+        put(world, "getPlayers", function(args -> players()));
         put(world, "sendMessage", function(args -> {
             String message = args.length == 0 ? "" : Context.toString(args[0]);
             for (Player player : host.players()) player.sendMessage(message);
