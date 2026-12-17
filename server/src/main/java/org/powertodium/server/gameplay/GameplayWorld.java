@@ -61,7 +61,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     public Map<String,WorldClockData> worldClockStates(){return Map.copyOf(worldClockStates);}
     public synchronized void retainWorldClockStates(Set<String> names){worldClockStates.keySet().retainAll(names);}
     public synchronized boolean setWorldClockState(String name,long time,boolean paused){
-        if(name==null||!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||time<0)return false;
+        if(name==null||!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||time<0||time>Integer.MAX_VALUE)return false;
         if(!worldClockStates.containsKey(name)&&worldClockStates.size()>=256)return false;
         worldClockStates.put(name,new WorldClockData(time,paused));return true;
     }
@@ -222,7 +222,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                     int clockCount=in.readInt();if(clockCount<0||clockCount>256)throw new IOException("Invalid world clock count");
                     for(int i=0;i<clockCount;i++){
                         String name=in.readUTF();long time=in.readLong();boolean paused=in.readBoolean();
-                        if(!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||time<0||worldClockStates.putIfAbsent(name,new WorldClockData(time,paused))!=null)
+                        if(!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||time<0||time>Integer.MAX_VALUE||worldClockStates.putIfAbsent(name,new WorldClockData(time,paused))!=null)
                             throw new IOException("Invalid or duplicate world clock "+name);
                     }
                 }
