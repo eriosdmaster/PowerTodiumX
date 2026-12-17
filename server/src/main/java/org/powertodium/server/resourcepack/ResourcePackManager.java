@@ -1,0 +1,182 @@
+package org.powertodium.server.resourcepack;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.cloudburstmc.protocol.bedrock.data.PackType;
+import org.cloudburstmc.protocol.bedrock.packet.ResourcePackChunkDataPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ResourcePackChunkRequestPacket;
+import io.netty.buffer.Unpooled;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.logging.Logger;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * Loads Bedrock .zip/.mcpack/.mcaddon and unpacked packs, validates manifests,
+ * builds the resource/behavior stack and serves bounded chunks to Bedrock clients.
+ */
+public final class ResourcePackManager {
+    private static final Logger LOG = Logger.getLogger("PowerTodiumX/ResourcePacks");
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final int DEFAULT_CHUNK_SIZE = 256 * 1024;
+    private final Map<UUID, Pack> byId = new LinkedHashMap<>();
+    private final List<Pack> resourcePacks = new ArrayList<>();
+    private final List<Pack> behaviorPacks = new ArrayList<>();
+    private final int chunkSize;
+    private final boolean required;
+
+    public record Pack(UUID id, String name, String version, byte[] content, byte[] sha256,
+                       String subPackName, boolean scripts, boolean raytracing,
+                       boolean addonPack, PackType type, String cdnUrl) {
+        public long size() { return content.length; }
+        public int chunkCount(int size) { return (content.length + size - 1) / size; }
+        public byte[] chunk(int index, int size) {
+            if (index < 0 || index >= chunkCount(size)) throw new IllegalArgumentException("Invalid resource-pack chunk " + index);
+            int offset = Math.multiplyExact(index, size);
+            return Arrays.copyOfRange(content, offset, Math.min(content.length, offset + size));
+        }
+    }
+
+    public ResourcePackManager(Path directory) throws IOException { this(directory, DEFAULT_CHUNK_SIZE, false); }
+
+    public ResourcePackManager(Path directory, int chunkSize, boolean required) throws IOException {
+        if (chunkSize < 1024 || chunkSize > 1024 * 1024) throw new IllegalArgumentException("Resource-pack chunk size must be 1 KiB..1 MiB");
+        this.chunkSize = chunkSize;
+        this.required = required;
+        Files.createDirectories(directory);
+        List<Path> files;
+        try (var stream = Files.list(directory)) {
+            files = stream.sorted().toList();
+        }
+        for (Path path : files) {
+            String filename = path.getFileName().toString().toLowerCase(Locale.ROOT);
+            if (Files.isDirectory(path)) {
+                if (Files.isRegularFile(path.resolve("manifest.json"))) loadAndRegister(zipDirectory(path), path.getFileName().toString());
+            } else if (filename.endsWith(".zip") || filename.endsWith(".mcpack")) {
+                loadAndRegister(Files.readAllBytes(path), path.getFileName().toString());
+            } else if (filename.endsWith(".mcaddon")) {
+                loadMcAddon(Files.readAllBytes(path), path.getFileName().toString());
+            }
+        }
+        LOG.info("Resource packs loaded: resource=" + resourcePacks.size() + ", behavior=" + behaviorPacks.size()
+                + ", chunkSize=" + chunkSize + ", required=" + required);
+    }
+
+    private void loadMcAddon(byte[] archive, String source) {
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (!entry.isDirectory() && entry.getName().toLowerCase(Locale.ROOT).endsWith(".mcpack")) {
+                    loadAndRegister(zip.readAllBytes(), source + "!" + entry.getName());
+                }
+            }
+        } catch (Exception e) { LOG.warning("Could not read addon container " + source + ": " + e.getMessage()); }
+    }
+
+    private void loadAndRegister(byte[] bytes, String source) {
+        try {
+            Map<String, byte[]> entries = unzip(bytes);
+            byte[] manifestBytes = entries.get("manifest.json");
+            if (manifestBytes == null) {
+                String prefix = commonRoot(entries.keySet());
+                if (prefix != null) manifestBytes = entries.get(prefix + "manifest.json");
+            }
+            if (manifestBytes == null) throw new IllegalArgumentException("manifest.json is missing");
+            JsonNode root = JSON.readTree(manifestBytes);
+            JsonNode header = root.path("header");
+            UUID id = UUID.fromString(header.path("uuid").asText());
+            String name = header.path("name").asText(source);
+            String version = version(header.path("version"));
+            if (version.isBlank()) throw new IllegalArgumentException("header.version is missing");
+            boolean behavior = false, scripts = false, raytracing = false;
+            for (JsonNode module : root.path("modules")) {
+                String type = module.path("type").asText("").toLowerCase(Locale.ROOT);
+                if (type.equals("data") || type.equals("script") || type.equals("javascript")) behavior = true;
+                if (type.equals("script") || type.equals("javascript")) scripts = true;
+            }
+            for (JsonNode capability : root.path("capabilities")) if (capability.asText().equalsIgnoreCase("raytraced")) raytracing = true;
+            Pack pack = new Pack(id, name, version, bytes, MessageDigest.getInstance("SHA-256").digest(bytes),
+                    "", scripts, raytracing, false, behavior ? PackType.BEHAVIOR : PackType.RESOURCES, "");
+            Pack previous = byId.putIfAbsent(id, pack);
+            if (previous != null) throw new IllegalArgumentException("duplicate UUID " + id + " (already " + previous.name() + ")");
+            (behavior ? behaviorPacks : resourcePacks).add(pack);
+            LOG.info("Loaded " + pack.type() + " pack " + name + " " + version + " (" + bytes.length + " bytes) from " + source);
+        } catch (Exception e) { LOG.warning("Skipping invalid pack " + source + ": " + e.getMessage()); }
+    }
+
+    private static String version(JsonNode node) {
+        if (node.isArray()) return node.path(0).asInt(0) + "." + node.path(1).asInt(0) + "." + node.path(2).asInt(0);
+        return node.asText("");
+    }
+
+    private static String commonRoot(Set<String> names) {
+        String prefix = null;
+        for (String name : names) {
+            int slash = name.indexOf('/');
+            if (slash < 0) return null;
+            String candidate = name.substring(0, slash + 1);
+            if (prefix == null) prefix = candidate;
+            else if (!prefix.equals(candidate)) return null;
+        }
+        return prefix;
+    }
+
+    private static Map<String, byte[]> unzip(byte[] bytes) throws IOException {
+        Map<String, byte[]> result = new HashMap<>();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (!entry.isDirectory()) result.put(entry.getName(), zip.readAllBytes());
+            }
+        }
+        return result;
+    }
+
+    private static byte[] zipDirectory(Path root) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(output); var paths = Files.walk(root)) {
+            for (Path file : paths.filter(Files::isRegularFile).sorted().toList()) {
+                String name = root.relativize(file).toString().replace('\\', '/');
+                zip.putNextEntry(new ZipEntry(name));
+                Files.copy(file, zip);
+                zip.closeEntry();
+            }
+        }
+        return output.toByteArray();
+    }
+
+    public List<Pack> resourcePacks() { return Collections.unmodifiableList(resourcePacks); }
+    public List<Pack> behaviorPacks() { return Collections.unmodifiableList(behaviorPacks); }
+    public Collection<Pack> allPacks() { List<Pack> all = new ArrayList<>(behaviorPacks); all.addAll(resourcePacks); return Collections.unmodifiableList(all); }
+    public Pack get(UUID id) { return byId.get(id); }
+    public int chunkSize() { return chunkSize; }
+    public boolean required() { return required; }
+
+    public ResourcePackChunkDataPacket createChunk(ResourcePackChunkRequestPacket request) {
+        Pack pack = byId.get(request.getPackId());
+        if (pack == null || !pack.version().equals(request.getPackVersion())) throw new IllegalArgumentException("Unknown resource pack/version requested");
+        byte[] data = pack.chunk(request.getChunk(), chunkSize);
+        ResourcePackChunkDataPacket packet = new ResourcePackChunkDataPacket();
+        packet.setPackId(pack.id());
+        packet.setPackVersion(pack.version());
+        packet.setChunkID(request.getChunk());
+        packet.setByteOffset((long) request.getChunk() * chunkSize);
+        packet.setChunkData(Unpooled.wrappedBuffer(data));
+        return packet;
+    }
+
+    public Pack packFromClientId(String value) {
+        if (value == null) return null;
+        int separator = value.indexOf('_');
+        String id = separator < 0 ? value : value.substring(0, separator);
+        try { return byId.get(UUID.fromString(id)); } catch (IllegalArgumentException e) { return null; }
+    }
+}
