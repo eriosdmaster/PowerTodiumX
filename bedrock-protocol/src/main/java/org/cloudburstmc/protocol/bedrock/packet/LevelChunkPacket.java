@@ -1,0 +1,69 @@
+package org.cloudburstmc.protocol.bedrock.packet;
+
+import io.netty.buffer.ByteBuf;
+import io.netty.util.AbstractReferenceCounted;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongList;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
+import org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType;
+import org.cloudburstmc.protocol.common.PacketSignal;
+
+@Data
+@ToString(doNotUseGetters = true, exclude = {"serializedChunkData"})
+@EqualsAndHashCode(doNotUseGetters = true, callSuper = false)
+public class LevelChunkPacket extends AbstractReferenceCounted implements BedrockPacket {
+    private int chunkX;
+    private int chunkZ;
+    private int subChunksCount;
+    private boolean cacheEnabled;
+    /**
+     * @since v471
+     */
+    private boolean clientNeedsToRequestSubChunks;
+    /**
+     * @since v485
+     */
+    private Integer clientRequestSubChunkLimit;
+
+    private final LongList cacheBlobs = new LongArrayList();
+
+    private ByteBuf serializedChunkData;
+
+    /**
+     * @since v649
+     */
+    private DimensionType dimension;
+
+    /**
+     * @since v2225
+     */
+    private boolean clientBiomeUpdate;
+
+    @Override
+    public final PacketSignal handle(BedrockPacketHandler handler) {
+        return handler.handle(this);
+    }
+
+    public BedrockPacketType getPacketType() {
+        return BedrockPacketType.LEVEL_CHUNK;
+    }
+
+    @Override
+    public LevelChunkPacket touch(Object hint) {
+        this.serializedChunkData.touch(hint);
+        return this;
+    }
+
+    @Override
+    protected void deallocate() {
+        this.serializedChunkData.release();
+    }
+
+    @Override
+    public LevelChunkPacket clone() {
+        throw new UnsupportedOperationException("Can not clone reference counted packet");
+    }
+}
+
