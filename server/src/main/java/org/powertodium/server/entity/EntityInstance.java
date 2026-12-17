@@ -27,6 +27,9 @@ public final class EntityInstance {
     private double scale = 1.0;
     private double collisionWidth = 0.6, collisionHeight = 1.8;
     private boolean hasGravity = true, hasCollision = true;
+    private int ageTicks;
+    private int timerRemaining = -1;
+    private int ageableRemaining = -1;
 
     EntityInstance(EntityDefinition definition, EntityComponentRegistry componentRegistry) {
         this.definition = definition;
@@ -69,6 +72,47 @@ public final class EntityInstance {
     }
     public JsonNode builtInValue(String id) { return builtInValues.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
     public JsonNode property(String id) { return properties.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
+
+    /** Advances timer and ageable components and returns behavior event identifiers that fired. */
+    public List<String> tickBehaviorEvents() {
+        List<String> fired = new java.util.ArrayList<>();
+        JsonNode timer = activeComponents.get("minecraft:timer");
+        if (timer != null && timer.isObject()) {
+            if (timerRemaining < 0) timerRemaining = durationTicks(timer.path("time"), 20);
+            if (timerRemaining > 0 && --timerRemaining == 0) {
+                String event = eventName(timer.path("time_down_event"));
+                if (event != null && definition.events().containsKey(event)) fired.add(event);
+                if (timer.path("looping").asBoolean(false)) timerRemaining = durationTicks(timer.path("time"), 20);
+            }
+        } else timerRemaining = -1;
+        JsonNode ageable = activeComponents.get("minecraft:ageable");
+        if (ageable != null && ageable.isObject()) {
+            ageTicks++;
+            if (ageableRemaining < 0) ageableRemaining = durationTicks(ageable.path("duration"), 20);
+            if (ageableRemaining > 0 && ageTicks >= ageableRemaining) {
+                String event = eventName(ageable.path("grow_up"));
+                if (event != null && definition.events().containsKey(event)) fired.add(event);
+                ageableRemaining = -1;
+                activeComponents.remove("minecraft:ageable");
+            }
+        } else { ageTicks = 0; ageableRemaining = -1; }
+        return List.copyOf(fired);
+    }
+
+    private static int durationTicks(JsonNode value, int multiplier) {
+        double seconds = value.isNumber() ? value.asDouble() : value.isArray() && value.size() > 0
+                ? (value.get(0).asDouble() + value.get(value.size()-1).asDouble()) / 2.0
+                : value.isObject() ? (value.path("range_min").asDouble(value.path("min").asDouble(1))
+                + value.path("range_max").asDouble(value.path("max").asDouble(1))) / 2.0 : 1.0;
+        return Math.max(1, Math.min(20 * 60 * 60, (int) Math.ceil(seconds * multiplier)));
+    }
+
+    private static String eventName(JsonNode value) {
+        if (value == null || value.isMissingNode() || value.isNull()) return null;
+        if (value.isTextual()) return value.asText();
+        String event = value.path("event").asText("");
+        return event.isBlank() ? null : event;
+    }
 
     public void setProperty(String id, JsonNode value) {
         JsonNode schema = definition.properties().path(id);
