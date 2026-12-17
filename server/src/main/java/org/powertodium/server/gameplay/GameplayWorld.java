@@ -24,7 +24,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private static final GameplayRuntime.BlockState GRASS=new GameplayRuntime.BlockState("minecraft:grass_block",0);
 
     public GameplayWorld(Path file)throws IOException{this(file,DEFAULT_SEED);}
-    public GameplayWorld(Path file,long seed)throws IOException{this.file=Objects.requireNonNull(file);this.chunkDirectory=file.resolveSibling(file.getFileName()+\".chunks\");this.seed=seed;load();}
+    public GameplayWorld(Path file,long seed)throws IOException{this.file=Objects.requireNonNull(file);this.chunkDirectory=file.resolveSibling(file.getFileName()+".chunks");this.seed=seed;load();}
     public long seed(){return seed;}
     public void markChunkLoaded(int x,int z){loadedChunks.add(key(x,z));}
     public Set<Long> loadedChunkKeys(){return Set.copyOf(loadedChunks);}
