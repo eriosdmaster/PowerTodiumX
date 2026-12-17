@@ -2,6 +2,8 @@ package org.powertodium.server.behavior;
 
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
+import org.powertodium.server.gameplay.GameplayServices;
+import java.util.concurrent.ThreadLocalRandom;
 import org.powertodium.server.entity.EntityRuntime;
 import org.powertodium.server.entity.EntityWorldAccess;
 import java.util.List;
@@ -17,6 +19,8 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
     private BehaviorPackRuntime functions;
     private final EntityRuntime entities;
     private final EntityWorldAccess entityWorld;
+    private GameplayServices services;
+    private String commandSource;
 
     public BehaviorCommandDispatcher(GameplayRuntime gameplay, GameplayWorld world, Consumer<String> broadcast) {
         this.gameplay = Objects.requireNonNull(gameplay);
@@ -43,6 +47,8 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
     }
 
     public void setFunctions(BehaviorPackRuntime functions) { this.functions = functions; }
+    public void setGameplayServices(GameplayServices services) { this.services = services; }
+    public void execute(String raw, String sourceName) { this.commandSource = sourceName; try { accept(raw); } finally { this.commandSource = null; } }
 
     @Override public void accept(String raw) {
         String command = raw == null ? "" : raw.trim();
@@ -74,13 +80,25 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
                         Double.parseDouble(args[4]), entityWorld);
             }
             case "give" -> {
-                require(args.length >= 3, "Usage: give <player> <item> [count]");
-                GameplayRuntime.PlayerSession player = requirePlayer(args[1]);
+                require(args.length >= 3, "Usage: give <targets> <item> [count]");
                 String item = args[2];
                 int count = args.length > 3 ? Integer.parseInt(args[3]) : 1;
                 require(count > 0 && count <= 64, "Item count must be 1..64");
-                require(gameplay.addItem(player.id(), new GameplayRuntime.ItemStack(item, count, 0)), "Player inventory is full");
+                for (GameplayRuntime.PlayerSession target : resolveTargets(args[1]))
+                    require(gameplay.addItem(target.id(), new GameplayRuntime.ItemStack(item, count, 0)), "Inventory full for " + target.name());
             }
+            case "clear" -> {
+                require(args.length >= 2, "Usage: clear <targets> [item] [maxCount]");
+                String item = args.length > 2 ? args[2] : null;
+                int amount = args.length > 3 ? Integer.parseInt(args[3]) : Integer.MAX_VALUE;
+                require(amount > 0, "maxCount must be positive");
+                for (GameplayRuntime.PlayerSession target : resolveTargets(args[1])) {
+                    if (item == null || item.equals("*")) {
+                        for (int slot = 0; slot < 36; slot++) gameplay.setSlot(target.id(), slot, null);
+                    } else gameplay.removeItem(target.id(), item, amount);
+                }
+            }
+            case "scoreboard" -> executeScoreboard(args);
             case "setblock" -> {
                 require(args.length >= 5, "Usage: setblock <x> <y> <z> <block>");
                 int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]), z = Integer.parseInt(args[3]);
@@ -91,11 +109,12 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
                 world.broadcastBlock(position,state);
             }
             case "tp", "teleport" -> {
-                require(args.length >= 5, "Usage: tp <player> <x> <y> <z>");
-                GameplayRuntime.PlayerSession player = requirePlayer(args[1]);
-                GameplayRuntime.Position current = player.position();
-                require(gameplay.teleport(player.id(), new GameplayRuntime.Position(Double.parseDouble(args[2]),
-                        Double.parseDouble(args[3]), Double.parseDouble(args[4]), current.yaw(), current.pitch())), "Teleport rejected");
+                require(args.length >= 5, "Usage: tp <targets> <x> <y> <z>");
+                for (GameplayRuntime.PlayerSession player : resolveTargets(args[1])) {
+                    GameplayRuntime.Position current = player.position();
+                    require(gameplay.teleport(player.id(), new GameplayRuntime.Position(Double.parseDouble(args[2]),
+                            Double.parseDouble(args[3]), Double.parseDouble(args[4]), current.yaw(), current.pitch())), "Teleport rejected");
+                }
             }
             case "function" -> {
                 require(functions != null && args.length == 2, "Usage: function <namespace:path>");
@@ -104,6 +123,60 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
             default -> throw new IllegalArgumentException("Unsupported behavior command: " + args[0]);
         }
     }
+    private List<GameplayRuntime.PlayerSession> resolveTargets(String selector) {
+        List<GameplayRuntime.PlayerSession> all = gameplay.onlinePlayers();
+        if (selector.equals("@a")) return all;
+        if (selector.equals("@s")) return commandSource == null ? List.of() : List.of(requirePlayer(commandSource));
+        if (selector.equals("@p")) {
+            if (all.isEmpty()) return List.of();
+            GameplayRuntime.PlayerSession origin = commandSource == null ? null : gameplay.player(commandSource);
+            return List.of(all.stream().min(java.util.Comparator.comparingDouble(p -> origin == null ? 0
+                    : p.position().distanceSquared(origin.position()))).orElseThrow());
+        }
+        if (selector.equals("@r")) return all.isEmpty() ? List.of()
+                : List.of(all.get(ThreadLocalRandom.current().nextInt(all.size())));
+        if (selector.startsWith("@")) throw new IllegalArgumentException("Unsupported selector: " + selector);
+        return List.of(requirePlayer(selector));
+    }
+
+    private void executeScoreboard(String[] args) {
+        require(services != null, "Scoreboard service is unavailable");
+        require(args.length >= 2, "Usage: scoreboard objectives|players ...");
+        switch (args[1]) {
+            case "objectives" -> {
+                require(args.length >= 3, "Usage: scoreboard objectives add|remove|list ...");
+                switch (args[2]) {
+                    case "add" -> { require(args.length >= 4, "Usage: scoreboard objectives add <name>"); services.createObjective(args[3]); }
+                    case "remove" -> { require(args.length == 4, "Usage: scoreboard objectives remove <name>"); require(services.removeObjective(args[3]), "Unknown objective"); }
+                    case "list" -> broadcast.accept("Objectives: " + services.objectiveNames());
+                    default -> throw new IllegalArgumentException("Unsupported scoreboard objectives operation: " + args[2]);
+                }
+            }
+            case "players" -> {
+                require(args.length >= 3, "Usage: scoreboard players set|add|remove|get ...");
+                switch (args[2]) {
+                    case "set", "add", "remove" -> {
+                        require(args.length == 6, "Usage: scoreboard players set|add|remove <target> <objective> <score>");
+                        int value = Integer.parseInt(args[5]);
+                        for (GameplayRuntime.PlayerSession target : resolveTargets(args[3])) {
+                            int old = services.objective(args[4]).getOrDefault(target.name(), 0);
+                            int next = args[2].equals("set") ? value : args[2].equals("add") ? old + value : old - value;
+                            services.setScore(args[4], target.name(), next);
+                        }
+                    }
+                    case "get" -> {
+                        require(args.length == 5, "Usage: scoreboard players get <target> <objective>");
+                        GameplayRuntime.PlayerSession target = requirePlayer(args[3]);
+                        Integer score = services.objective(args[4]).get(target.name());
+                        broadcast.accept(score == null ? "No score for " + target.name() : target.name() + " has " + score);
+                    }
+                    default -> throw new IllegalArgumentException("Unsupported scoreboard players operation: " + args[2]);
+                }
+            }
+            default -> throw new IllegalArgumentException("Unsupported scoreboard operation: " + args[1]);
+        }
+    }
+
     private GameplayRuntime.PlayerSession requirePlayer(String name) {
         GameplayRuntime.PlayerSession player = gameplay.player(name);
         if (player == null) throw new IllegalArgumentException("Player is not online: " + name);
