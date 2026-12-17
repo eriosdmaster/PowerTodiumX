@@ -154,7 +154,7 @@ public final class PowerTodiumServer {
             final RhinoBedrockScriptRuntime scriptRuntime = behaviorPacks == null ? null : new RhinoBedrockScriptRuntime(
                     new RhinoBedrockScriptRuntime.Host() {
                         @Override public java.util.Collection<RhinoBedrockScriptRuntime.Player> players() {
-                            return gameplay.onlinePlayers().stream().map(player -> new RhinoBedrockScriptRuntime.Player() {
+                            return gameplay.onlinePlayers().stream().<RhinoBedrockScriptRuntime.Player>map(player -> new RhinoBedrockScriptRuntime.Player() {
                                 @Override public String name() { return player.name(); }
                                 @Override public String id() { return player.id().toString(); }
                                 @Override public void sendMessage(String message) { pluginManager.broadcastMessage(message); }
