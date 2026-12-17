@@ -67,6 +67,13 @@ public final class BedrockPlayerReplicator {
         }
     }
 
+    public synchronized void updateHeldItem(UUID playerId,ItemData item,int slot){
+        PlayerView player=players.get(playerId);if(player==null)return;
+        MobEquipmentPacket packet=new MobEquipmentPacket();packet.setTargetRuntimeID(player.runtimeId());
+        packet.setItem(item==null?ItemData.AIR:item);packet.setSlot(slot);packet.setSelectedSlot(slot);
+        for(PlayerView recipient:players.values())if(!recipient.id().equals(playerId))sender.accept(recipient.id(),packet);
+    }
+
     public synchronized void updatePosition(UUID playerId,GameplayRuntime.Position position){
         PlayerView player=players.get(playerId);if(player==null||position==null)return;
         PlayerView updated=new PlayerView(player.id(),player.name(),player.xuid(),player.playFabId(),player.actorId(),player.runtimeId(),position,player.skin());

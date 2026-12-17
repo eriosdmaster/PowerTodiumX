@@ -24,6 +24,7 @@ import org.cloudburstmc.protocol.bedrock.packet.ClientboundOnlineMusicPlaybackRe
 import org.cloudburstmc.protocol.bedrock.packet.PlayerToggleArmorVisibilityRequestPacket;
 import org.cloudburstmc.protocol.bedrock.data.payload.audio.MusicPlaybackState;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryContentPacket;
+import org.cloudburstmc.protocol.bedrock.packet.PlayerHotbarPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerClosePacket;
 import org.cloudburstmc.protocol.bedrock.packet.VirtualContainerOpenPacket;
@@ -133,12 +134,14 @@ public final class NetherNetTransport implements AutoCloseable {
             }
         });
         this.world.setPositionUpdateSink(playerReplicator::updatePosition);
+        this.world.setHeldItemUpdateSink((playerId,slot,item,netId)->playerReplicator.updateHeldItem(playerId,worldBootstrap.itemDataFor(item,netId),slot));
         this.world.setInventoryUpdateSink((playerId,contents,netIds)->{
             var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
             InventoryContentPacket inventory=new InventoryContentPacket();inventory.setContainerId(ContainerId.INVENTORY);
             inventory.setFullContainerName(new FullContainerName(ContainerEnumName.INVENTORY_CONTAINER,null));
             for(int slot=0;slot<contents.size();slot++)inventory.getSlots().add(worldBootstrap.itemDataFor(contents.get(slot),netIds[slot]));
-            try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(inventory));}
+            PlayerHotbarPacket hotbar=new PlayerHotbarPacket();hotbar.setSelectedSlot(gameplay.player(playerId)==null?0:gameplay.player(playerId).selectedHotbarSlot());hotbar.setContainerID(ContainerId.INVENTORY);hotbar.setShouldSelectSlot(true);
+            try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(inventory));ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(hotbar));}
             catch(Exception e){LOG.log(Level.WARNING,"Could not synchronize player inventory "+playerId,e);}
         });
         this.gameplay.setPlayerStateSink(player->{

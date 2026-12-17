@@ -22,6 +22,8 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     @FunctionalInterface public interface InventoryUpdateSink{void accept(java.util.UUID id,java.util.List<GameplayRuntime.ItemStack> items,int[] netIds);}
     private volatile InventoryUpdateSink inventoryUpdateSink=(id,items,netIds)->{};
     private volatile java.util.function.BiConsumer<java.util.UUID,GameplayRuntime.Position> positionUpdateSink=(id,pos)->{};
+    private volatile HeldItemUpdateSink heldItemUpdateSink=(id,slot,item,netId)->{};
+    @FunctionalInterface public interface HeldItemUpdateSink{void accept(java.util.UUID id,int slot,GameplayRuntime.ItemStack item,int netId);}
     private static final GameplayRuntime.BlockState AIR=new GameplayRuntime.BlockState("minecraft:air",0);
     private static final GameplayRuntime.BlockState BEDROCK=new GameplayRuntime.BlockState("minecraft:bedrock",0);
     private static final GameplayRuntime.BlockState STONE=new GameplayRuntime.BlockState("minecraft:stone",0);
@@ -37,6 +39,8 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     public void setEntityPacketSink(java.util.function.Consumer<org.cloudburstmc.protocol.bedrock.packet.BedrockPacket> sink){this.entityPacketSink=sink==null?packet->{}:sink;}
     public void setInventoryUpdateSink(InventoryUpdateSink sink){this.inventoryUpdateSink=sink==null?(id,items,netIds)->{}:sink;}
     public void setPositionUpdateSink(java.util.function.BiConsumer<java.util.UUID,GameplayRuntime.Position> sink){this.positionUpdateSink=sink==null?(id,pos)->{}:sink;}
+    public void setHeldItemUpdateSink(HeldItemUpdateSink sink){this.heldItemUpdateSink=sink==null?(id,slot,item,netId)->{}:sink;}
+    @Override public void broadcastHeldItem(java.util.UUID player,int slot,GameplayRuntime.ItemStack item,int netId){heldItemUpdateSink.accept(player,slot,item,netId);}
     @Override public void broadcastPosition(java.util.UUID player,GameplayRuntime.Position position){positionUpdateSink.accept(player,position);}
     @Override public void broadcastInventory(java.util.UUID player,java.util.List<GameplayRuntime.ItemStack> contents){inventoryUpdateSink.accept(player,contents,new int[contents.size()]);}
     @Override public void broadcastInventory(java.util.UUID player,java.util.List<GameplayRuntime.ItemStack> contents,int[] netIds){inventoryUpdateSink.accept(player,contents,netIds);}

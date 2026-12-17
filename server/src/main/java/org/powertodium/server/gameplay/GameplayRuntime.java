@@ -44,6 +44,7 @@ public final class GameplayRuntime {
         default void broadcastPosition(UUID player,Position position){}
         default void broadcastInventory(UUID player,List<ItemStack> contents){}
         default void broadcastInventory(UUID player,List<ItemStack> contents,int[] netIds){broadcastInventory(player,contents);}
+        default void broadcastHeldItem(UUID player,int slot,ItemStack item,int netId){}
         default void entityChanged(EntityState entity){}
     }
     public interface Events {
@@ -136,7 +137,7 @@ public final class GameplayRuntime {
     }
 
     public synchronized boolean selectHotbar(UUID id,int slot){
-        PlayerSession p=players.get(id);if(p==null||slot<0||slot>8)return false;p.selectedHotbarSlot=slot;return true;
+        PlayerSession p=players.get(id);if(p==null||slot<0||slot>8)return false;p.selectedHotbarSlot=slot;world.broadcastHeldItem(id,slot,p.inventory[slot],p.inventoryNetIds[slot]);return true;
     }
     public synchronized boolean setPlayerFlags(UUID id,Boolean sprinting,Boolean sneaking){
         PlayerSession p=players.get(id);if(p==null)return false;
@@ -248,7 +249,7 @@ public final class GameplayRuntime {
         return Map.of("name",p.name,"xuid",p.xuid,"uuid",p.id.toString(),"op",p.operator,"world","world",
                 "health",p.health,"x",p.position.x(),"y",p.position.y(),"z",p.position.z());
     }
-    private void syncInventory(PlayerSession p){for(int i=0;i<p.inventory.length;i++)p.inventoryNetIds[i]=p.inventory[i]==null?0:nextStackNetworkId++;world.broadcastInventory(p.id,p.inventory(),p.inventoryNetIds.clone());}
+    private void syncInventory(PlayerSession p){for(int i=0;i<p.inventory.length;i++)p.inventoryNetIds[i]=p.inventory[i]==null?0:nextStackNetworkId++;world.broadcastInventory(p.id,p.inventory(),p.inventoryNetIds.clone());world.broadcastHeldItem(p.id,p.selectedHotbarSlot,p.inventory[p.selectedHotbarSlot],p.inventoryNetIds[p.selectedHotbarSlot]);}
     public synchronized void syncInventory(UUID playerId){PlayerSession p=players.get(playerId);if(p!=null)syncInventory(p);}
     private void emit(String event,Map<String,Object> data){events.dispatch(event,data);phpEvents.accept(event,Map.copyOf(data));}
 }
