@@ -104,26 +104,118 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(args.length==0||!(args[0] instanceof Scriptable value))throw new IllegalArgumentException("Vector3.create requires a vector");
             return vector(coord(value,"x"),coord(value,"y"),coord(value,"z"));
         }));
-        put(vector3,"add",function(args -> vector(coord((Scriptable)args[0],"x")+coord((Scriptable)args[1],"x"),coord((Scriptable)args[0],"y")+coord((Scriptable)args[1],"y"),coord((Scriptable)args[0],"z")+coord((Scriptable)args[1],"z"))));
-        put(vector3,"subtract",function(args -> vector(coord((Scriptable)args[0],"x")-coord((Scriptable)args[1],"x"),coord((Scriptable)args[0],"y")-coord((Scriptable)args[1],"y"),coord((Scriptable)args[0],"z")-coord((Scriptable)args[1],"z"))));
-        put(vector3,"scale",function(args -> vector(coord((Scriptable)args[0],"x")*Context.toNumber(args[1]),coord((Scriptable)args[0],"y")*Context.toNumber(args[1]),coord((Scriptable)args[0],"z")*Context.toNumber(args[1]))));
-        put(vector3,"floor",function(args -> vector(Math.floor(coord((Scriptable)args[0],"x")),Math.floor(coord((Scriptable)args[0],"y")),Math.floor(coord((Scriptable)args[0],"z")))));
-        put(vector3,"ceil",function(args -> vector(Math.ceil(coord((Scriptable)args[0],"x")),Math.ceil(coord((Scriptable)args[0],"y")),Math.ceil(coord((Scriptable)args[0],"z")))));
-        put(vector3,"round",function(args -> vector(Math.round(coord((Scriptable)args[0],"x")),Math.round(coord((Scriptable)args[0],"y")),Math.round(coord((Scriptable)args[0],"z")))));
-        put(vector3,"magnitude",function(args -> Math.sqrt(Math.pow(coord((Scriptable)args[0],"x"),2)+Math.pow(coord((Scriptable)args[0],"y"),2)+Math.pow(coord((Scriptable)args[0],"z"),2))));
-        put(vector3,"distance",function(args -> {
-            Scriptable a=(Scriptable)args[0],b=(Scriptable)args[1];
-            return Math.sqrt(Math.pow(coord(a,"x")-coord(b,"x"),2)+Math.pow(coord(a,"y")-coord(b,"y"),2)+Math.pow(coord(a,"z")-coord(b,"z"),2));
-        }));
+        put(vector3,"add",function(args -> vector3Binary(args,(a,b)->a+b)));
+        put(vector3,"subtract",function(args -> vector3Binary(args,(a,b)->a-b)));
+        put(vector3,"multiply",function(args -> vector3Binary(args,(a,b)->a*b)));
+        put(vector3,"divide",function(args -> vector3Binary(args,(a,b)->{if(b==0)throw new IllegalArgumentException("Vector3 division by zero");return a/b;})));
+        put(vector3,"scale",function(args -> vector3Scale(args)));
+        put(vector3,"min",function(args -> vector3Binary(args,Math::min)));
+        put(vector3,"max",function(args -> vector3Binary(args,Math::max)));
+        put(vector3,"floor",function(args -> vector3Round(args,Math::floor)));
+        put(vector3,"ceil",function(args -> vector3Round(args,Math::ceil)));
+        put(vector3,"round",function(args -> vector3Round(args,Math::round)));
+        put(vector3,"magnitude",function(args -> vector3Magnitude(args,false)));
+        put(vector3,"magnitudeSquared",function(args -> vector3Magnitude(args,true)));
+        put(vector3,"distance",function(args -> vector3Distance(args,false)));
+        put(vector3,"distanceSquared",function(args -> vector3Distance(args,true)));
+        put(vector3,"dot",function(args -> vector3Dot(args)));
+        put(vector3,"cross",function(args -> vector3Cross(args)));
+        put(vector3,"equals",function(args -> vector3Equals(args)));
+        put(vector3,"lerp",function(args -> vector3Lerp(args)));
         put(vector3,"normalize",function(args -> {
-            Scriptable a=(Scriptable)args[0];double x=coord(a,"x"),y=coord(a,"y"),z=coord(a,"z"),m=Math.sqrt(x*x+y*y+z*z);
+            Scriptable a=requireVector(args,0);double x=coord(a,"x"),y=coord(a,"y"),z=coord(a,"z"),m=Math.sqrt(x*x+y*y+z*z);
             return m==0?vector(0,0,0):vector(x/m,y/m,z/m);
         }));
+        put(vector3,"ZERO",vector(0,0,0));put(vector3,"ONE",vector(1,1,1));
+        put(vector3,"UP",vector(0,1,0));put(vector3,"DOWN",vector(0,-1,0));
+        put(vector3,"NORTH",vector(0,0,-1));put(vector3,"SOUTH",vector(0,0,1));
+        put(vector3,"EAST",vector(1,0,0));put(vector3,"WEST",vector(-1,0,0));
         put(scope,"Vector3",vector3);
-        Scriptable direction=object();put(direction,"Down","Down");put(direction,"Up","Up");put(direction,"North","North");put(direction,"South","South");put(direction,"West","West");put(direction,"East","East");
-        put(scope,"Direction",direction);
-        Scriptable gameMode=object();put(gameMode,"Survival","Survival");put(gameMode,"Creative","Creative");put(gameMode,"Adventure","Adventure");put(gameMode,"Spectator","Spectator");put(scope,"GameMode",gameMode);
-        Scriptable equipment=object();put(equipment,"Head","Head");put(equipment,"Chest","Chest");put(equipment,"Legs","Legs");put(equipment,"Feet","Feet");put(equipment,"Mainhand","Mainhand");put(equipment,"Offhand","Offhand");put(scope,"EquipmentSlot",equipment);
+
+        Scriptable vector2=object();
+        put(vector2,"create",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable v))throw new IllegalArgumentException("Vector2.create requires a vector");
+            return vector2(coord(v,"x"),coord(v,"y"));
+        }));
+        put(vector2,"add",function(args -> vector2Binary(args,(a,b)->a+b)));
+        put(vector2,"subtract",function(args -> vector2Binary(args,(a,b)->a-b)));
+        put(vector2,"scale",function(args -> {Scriptable a=requireVector(args,0);double n=Context.toNumber(args[1]);return vector2(coord(a,"x")*n,coord(a,"y")*n);}));
+        put(vector2,"min",function(args -> vector2Binary(args,Math::min)));
+        put(vector2,"max",function(args -> vector2Binary(args,Math::max)));
+        put(vector2,"floor",function(args -> vector2Round(args,Math::floor)));
+        put(vector2,"ceil",function(args -> vector2Round(args,Math::ceil)));
+        put(vector2,"round",function(args -> vector2Round(args,Math::round)));
+        put(vector2,"magnitude",function(args -> {Scriptable a=requireVector(args,0);return Math.hypot(coord(a,"x"),coord(a,"y"));}));
+        put(vector2,"distance",function(args -> {Scriptable a=requireVector(args,0),b=requireVector(args,1);return Math.hypot(coord(a,"x")-coord(b,"x"),coord(a,"y")-coord(b,"y"));}));
+        put(vector2,"dot",function(args -> {Scriptable a=requireVector(args,0),b=requireVector(args,1);return coord(a,"x")*coord(b,"x")+coord(a,"y")*coord(b,"y");}));
+        put(vector2,"normalize",function(args -> {Scriptable a=requireVector(args,0);double x=coord(a,"x"),y=coord(a,"y"),m=Math.hypot(x,y);return m==0?vector2(0,0):vector2(x/m,y/m);}));
+        put(vector2,"ZERO",vector2(0,0));put(vector2,"ONE",vector2(1,1));
+        put(scope,"Vector2",vector2);
+
+        put(scope,"Direction",enumObject("Down","Up","North","South","West","East"));
+        put(scope,"GameMode",enumObject("Survival","Creative","Adventure","Spectator"));
+        put(scope,"Difficulty",enumObject("Peaceful","Easy","Normal","Hard"));
+        put(scope,"WeatherType",enumObject("Clear","Rain","Thunder"));
+        put(scope,"MoonPhase",enumObject("NewMoon","WaningCrescent","FirstQuarter","WaningGibbous","FullMoon","WaxingGibbous","LastQuarter","WaxingCrescent"));
+        put(scope,"EquipmentSlot",enumObject("Head","Chest","Legs","Feet","Mainhand","Offhand"));
+        put(scope,"EntityDamageCause",enumObject("none","contact","entityAttack","projectile","suffocation","fall","fire","fireTick","lava","drowning","blockExplosion","entityExplosion","void","suicide","magic","wither","starvation","anvil","fallingBlock","thorns","freeze","lightning","sonicBoom","maceSmash","override"));
+        put(scope,"EntityHealCause",enumObject("魔法","自然再生","食物","食物效果","魔法效果","外部"));
+        put(scope,"ItemLockMode",enumObject("none","inventory","slot"));
+        put(scope,"InputPermissionCategory",enumObject("Camera","Movement","Jump","Sneak","Mount","Dismount"));
+        put(scope,"BlockComponentTypes",enumObject("inventory","fluidContainer","piston","sign","recordPlayer","craftingTable","cauldron","waterlogged"));
+        put(scope,"EntityComponentTypes",enumObject("typeFamily","health","inventory","equippable","movement","rideable","tameable","variant","skinId","scale","onfire","projectile","navigation.walk","breathable","damage_sensor","nameable","collision_box","pushable","knockback_resistance","can_climb","can_fly","can_swim","is_baby","is_sitting","is_tamed"));
+        put(scope,"ItemComponentTypes",enumObject("durability","enchantable","food","cooldown","dyeable","repairable","stack","potion","book","use_animation","use_duration","wearable"));
+        put(scope,"TicksPerSecond",20);put(scope,"TicksPerDay",24000);put(scope,"MoonPhaseCount",8);
+        put(scope,"HudElementsCount",13);put(scope,"HudVisibilityCount",2);
+    }
+
+    private interface DoubleBinary { double apply(double a,double b); }
+    private interface DoubleUnary { double apply(double value); }
+    private Scriptable requireVector(Object[] args,int index) {
+        if(args.length<=index||!(args[index] instanceof Scriptable value))throw new IllegalArgumentException("Expected Vector3 argument at index "+index);
+        return value;
+    }
+    private Object vector3Binary(Object[] args,DoubleBinary operation) {
+        Scriptable a=requireVector(args,0),b=requireVector(args,1);
+        return vector(operation.apply(coord(a,"x"),coord(b,"x")),operation.apply(coord(a,"y"),coord(b,"y")),operation.apply(coord(a,"z"),coord(b,"z")));
+    }
+    private Object vector3Scale(Object[] args) {
+        Scriptable a=requireVector(args,0);double n=Context.toNumber(args[1]);
+        return vector(coord(a,"x")*n,coord(a,"y")*n,coord(a,"z")*n);
+    }
+    private Object vector3Round(Object[] args,DoubleUnary operation) {
+        Scriptable a=requireVector(args,0);return vector(operation.apply(coord(a,"x")),operation.apply(coord(a,"y")),operation.apply(coord(a,"z")));
+    }
+    private double vector3Magnitude(Object[] args,boolean squared) {
+        Scriptable a=requireVector(args,0);double x=coord(a,"x"),y=coord(a,"y"),z=coord(a,"z"),v=x*x+y*y+z*z;return squared?v:Math.sqrt(v);
+    }
+    private double vector3Distance(Object[] args,boolean squared) {
+        Scriptable a=requireVector(args,0),b=requireVector(args,1);double x=coord(a,"x")-coord(b,"x"),y=coord(a,"y")-coord(b,"y"),z=coord(a,"z")-coord(b,"z"),v=x*x+y*y+z*z;return squared?v:Math.sqrt(v);
+    }
+    private double vector3Dot(Object[] args) {
+        Scriptable a=requireVector(args,0),b=requireVector(args,1);return coord(a,"x")*coord(b,"x")+coord(a,"y")*coord(b,"y")+coord(a,"z")*coord(b,"z");
+    }
+    private Object vector3Cross(Object[] args) {
+        Scriptable a=requireVector(args,0),b=requireVector(args,1);
+        return vector(coord(a,"y")*coord(b,"z")-coord(a,"z")*coord(b,"y),coord(a,"z")*coord(b,"x")-coord(a,"x")*coord(b,"z),coord(a,"x")*coord(b,"y")-coord(a,"y")*coord(b,"x));
+    }
+    private boolean vector3Equals(Object[] args) {
+        Scriptable a=requireVector(args,0),b=requireVector(args,1);
+        return coord(a,"x")==coord(b,"x")&&coord(a,"y")==coord(b,"y")&&coord(a,"z")==coord(b,"z");
+    }
+    private Object vector3Lerp(Object[] args) {
+        Scriptable a=requireVector(args,0),b=requireVector(args,1);double t=Context.toNumber(args[2]);
+        return vector(coord(a,"x")+(coord(b,"x")-coord(a,"x"))*t,coord(a,"y")+(coord(b,"y")-coord(a,"y"))*t,coord(a,"z")+(coord(b,"z")-coord(a,"z"))*t);
+    }
+    private Scriptable vector2(double x,double y) { Scriptable value=object();put(value,"x",x);put(value,"y",y);return value; }
+    private Object vector2Binary(Object[] args,DoubleBinary operation) {
+        Scriptable a=requireVector(args,0),b=requireVector(args,1);return vector2(operation.apply(coord(a,"x"),coord(b,"x")),operation.apply(coord(a,"y"),coord(b,"y")));
+    }
+    private Object vector2Round(Object[] args,DoubleUnary operation) {
+        Scriptable a=requireVector(args,0);return vector2(operation.apply(coord(a,"x")),operation.apply(coord(a,"y")));
+    }
+    private Scriptable enumObject(String... values) {
+        Scriptable result=object();for(String value:values)put(result,value,value);return result;
     }
 
     private void installSystem() {
