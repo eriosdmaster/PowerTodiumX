@@ -22,6 +22,11 @@ import org.cloudburstmc.protocol.bedrock.data.payload.pack.PackIdVersion;
 import org.cloudburstmc.protocol.bedrock.packet.*;
 import org.cloudburstmc.protocol.common.util.OptionalBoolean;
 import org.powertodium.data.BedrockRuntimeRegistries;
+import org.powertodium.api.CustomItemDefinition;
+import org.powertodium.api.CustomBlockDefinition;
+import org.powertodium.api.CustomItemRegistry;
+import org.powertodium.api.CustomBlockRegistry;
+import java.util.ArrayList;
 import org.powertodium.protocol.BedrockCodecPacketEncoder;
 import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayRuntime;
@@ -36,12 +41,30 @@ public final class BedrockWorldBootstrap {
     private final BedrockFlatChunkGenerator chunks;
     private final GameplayWorld world;
     private final Map<String,ItemDefinition> cachedItemDefinitions;
+    private final org.cloudburstmc.nbt.NbtList<NbtMap> blockPalette;
 
     public BedrockWorldBootstrap(BedrockRuntimeRegistries registries,GameplayWorld world)throws Exception{
-        this.registries=registries;this.world=world;this.cachedItemDefinitions=buildItemDefinitions();
+        this(registries,world,new CustomItemRegistry(),new CustomBlockRegistry());
+    }
+    public BedrockWorldBootstrap(BedrockRuntimeRegistries registries,GameplayWorld world,
+                                 CustomItemRegistry customItems,CustomBlockRegistry customBlocks)throws Exception{
+        this.registries=registries;this.world=world;this.cachedItemDefinitions=buildItemDefinitions(customItems);
         if(registries.biomeDefinitions().isEmpty())throw new IllegalStateException("BedrockExtractor biome_definitions.nbt is required for StartGame");
         if(registries.entityIdentifiers().isEmpty())throw new IllegalStateException("BedrockExtractor entity_identifiers.nbt is required for StartGame");
-        this.chunks=new BedrockFlatChunkGenerator(registries);
+        List<NbtMap> palette=new ArrayList<>(registries.blockPalette());
+        int blockVersion=palette.isEmpty()?0:palette.get(0).getInt("version");
+        for(CustomBlockDefinition definition:customBlocks.all()){
+            NbtMap states=NbtMap.EMPTY;
+            if(!definition.states().isEmpty()){
+                var builder=NbtMap.builder();
+                definition.states().forEach(builder::putString);
+                states=builder.build();
+            }
+            palette.add(NbtMap.builder().putString("name",definition.identifier())
+                    .putCompound("states",states).putInt("version",blockVersion).build());
+        }
+        this.blockPalette=new org.cloudburstmc.nbt.NbtList<>(NbtType.COMPOUND,palette);
+        this.chunks=new BedrockFlatChunkGenerator(registries,customBlocks.all());
     }
 
     public void sendResourcePacksInfo(ChannelHandlerContext ctx)throws Exception{
@@ -87,7 +110,7 @@ public final class BedrockWorldBootstrap {
         packet.setPlayerPropertyData(NbtMap.EMPTY);packet.setServerBlockTypeRegistryChecksum(0);
         packet.setWorldTemplateID(new UUID(0,0));packet.setServerEnabledClientSideGeneration(false);
         packet.setBlockNetworkIdsAreHashes(true);packet.setTickDeathSystemsEnabled(false);
-        packet.setServerTelemetryData(new ServerTelemetryData());packet.setBlockPalette(registries.blockPalette());
+        packet.setServerTelemetryData(new ServerTelemetryData());packet.setBlockPalette(blockPalette)
         List<NbtMap> properties=registries.blockDefinitions().getList("properties",NbtType.COMPOUND);
         if(properties!=null)for(NbtMap property:properties)
             packet.getBlockProperties().add(new ServerBlockProperty(property.getString("name"),property.getCompound("properties")));
@@ -123,7 +146,7 @@ public final class BedrockWorldBootstrap {
         return packet;
     }
 
-    private Map<String,ItemDefinition> buildItemDefinitions(){
+    private Map<String,ItemDefinition> buildItemDefinitions(CustomItemRegistry customItems){
         Map<String,ItemDefinition> definitions=new HashMap<>();
         JsonNode items=registries.get("itemPalette").path("items");
         for(JsonNode item:items){
@@ -137,6 +160,17 @@ public final class BedrockWorldBootstrap {
                     componentBased,componentBased?componentData:null));
         }
         definitions.putIfAbsent("minecraft:air",ItemDefinition.AIR);
+        int nextRuntimeId=definitions.values().stream().mapToInt(ItemDefinition::getRuntimeId).max().orElse(0)+1;
+        ItemVersion customVersion=ItemVersion.values()[ItemVersion.values().length-1];
+        for(CustomItemDefinition custom:customItems.all()){
+            var componentBuilder=NbtMap.builder()
+                    .putString("minecraft:display_name",custom.displayName())
+                    .putInt("minecraft:max_stack_size",custom.maxStackSize());
+            if(custom.maxDamage()>0)componentBuilder.putInt("minecraft:max_damage",custom.maxDamage());
+            custom.components().forEach(componentBuilder::putString);
+            definitions.put(custom.identifier(),new SimpleItemDefinition(custom.identifier(),nextRuntimeId++,
+                    customVersion,true,componentBuilder.build()));
+        }
         return definitions;
     }
     private ItemRegistryPacket createItemRegistry(){
