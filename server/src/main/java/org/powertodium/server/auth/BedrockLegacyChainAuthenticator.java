@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jose4j.jws.JsonWebSignature;
 import org.powertodium.protocol.LoginPacketDecoder.LoginConnectionRequest;
+import org.cloudburstmc.protocol.bedrock.data.payload.skin.SerializedSkin;
 
 import java.math.BigInteger;
 import java.net.URI;
@@ -38,7 +39,7 @@ public final class BedrockLegacyChainAuthenticator {
     private static volatile Instant lastKeyFetch = Instant.EPOCH;
 
     public record AuthenticatedIdentity(String displayName, String identity, String xuid,
-                                        String playFabId, String titleId, PublicKey publicKey) {}
+                                        String playFabId, String titleId, PublicKey publicKey, SerializedSkin skin) {}
 
     public AuthenticatedIdentity authenticate(LoginConnectionRequest request) throws Exception {
         if (request.authenticationType() != 0) {
@@ -77,7 +78,7 @@ public final class BedrockLegacyChainAuthenticator {
         String titleId = text(claims, "tid");
         if (xuid.isBlank() || name.isBlank() || identity.isBlank())
             throw new SecurityException("Verified Franchise token is missing xid, xname or mid");
-        return new AuthenticatedIdentity(name, identity, xuid, "", titleId, clientKey);
+        return new AuthenticatedIdentity(name, identity, xuid, "", titleId, clientKey, BedrockSkinDecoder.decode(clientClaims));
     }
 
     private AuthenticatedIdentity authenticateLegacyChain(LoginConnectionRequest request) throws Exception {
@@ -109,7 +110,7 @@ public final class BedrockLegacyChainAuthenticator {
         if (xuid.isBlank() || name.isBlank() || identity.isBlank())
             throw new SecurityException("Verified Xbox identity is missing XUID, displayName or identity");
         return new AuthenticatedIdentity(name, identity, xuid,
-                text(extra, "PlayFabId"), text(extra, "titleId"), clientKey);
+                text(extra, "PlayFabId"), text(extra, "titleId"), clientKey, BedrockSkinDecoder.decode(clientClaims));
     }
 
     private static PublicKey resolveFranchiseKey(String kid) throws Exception {
