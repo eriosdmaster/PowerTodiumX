@@ -58,6 +58,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if ("@minecraft/server".equals(module)) return scope;
             throw new IllegalArgumentException("Unsupported behavior-pack module: " + module);
         }));
+        Context.exit();
+        context = null;
     }
 
     private void installSystem() {
@@ -215,10 +217,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         tasks.clear();
         modules.clear();
         eventListeners.clear();
-        if (context != null) { Context.exit(); context = null; }
+        context = null;
     }
 
-    private Scriptable object() { return context.newObject(scope); }
+    private Scriptable object() { return Context.getCurrentContext().newObject(scope); }
     private void defineFunction(String path, java.util.function.Function<Object[], Object> fn) {
         String[] parts = path.split("\\.");
         Scriptable target = scope;
