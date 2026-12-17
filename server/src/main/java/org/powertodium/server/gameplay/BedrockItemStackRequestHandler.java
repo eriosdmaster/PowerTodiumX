@@ -30,10 +30,12 @@ public final class BedrockItemStackRequestHandler {
     private final GameplayRuntime gameplay;
     private final UUID playerId;
     private final Consumer<BedrockPacket> sender;
+    private final GameplayServices services;
     private final AtomicInteger stackNetworkIds=new AtomicInteger(1);
 
-    public BedrockItemStackRequestHandler(GameplayRuntime gameplay,UUID playerId,Consumer<BedrockPacket> sender){
-        this.gameplay=Objects.requireNonNull(gameplay);this.playerId=Objects.requireNonNull(playerId);
+    public BedrockItemStackRequestHandler(GameplayRuntime gameplay,UUID playerId,Consumer<BedrockPacket> sender){this(gameplay,null,playerId,sender);}
+    public BedrockItemStackRequestHandler(GameplayRuntime gameplay,GameplayServices services,UUID playerId,Consumer<BedrockPacket> sender){
+        this.gameplay=Objects.requireNonNull(gameplay);this.services=services;this.playerId=Objects.requireNonNull(playerId);
         this.sender=sender==null?packet->{}:sender;
     }
 
@@ -45,12 +47,33 @@ public final class BedrockItemStackRequestHandler {
             List<GameplayRuntime.ItemStack> working=player==null?List.of():new ArrayList<>(player.inventory());
             LinkedHashMap<FullContainerName,LinkedHashSet<Integer>> touched=new LinkedHashMap<>();
             boolean accepted=player!=null&&request.getActions()!=null&&request.getActions().length>0;
+            List<ItemStackResponseContainerInfo> containerResponse=null;
             if(accepted){
-                for(var action:request.getActions()){
+                for(var action:request.getActions(){
                     try{
                         String type=action.getType().name();
                         ItemStackRequestSlotInfo source=readSlot(action,"getSource");
                         ItemStackRequestSlotInfo destination=readSlot(action,"getDestination");
+                        if((type.equals("TAKE")||type.equals("PLACE"))&&source!=null&&destination!=null
+                                &&(isWindow(source)||isWindow(destination))){
+                            if(request.getActions().length!=1||services==null){accepted=false;break;}
+                            boolean fromWindow=isWindow(source),toWindow=isWindow(destination);
+                            if(fromWindow==toWindow){accepted=false;break;}
+                            ItemStackRequestSlotInfo windowSlot=fromWindow?source:destination;
+                            ItemStackRequestSlotInfo playerSlot=fromWindow?destination:source;
+                            GameplayServices.Container container=services.containerForWindow(playerId,windowId(windowSlot));
+                            int pslot=inventoryIndex(playerSlot),cslot=windowSlot.getSlot();
+                            int amount=readInt(action,"getAmount",1);
+                            if(container==null||pslot<0||cslot<0||cslot>=container.size()||amount<1){accepted=false;break;}
+                            accepted=fromWindow?services.withdraw(playerId,container.id(),pslot,cslot,amount,container.revision())
+                                    :services.transfer(playerId,container.id(),pslot,cslot,amount,container.revision());
+                            if(!accepted)break;
+                            GameplayRuntime.PlayerSession updated=gameplay.player(playerId);
+                            containerResponse=new ArrayList<>();
+                            containerResponse.add(responseContainer(playerSlot,updated.inventory().get(pslot),playerSlot.getSlot()));
+                            containerResponse.add(responseContainer(windowSlot,container.get(cslot),cslot));
+                            break;
+                        }
                         if(type.equals("TAKE")||type.equals("PLACE")){
                             if(source==null||destination==null){accepted=false;break;}
                             int from=inventoryIndex(source),to=inventoryIndex(destination);
@@ -86,8 +109,8 @@ public final class BedrockItemStackRequestHandler {
                     }
                 }
             }
-            if(accepted)accepted=gameplay.replaceInventory(playerId,working);
-            List<ItemStackResponseContainerInfo> containers=accepted?buildResponseContainers(touched,working):List.of();
+            if(accepted&&containerResponse==null)accepted=gameplay.replaceInventory(playerId,working);
+            List<ItemStackResponseContainerInfo> containers=accepted?(containerResponse!=null?containerResponse:buildResponseContainers(touched,working)):List.of();
             responsePacket.getResponses().add(new ItemStackResponseInfo(
                     accepted?ItemStackNetResult.SUCCESS:ItemStackNetResult.ERROR,
                     new ItemStackRequestId(request.getClientRequestId()),containers));
@@ -95,6 +118,20 @@ public final class BedrockItemStackRequestHandler {
         sender.accept(responsePacket);
     }
 
+    private static boolean isWindow(ItemStackRequestSlotInfo slot){
+        String name=slot.getFullContainerName().getContainerName().name();
+        return name.equals("LEVEL_ENTITY_CONTAINER")||name.equals("CONTAINER");
+    }
+    private static int windowId(ItemStackRequestSlotInfo slot){
+        Integer id=slot.getFullContainerName().getDynamicID();return id==null?-1:id;
+    }
+    private ItemStackResponseContainerInfo responseContainer(ItemStackRequestSlotInfo slot,GameplayRuntime.ItemStack stack,int networkSlot){
+        FullContainerName full=slot.getFullContainerName();
+        int count=stack==null?0:stack.count(),damage=stack==null?0:stack.damage();
+        ItemStackNetId netId=new ItemStackNetId(stack==null?0:stackNetworkIds.getAndIncrement());
+        ItemStackResponseSlotInfo info=new ItemStackResponseSlotInfo(networkSlot,networkSlot,count,netId,new RedactableString("",""),damage);
+        return new ItemStackResponseContainerInfo(full.getContainerName(),List.of(info),full);
+    }
     private static boolean sameItem(GameplayRuntime.ItemStack a,GameplayRuntime.ItemStack b){
         return a.identifier().equals(b.identifier())&&a.damage()==b.damage();
     }

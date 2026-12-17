@@ -19,6 +19,9 @@ import org.cloudburstmc.protocol.bedrock.data.ResourcePackResponse;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ItemStackRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryContentPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ContainerClosePacket;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.cloudburstmc.protocol.bedrock.packet.SetHealthPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
@@ -89,6 +92,33 @@ public final class NetherNetTransport implements AutoCloseable {
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
         this.playerReplicator=new BedrockPlayerReplicator(this::sendPlayerPacket);
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
+        this.services.setContainerWindowSink(new GameplayServices.ContainerWindowSink(){
+            private void sendContents(UUID playerId,int windowId,GameplayServices.Container container){
+                var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
+                InventoryContentPacket contents=new InventoryContentPacket();contents.setContainerId(windowId);
+                contents.setFullContainerName(new FullContainerName(ContainerEnumName.LEVEL_ENTITY_CONTAINER,windowId));
+                for(var stack:container.contents())contents.getSlots().add(worldBootstrap.itemDataFor(stack));
+                try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(contents));}
+                catch(Exception e){LOG.log(Level.WARNING,"Could not synchronize container "+container.id(),e);}
+            }
+            @Override public void open(UUID playerId,int windowId,GameplayServices.Container container){
+                var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
+                GameplayRuntime.PlayerSession player=gameplay.player(playerId);if(player==null)return;
+                ContainerOpenPacket open=new ContainerOpenPacket();open.setContainerID((byte)windowId);
+                open.setContainerType(ContainerType.CONTAINER);
+                open.setPosition(Vector3i.from((int)Math.floor(player.position().x()),(int)Math.floor(player.position().y()),(int)Math.floor(player.position().z())));
+                try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(open));sendContents(playerId,windowId,container);}
+                catch(Exception e){LOG.log(Level.WARNING,"Could not open container "+container.id(),e);}
+            }
+            @Override public void update(UUID playerId,int windowId,GameplayServices.Container container){sendContents(playerId,windowId,container);}
+            @Override public void close(UUID playerId,int windowId){
+                var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
+                ContainerClosePacket close=new ContainerClosePacket();close.setContainerID((byte)windowId);
+                close.setContainerType(ContainerType.CONTAINER);close.setServerInitiatedClose(true);
+                try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(close));}
+                catch(Exception e){LOG.log(Level.WARNING,"Could not close container window "+windowId,e);}
+            }
+        });
         this.world.setInventoryUpdateSink((playerId,contents)->{
             var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
             InventoryContentPacket inventory=new InventoryContentPacket();inventory.setContainerId(ContainerId.INVENTORY);
@@ -304,9 +334,10 @@ public final class NetherNetTransport implements AutoCloseable {
                             private long chunkKey(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
                             @Override public void channelActive(ChannelHandlerContext ctx)throws Exception{
                                 packetDispatcher.register(ResourcePackClientResponsePacket.class,packet->handleResourcePackResponse(ctx,packet));
-                                packetDispatcher.register(ItemStackRequestPacket.class,request->{
+                                packetDispatcher.register(ContainerClosePacket.class,packet->{if(sessionId!=null)services.closeWindow(sessionId,packet.getContainerID());});
+packetDispatcher.register(ItemStackRequestPacket.class,request->{
                                     if(sessionId==null)return;
-                                    new org.powertodium.server.gameplay.BedrockItemStackRequestHandler(gameplay,sessionId,
+                                    new org.powertodium.server.gameplay.BedrockItemStackRequestHandler(gameplay,services,sessionId,
                                             response->{
                                                 try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(response));}
                                                 catch(Exception e){LOG.log(Level.WARNING,"Could not send ItemStackResponsePacket",e);}

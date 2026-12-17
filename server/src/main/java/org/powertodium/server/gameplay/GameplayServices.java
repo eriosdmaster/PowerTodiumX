@@ -16,6 +16,8 @@ public final class GameplayServices {
     public record Form(UUID player,int id,String json){}
     public interface ScoreboardSink{void display(UUID player,String objective,Map<String,Integer> scores);void clear(UUID player,String objective);}
     public record CommandResult(boolean handled,String message){}
+    public interface ContainerWindowSink{void open(UUID player,int windowId,Container container);void update(UUID player,int windowId,Container container);void close(UUID player,int windowId);}
+    private record WindowKey(UUID player,int windowId){}
 
     public static final class Container {
         private final UUID id;
@@ -33,6 +35,8 @@ public final class GameplayServices {
     private volatile java.util.function.BiConsumer<UUID,Form> formSender=(player,form)->{};
     private volatile ScoreboardSink scoreboardSink=new ScoreboardSink(){public void display(UUID p,String o,Map<String,Integer>s){}public void clear(UUID p,String o){}};
     private final Map<UUID,Container> containers=new ConcurrentHashMap<>();
+    private final Map<WindowKey,UUID> openWindows=new ConcurrentHashMap<>();
+    private volatile ContainerWindowSink containerWindowSink=new ContainerWindowSink(){public void open(UUID p,int w,Container c){}public void update(UUID p,int w,Container c){}public void close(UUID p,int w){}};
     private final Map<String,Recipe> recipes=new ConcurrentHashMap<>();
     private final Map<String,Map<String,Integer>> scores=new ConcurrentHashMap<>();
     private final Map<UUID,String> displayedObjectives=new ConcurrentHashMap<>();
@@ -41,6 +45,11 @@ public final class GameplayServices {
 
     public GameplayServices(GameplayRuntime gameplay){this.gameplay=Objects.requireNonNull(gameplay);}
     public void setFormSender(java.util.function.BiConsumer<UUID,Form> sender){this.formSender=sender==null?(player,form)->{}:sender;}
+    public void setContainerWindowSink(ContainerWindowSink sink){this.containerWindowSink=sink==null?new ContainerWindowSink(){public void open(UUID p,int w,Container c){}public void update(UUID p,int w,Container c){}public void close(UUID p,int w){}}:sink;}
+    public boolean openContainer(UUID playerId,UUID containerId,int windowId){if(gameplay.player(playerId)==null||windowId<1||windowId>100)return false;Container c=containers.get(containerId);if(c==null)return false;WindowKey key=new WindowKey(playerId,windowId);if(openWindows.putIfAbsent(key,containerId)!=null)return false;containerWindowSink.open(playerId,windowId,c);return true;}
+    public Container containerForWindow(UUID playerId,int windowId){UUID id=openWindows.get(new WindowKey(playerId,windowId));return id==null?null:containers.get(id);}
+    public boolean closeWindow(UUID playerId,int windowId){UUID id=openWindows.remove(new WindowKey(playerId,windowId));if(id==null)return false;containerWindowSink.close(playerId,windowId);return true;}
+    private void notifyContainerViewers(Container c){for(var entry:openWindows.entrySet())if(entry.getValue().equals(c.id()))containerWindowSink.update(entry.getKey().player(),entry.getKey().windowId(),c);}
     public void setScoreboardSink(ScoreboardSink sink){this.scoreboardSink=sink==null?new ScoreboardSink(){public void display(UUID p,String o,Map<String,Integer>s){}public void clear(UUID p,String o){}}:sink;}
     public Container createContainer(UUID id,int size){
         if(size<1||size>54)throw new IllegalArgumentException("Container size must be 1..54");
@@ -49,7 +58,7 @@ public final class GameplayServices {
         return c;
     }
     public Container container(UUID id){return containers.get(id);}
-    public boolean closeContainer(UUID id){return containers.remove(id)!=null;}
+    public boolean closeContainer(UUID id){Container removed=containers.remove(id);if(removed==null)return false;for(var entry:new ArrayList<>(openWindows.entrySet()))if(entry.getValue().equals(id))closeWindow(entry.getKey().player(),entry.getKey().windowId());return true;}
     public synchronized boolean transfer(UUID playerId,UUID containerId,int playerSlot,int containerSlot,int amount,long expectedRevision){
         GameplayRuntime.PlayerSession player=gameplay.player(playerId);Container c=containers.get(containerId);
         if(player==null||c==null||amount<1)return false;
@@ -63,7 +72,7 @@ public final class GameplayServices {
             GameplayRuntime.ItemStack newSource=source.withCount(source.count()-amount);
             GameplayRuntime.ItemStack newTarget=target==null?moved:new GameplayRuntime.ItemStack(target.identifier(),target.count()+amount,target.damage());
             if(!gameplay.setSlot(playerId,playerSlot,newSource))return false;
-            c.slots[containerSlot]=newTarget;c.revision++;
+            c.slots[containerSlot]=newTarget;c.revision++;notifyContainerViewers(c);
             return true;
         }
     }
@@ -108,7 +117,7 @@ public final class GameplayServices {
             GameplayRuntime.ItemStack newSource=source.withCount(source.count()-amount);
             GameplayRuntime.ItemStack newTarget=target==null?moved:new GameplayRuntime.ItemStack(target.identifier(),target.count()+amount,target.damage());
             if(!gameplay.setSlot(playerId,playerSlot,newTarget))return false;
-            c.slots[containerSlot]=newSource;c.revision++;return true;
+            c.slots[containerSlot]=newSource;c.revision++;notifyContainerViewers(c);return true;
         }
     }
     public void registerRecipe(Recipe recipe){if(recipes.putIfAbsent(recipe.id(),recipe)!=null)throw new IllegalStateException("Duplicate recipe "+recipe.id());}
