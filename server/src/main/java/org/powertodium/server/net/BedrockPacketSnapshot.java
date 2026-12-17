@@ -46,7 +46,7 @@ public final class BedrockPacketSnapshot {
                     if (count++ >= MAX_ITEMS) { values.add("<truncated>"); break; }
                     values.add(value(item, depth + 1, seen));
                 }
-                return List.copyOf(values);
+                return java.util.Collections.unmodifiableList(values);
             }
             if (source instanceof Map<?, ?> map) {
                 Map<String, Object> values = new LinkedHashMap<>();
@@ -55,7 +55,7 @@ public final class BedrockPacketSnapshot {
                     if (count++ >= MAX_ITEMS) { values.put("_truncated", true); break; }
                     values.put(String.valueOf(entry.getKey()), value(entry.getValue(), depth + 1, seen));
                 }
-                return Map.copyOf(values);
+                return java.util.Collections.unmodifiableMap(values);
             }
             if (source.getClass().isArray()) {
                 int length = Math.min(Array.getLength(source), MAX_ITEMS);
@@ -81,7 +81,7 @@ public final class BedrockPacketSnapshot {
                         // One inaccessible/broken optional getter must not hide the rest of the packet.
                     }
                 }
-                return Map.copyOf(fields);
+                return java.util.Collections.unmodifiableMap(fields);
             }
             return source.getClass().getName();
         } finally {
