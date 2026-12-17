@@ -218,7 +218,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         else if(value instanceof Map<?,?> vector){out.writeByte(4);out.writeDouble(((Number)vector.get("x")).doubleValue());out.writeDouble(((Number)vector.get("y")).doubleValue());out.writeDouble(((Number)vector.get("z")).doubleValue());}
         else throw new IOException("Unsupported scoped dynamic property value");
     }
-    private static Object readDynamicPropertyValue(DataInputStream in)throwsIOException{
+    private static Object readDynamicPropertyValue(DataInputStream in)throws IOException{
         return switch(in.readUnsignedByte()){
             case 1 -> in.readUTF();case 2 -> in.readDouble();case 3 -> in.readBoolean();
             case 4 -> Map.of("x",in.readDouble(),"y",in.readDouble(),"z",in.readDouble());
