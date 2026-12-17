@@ -19,6 +19,8 @@ import org.cloudburstmc.protocol.bedrock.data.payload.creative.*;
 import org.cloudburstmc.protocol.bedrock.data.payload.editor.ServerEditorConnectionPolicy;
 import org.cloudburstmc.protocol.bedrock.data.payload.experiment.Experiments;
 import org.cloudburstmc.protocol.bedrock.data.payload.pack.PackIdVersion;
+import org.cloudburstmc.protocol.bedrock.data.payload.pack.PackInfoData;
+import org.powertodium.server.resourcepack.ResourcePackManager;
 import org.cloudburstmc.protocol.bedrock.packet.*;
 import org.cloudburstmc.protocol.common.util.OptionalBoolean;
 import org.powertodium.data.BedrockRuntimeRegistries;
@@ -42,13 +44,19 @@ public final class BedrockWorldBootstrap {
     private final GameplayWorld world;
     private final Map<String,ItemDefinition> cachedItemDefinitions;
     private final org.cloudburstmc.nbt.NbtList<NbtMap> blockPalette;
+    private final ResourcePackManager resourcePacks;
 
     public BedrockWorldBootstrap(BedrockRuntimeRegistries registries,GameplayWorld world)throws Exception{
-        this(registries,world,new CustomItemRegistry(),new CustomBlockRegistry());
+        this(registries,world,new CustomItemRegistry(),new CustomBlockRegistry(),null);
     }
     public BedrockWorldBootstrap(BedrockRuntimeRegistries registries,GameplayWorld world,
                                  CustomItemRegistry customItems,CustomBlockRegistry customBlocks)throws Exception{
-        this.registries=registries;this.world=world;this.cachedItemDefinitions=buildItemDefinitions(customItems);
+        this(registries,world,customItems,customBlocks,null);
+    }
+    public BedrockWorldBootstrap(BedrockRuntimeRegistries registries,GameplayWorld world,
+                                 CustomItemRegistry customItems,CustomBlockRegistry customBlocks,
+                                 ResourcePackManager resourcePacks)throws Exception{
+        this.registries=registries;this.world=world;this.resourcePacks=resourcePacks;this.cachedItemDefinitions=buildItemDefinitions(customItems);
         if(registries.biomeDefinitions().isEmpty())throw new IllegalStateException("BedrockExtractor biome_definitions.nbt is required for StartGame");
         if(registries.entityIdentifiers().isEmpty())throw new IllegalStateException("BedrockExtractor entity_identifiers.nbt is required for StartGame");
         List<NbtMap> palette=new ArrayList<>(registries.blockPalette());
@@ -62,17 +70,38 @@ public final class BedrockWorldBootstrap {
 
     public void sendResourcePacksInfo(ChannelHandlerContext ctx)throws Exception{
         ResourcePacksInfoPacket packet=new ResourcePacksInfoPacket();
-        packet.setResourcePackRequired(false);packet.setHasAddonPacks(false);packet.setHasScripts(false);
+        List<ResourcePackManager.Pack> resources=resourcePacks==null?List.of():resourcePacks.resourcePacks();
+        List<ResourcePackManager.Pack> behaviors=resourcePacks==null?List.of():resourcePacks.behaviorPacks();
+        packet.setResourcePackRequired(resourcePacks!=null&&resourcePacks.required());
+        packet.setHasAddonPacks(!behaviors.isEmpty());
+        packet.setHasScripts(java.util.stream.Stream.concat(resources.stream(),behaviors.stream()).anyMatch(ResourcePackManager.Pack::scripts));
         packet.setForceDisableVibrantVisuals(false);
         PackIdVersion template=new PackIdVersion();
         template.setPackUUID(new UUID(0,0));template.setPackVersion("1.0.0");
         packet.setWorldTemplateIdAndVersion(template);
+        for(ResourcePackManager.Pack pack:java.util.stream.Stream.concat(behaviors.stream(),resources.stream()).toList()){
+            PackInfoData info=new PackInfoData();
+            PackIdVersion idVersion=new PackIdVersion();
+            idVersion.setPackUUID(pack.id());idVersion.setPackVersion(pack.version());
+            info.setPackIdVersion(idVersion);info.setPackSize(pack.size());
+            info.setContentKey("");info.setSubpackName(pack.subPackName());info.setContentIdentity("");
+            info.setHasScripts(pack.scripts());info.setAddonPack(pack.addonPack());
+            info.setRayTracingCapable(pack.raytracing());info.setCdnUrl(pack.cdnUrl());
+            packet.getResourcePacks().add(info);
+        }
         send(ctx,packet);
     }
     public void sendResourcePackStack(ChannelHandlerContext ctx)throws Exception{
         ResourcePackStackPacket packet=new ResourcePackStackPacket();
-        packet.setTexturePackRequired(false);packet.setBaseGameVersion("*");
-        packet.setExperiments(new Experiments());send(ctx,packet);
+        packet.setTexturePackRequired(resourcePacks!=null&&resourcePacks.required());packet.setBaseGameVersion("*");
+        packet.setExperiments(new Experiments());
+        if(resourcePacks!=null){
+            for(ResourcePackManager.Pack pack:resourcePacks.behaviorPacks())
+                packet.getAddonList().add(new org.cloudburstmc.protocol.bedrock.data.payload.pack.PackInstanceId(pack.id().toString(),pack.version(),pack.subPackName()));
+            for(ResourcePackManager.Pack pack:resourcePacks.resourcePacks())
+                packet.getTexturePackList().add(new org.cloudburstmc.protocol.bedrock.data.payload.pack.PackInstanceId(pack.id().toString(),pack.version(),pack.subPackName()));
+        }
+        send(ctx,packet);
     }
     public void sendStartGame(ChannelHandlerContext ctx)throws Exception{
         send(ctx,createStartGame());
