@@ -1,7 +1,6 @@
 package org.powertodium.server.net;
 
-import org.powertodium.protocol.BedrockCodecPacketRouter;
-
+import org.powertodium.protocol.BedrockCodecCatalog;
 import org.powertodium.protocol.BedrockCodecPacketRouter;
 
 import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
