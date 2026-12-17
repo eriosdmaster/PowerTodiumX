@@ -473,6 +473,18 @@ public final class NetherNetTransport implements AutoCloseable {
                             @Override public void channelActive(ChannelHandlerContext ctx)throws Exception{
                                 packetDispatcher.register(ResourcePackClientResponsePacket.class,packet->new ResourcePackClientResponsePacketHandler(value->{try{handleResourcePackResponse(ctx,value);}catch(Exception e){throw new IllegalStateException(e);}}).handle(packet));
                                 packetDispatcher.register(ResourcePackChunkRequestPacket.class,packet->{try{handleResourcePackChunkRequest(ctx,packet);}catch(Exception e){throw new IllegalStateException(e);}});\n                                packetDispatcher.register(ModalFormResponsePacket.class,packet->new ModalFormResponsePacketHandler(value->{if(sessionId!=null)try{plugins.dispatchFormResponse(sessionId,value);}catch(Exception e){LOG.log(Level.WARNING,"Could not dispatch form response",e);}}).handle(packet));
+                                packetDispatcher.register(ServerboundDataStorePacket.class,packet->{
+                                    if(sessionId!=null){
+                                        var update=dataDrivenUi.clientUpdate(sessionId,packet);
+                                        if(update!=null)try{plugins.dispatchDataDrivenUpdate(sessionId,update);}
+                                        catch(Exception e){LOG.log(Level.WARNING,"Could not dispatch DDUI update",e);}
+                                    }
+                                });
+                                packetDispatcher.register(ServerboundDataDrivenScreenClosedPacket.class,packet->{
+                                    if(sessionId!=null&&dataDrivenUi.closeFromClient(sessionId,packet.getFormId()))try{
+                                        plugins.dispatchDataDrivenClosed(sessionId,packet.getFormId(),packet.getCloseReason()==null?"":packet.getCloseReason().name());
+                                    }catch(Exception e){LOG.log(Level.WARNING,"Could not dispatch DDUI close",e);}
+                                });
                                 packetDispatcher.register(ContainerClosePacket.class,packet->new ContainerClosePacketHandler(value->{if(sessionId!=null)services.closeWindow(sessionId,value.getContainerID());}).handle(packet));
                                 packetDispatcher.register(VirtualContainerClosePacket.class,packet->new VirtualContainerClosePacketHandler(value->{if(sessionId!=null)virtualContainers.handleClose(sessionId,value);}).handle(packet));
                                 packetDispatcher.register(PlayerToggleArmorVisibilityRequestPacket.class,packet->new PlayerToggleArmorVisibilityRequestPacketHandler(value->{if(sessionId!=null)playerReplicator.setArmorHidden(sessionId,value.isHideArmor());}).handle(packet));
