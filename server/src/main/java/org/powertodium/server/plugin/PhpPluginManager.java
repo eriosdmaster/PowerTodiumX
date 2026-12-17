@@ -144,6 +144,8 @@ public final class PhpPluginManager implements AutoCloseable {
             case "entity.damage"->JSON.getNodeFactory().booleanNode(damageEntity(args));
             case "container.create"->createContainer(args);
             case "container.open"->JSON.getNodeFactory().booleanNode(services!=null&&services.openContainer(playerId(args),java.util.UUID.fromString(args.path("id").asText()),args.path("windowId").asInt(1)));
+            case "container.openVirtual"->JSON.getNodeFactory().booleanNode(services!=null&&services.openVirtualContainer(playerId(args),java.util.UUID.fromString(args.path("id").asText()),args.path("windowId").asInt(1),args.path("title").asText("")));
+            case "container.closeVirtual"->{if(services!=null)services.closeVirtualContainer(playerId(args),args.path("windowId").asInt(-1));yield NullNode.getInstance();}
             case "container.closeWindow"->JSON.getNodeFactory().booleanNode(services!=null&&services.closeWindow(playerId(args),args.path("windowId").asInt(-1)));
             case "container.transfer"->JSON.getNodeFactory().booleanNode(transferContainer(args));
             case "container.withdraw"->JSON.getNodeFactory().booleanNode(withdrawContainer(args));

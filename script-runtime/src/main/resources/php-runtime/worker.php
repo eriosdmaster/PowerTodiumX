@@ -50,6 +50,12 @@ namespace pocketmine\inventory {
         public static function open(\pocketmine\player\Player $player,string $container,int $windowId=1):bool {
             return (bool)\ptx_call("container.open",["name"=>$player->getName(),"id"=>$container,"windowId"=>$windowId]);
         }
+        public static function openVirtual(\pocketmine\player\Player $player,string $container,int $windowId=1,string $title=""):bool {
+            return (bool)\ptx_call("container.openVirtual",["name"=>$player->getName(),"id"=>$container,"windowId"=>$windowId,"title"=>$title]);
+        }
+        public static function closeVirtual(\pocketmine\player\Player $player,int $windowId):void {
+            \ptx_call("container.closeVirtual",["name"=>$player->getName(),"windowId"=>$windowId]);
+        }
         public static function closeWindow(\pocketmine\player\Player $player,int $windowId):bool {
             return (bool)\ptx_call("container.closeWindow",["name"=>$player->getName(),"windowId"=>$windowId]);
         }

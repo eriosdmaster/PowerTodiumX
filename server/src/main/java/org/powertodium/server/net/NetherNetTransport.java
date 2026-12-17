@@ -21,6 +21,8 @@ import org.cloudburstmc.protocol.bedrock.packet.ItemStackRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryContentPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerClosePacket;
+import org.cloudburstmc.protocol.bedrock.packet.VirtualContainerOpenPacket;
+import org.cloudburstmc.protocol.bedrock.packet.VirtualContainerClosePacket;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.cloudburstmc.protocol.bedrock.packet.SetHealthPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
@@ -82,6 +84,7 @@ public final class NetherNetTransport implements AutoCloseable {
     private final GameplayServices services;
     private final GameplayEntityWorldAccess entityWorld;
     private final BedrockPlayerReplicator playerReplicator;
+    private final BedrockVirtualContainerManager virtualContainers;
     private final java.util.Map<String,Integer> blockRuntimeIds=new java.util.HashMap<>();
     private final java.util.Map<UUID,io.netty.channel.ChannelHandlerContext> playerChannels=new ConcurrentHashMap<>();
     private Channel server;
@@ -91,7 +94,12 @@ public final class NetherNetTransport implements AutoCloseable {
         this.worldBootstrap=new BedrockWorldBootstrap(registries,world);
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
         this.playerReplicator=new BedrockPlayerReplicator(this::sendPlayerPacket);
+        this.virtualContainers=new BedrockVirtualContainerManager(this::sendPlayerPacket,worldBootstrap::itemDataFor);
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
+        this.services.setVirtualContainerSink(new GameplayServices.VirtualContainerSink(){
+            @Override public void open(UUID playerId,int windowId,String title,GameplayServices.Container container){virtualContainers.open(playerId,windowId,title,container);}
+            @Override public void close(UUID playerId,int windowId){virtualContainers.close(playerId,windowId);}
+        });
         this.services.setContainerWindowSink(new GameplayServices.ContainerWindowSink(){
             private void sendContents(UUID playerId,int windowId,GameplayServices.Container container){
                 var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
@@ -335,6 +343,7 @@ public final class NetherNetTransport implements AutoCloseable {
                             @Override public void channelActive(ChannelHandlerContext ctx)throws Exception{
                                 packetDispatcher.register(ResourcePackClientResponsePacket.class,packet->handleResourcePackResponse(ctx,packet));
                                 packetDispatcher.register(ContainerClosePacket.class,packet->{if(sessionId!=null)services.closeWindow(sessionId,packet.getContainerID());});
+                                packetDispatcher.register(VirtualContainerClosePacket.class,packet->{if(sessionId!=null)virtualContainers.handleClose(sessionId,packet);});
 packetDispatcher.register(ItemStackRequestPacket.class,request->{
                                     if(sessionId==null)return;
                                     new org.powertodium.server.gameplay.BedrockItemStackRequestHandler(gameplay,services,sessionId,

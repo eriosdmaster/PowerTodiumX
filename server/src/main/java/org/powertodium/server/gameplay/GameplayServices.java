@@ -17,6 +17,7 @@ public final class GameplayServices {
     public interface ScoreboardSink{void display(UUID player,String objective,Map<String,Integer> scores);void clear(UUID player,String objective);}
     public record CommandResult(boolean handled,String message){}
     public interface ContainerWindowSink{void open(UUID player,int windowId,Container container);void update(UUID player,int windowId,Container container);void close(UUID player,int windowId);}
+    public interface VirtualContainerSink{void open(UUID player,int windowId,String title,Container container);void close(UUID player,int windowId);}
     private record WindowKey(UUID player,int windowId){}
 
     public static final class Container {
@@ -37,6 +38,7 @@ public final class GameplayServices {
     private final Map<UUID,Container> containers=new ConcurrentHashMap<>();
     private final Map<WindowKey,UUID> openWindows=new ConcurrentHashMap<>();
     private volatile ContainerWindowSink containerWindowSink=new ContainerWindowSink(){public void open(UUID p,int w,Container c){}public void update(UUID p,int w,Container c){}public void close(UUID p,int w){}};
+    private volatile VirtualContainerSink virtualContainerSink=new VirtualContainerSink(){public void open(UUID p,int w,String t,Container c){}public void close(UUID p,int w){}};
     private final Map<String,Recipe> recipes=new ConcurrentHashMap<>();
     private final Map<String,Map<String,Integer>> scores=new ConcurrentHashMap<>();
     private final Map<UUID,String> displayedObjectives=new ConcurrentHashMap<>();
@@ -46,6 +48,9 @@ public final class GameplayServices {
     public GameplayServices(GameplayRuntime gameplay){this.gameplay=Objects.requireNonNull(gameplay);}
     public void setFormSender(java.util.function.BiConsumer<UUID,Form> sender){this.formSender=sender==null?(player,form)->{}:sender;}
     public void setContainerWindowSink(ContainerWindowSink sink){this.containerWindowSink=sink==null?new ContainerWindowSink(){public void open(UUID p,int w,Container c){}public void update(UUID p,int w,Container c){}public void close(UUID p,int w){}}:sink;}
+    public void setVirtualContainerSink(VirtualContainerSink sink){this.virtualContainerSink=sink==null?new VirtualContainerSink(){public void open(UUID p,int w,String t,Container c){}public void close(UUID p,int w){}}:sink;}
+    public boolean openVirtualContainer(UUID playerId,UUID containerId,int windowId,String title){if(gameplay.player(playerId)==null||windowId<1||windowId>100)return false;Container c=containers.get(containerId);if(c==null)return false;String safeTitle=title==null?\"\":title;if(safeTitle.length()>256)return false;virtualContainerSink.open(playerId,windowId,safeTitle,c);return true;}
+    public void closeVirtualContainer(UUID playerId,int windowId){virtualContainerSink.close(playerId,windowId);}
     public boolean openContainer(UUID playerId,UUID containerId,int windowId){if(gameplay.player(playerId)==null||windowId<1||windowId>100)return false;Container c=containers.get(containerId);if(c==null)return false;WindowKey key=new WindowKey(playerId,windowId);if(openWindows.putIfAbsent(key,containerId)!=null)return false;containerWindowSink.open(playerId,windowId,c);return true;}
     public Container containerForWindow(UUID playerId,int windowId){UUID id=openWindows.get(new WindowKey(playerId,windowId));return id==null?null:containers.get(id);}
     public boolean closeWindow(UUID playerId,int windowId){UUID id=openWindows.remove(new WindowKey(playerId,windowId));if(id==null)return false;containerWindowSink.close(playerId,windowId);return true;}
