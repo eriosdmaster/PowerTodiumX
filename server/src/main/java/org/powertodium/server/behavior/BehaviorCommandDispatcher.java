@@ -55,14 +55,14 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
         String command = raw.trim().replaceFirst("^/", "");
         if (command.isEmpty()) return false;
         String name = command.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
-        return Set.of("say","me","list","kill","summon","give","clear","scoreboard","setblock","fill","testforblock","tp","teleport","function").contains(name);
+        return Set.of("say","me","list","kill","summon","give","clear","scoreboard","execute","setblock","fill","testforblock","tp","teleport","function").contains(name);
     }
 
     @Override public void accept(String raw) {
         String command = raw == null ? "" : raw.trim();
         if (command.startsWith("/")) command = command.substring(1);
         if (command.isEmpty()) return;
-        String[] args = command.split("\\s+");
+        String[] args = tokenize(command).toArray(String[]::new);
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "say" -> {
                 require(args.length >= 2, "Usage: say <message>");
@@ -107,6 +107,7 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
                 }
             }
             case "scoreboard" -> executeScoreboard(args);
+            case "execute" -> executeExecute(args);
             case "setblock" -> {
                 require(args.length >= 5, "Usage: setblock <x> <y> <z> <block> [replace|keep|destroy]");
                 int x=Integer.parseInt(args[1]),y=Integer.parseInt(args[2]),z=Integer.parseInt(args[3]);
@@ -139,6 +140,44 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
             default -> throw new IllegalArgumentException("Unsupported behavior command: " + args[0]);
         }
     }
+    private void executeExecute(String[] args) {
+        require(args.length>=2,"Usage: execute [as <targets>] [if|unless entity <targets>] run <command>");
+        int index=1;
+        List<GameplayRuntime.PlayerSession> targets=commandSource==null?gameplay.onlinePlayers():List.of(requirePlayer(commandSource));
+        if(index<args.length&&args[index].equals("as")){
+            require(index+1<args.length,"execute as requires targets");
+            targets=resolveTargets(args[index+1]);index+=2;
+        }
+        if(index<args.length&&(args[index].equals("if")||args[index].equals("unless"))){
+            boolean expected=args[index].equals("if");index++;
+            require(index+1<args.length&&args[index].equals("entity"),"Only execute if|unless entity is currently supported");
+            boolean exists=!resolveTargets(args[index+1]).isEmpty();index+=2;
+            if(exists!=expected)return;
+        }
+        require(index<args.length&&args[index].equals("run")&&index+1<args.length,"execute requires run <command>");
+        String nested=String.join(" ",Arrays.copyOfRange(args,index+1,args.length));
+        String previous=commandSource;
+        try{for(GameplayRuntime.PlayerSession target:targets){commandSource=target.name();accept(nested);}}
+        finally{commandSource=previous;}
+    }
+
+    private static List<String> tokenize(String command) {
+        List<String> result=new java.util.ArrayList<>();
+        StringBuilder token=new StringBuilder();char quote=0;boolean escaped=false;
+        for(int i=0;i<command.length();i++){
+            char ch=command.charAt(i);
+            if(escaped){token.append(ch);escaped=false;continue;}
+            if(ch=='\\'&&quote!=0){escaped=true;continue;}
+            if(quote!=0){if(ch==quote)quote=0;else token.append(ch);continue;}
+            if(ch=='"'||ch=='\''){quote=ch;continue;}
+            if(Character.isWhitespace(ch)){if(token.length()>0){result.add(token.toString());token.setLength(0);}continue;}
+            token.append(ch);
+        }
+        if(quote!=0)throw new IllegalArgumentException("Unclosed quoted command argument");
+        if(token.length()>0)result.add(token.toString());
+        return result;
+    }
+
     private void executeFill(String[] args) {
         require(args.length>=8,"Usage: fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [replace|keep|outline|hollow|destroy]");
         int x1=Integer.parseInt(args[1]),y1=Integer.parseInt(args[2]),z1=Integer.parseInt(args[3]);
