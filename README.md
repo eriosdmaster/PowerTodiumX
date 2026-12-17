@@ -31,7 +31,7 @@ Optional PHP plugins:
 
     gradle :server:run --args="--data-dir=gamedata --plugins-dir=plugins --plugin-data-dir=plugin_data"
 
-See [docs/plugins-php.md](docs/plugins-php.md) for the PHP API and complete starter plugin example.
+See [docs/plugins-php.md](docs/plugins-php.md) for the PHP API and complete starter plugin example. See [docs/ui-api.md](docs/ui-api.md) for forms, DDUI and scoreboards.
 
 Resource and behavior packs (`.zip`, `.mcpack`, `.mcaddon` or unpacked pack folders) go in `resource_packs/` and `examples/behavior_packs/` respectively. See [docs/resource-packs.md](docs/resource-packs.md) for stack order, encryption keys, required packs and transfer settings.
 

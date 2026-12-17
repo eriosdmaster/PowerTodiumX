@@ -78,3 +78,39 @@ Unknown pack IDs, mismatched versions and out-of-range chunk indexes are rejecte
 ## Current boundaries
 
 This is the archive loader and network transfer foundation, not a full Bedrock Add-On runtime. It does not currently provide CDN hosting, live hot reload, PHAR/JAR pack loaders, pack file decryption/re-encryption, per-world pack stacks, subpack selection, full pack dependency/version solving, or client-side script execution. The built-in server-side behavior function runtime supports only its documented command subset. A pack being transferred successfully does not guarantee its JSON components, textures, geometry, Molang or scripts are supported by PowerTodiumX.
+
+## CDN hosting
+
+Set a public base URL and bind port in `resource_packs/resource_packs.yml`:
+
+```yaml
+cdn_url: "https://cdn.example.com"
+cdn_bind: "0.0.0.0"
+cdn_port: 8088
+```
+
+PowerTodiumX starts a read-only HTTP endpoint at `/packs/{uuid}/{version}` and advertises that URL in Bedrock pack metadata. Put TLS in front of this endpoint with a reverse proxy (Caddy, nginx or a CDN); do not expose a plaintext HTTP endpoint to the public Internet. The endpoint supports GET/HEAD, ETags and immutable caching. Pack URLs are versioned, so publish a new pack version when changing contents.
+
+The CDN is optional. When `cdn_url` is empty, the normal Bedrock chunk-request transfer is used.
+
+## Hot reload and PHP API
+
+`ResourcePackManager.reload()` rescans the configured directories and reapplies YAML stack order, subpack selections and CDN metadata. Existing connected players keep the pack stack negotiated at login; the new stack is used for subsequent connections. PHP plugins can call:
+
+```php
+use pocketmine\resourcepacks\ResourcePackAPI;
+
+$count = ResourcePackAPI::reload();
+$packs = ResourcePackAPI::getPacks();
+```
+
+## Subpacks
+
+Select a subpack by pack source filename or directory name:
+
+```yaml
+subpacks:
+  "ui.mcpack": "hd"
+```
+
+PowerTodiumX passes the selected subpack name in pack metadata and in the Bedrock pack stack. The server does not generate or validate subpack variants; they must already exist in the pack archive.
