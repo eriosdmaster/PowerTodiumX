@@ -21,6 +21,13 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - Entity queries support type, name, family, tag, excluded family/tag/type, location, distance, closest/farthest and result limit filters.
 - World dynamic properties currently live only for the lifetime of the script runtime; they are not persisted to world storage.
 
+## World clocks (2.11.0)
+
+- `system.beforeEvents.startup` exposes `event.worldClockRegistry.registerClock()` for named clocks and initial markers.
+- `world.getClock()` returns named clocks with live `time`, `isPaused`, `timeMarkers`, `addTimeMarker`, `removeTimeMarker`, `set`, `skipTo`, and `rewindTo` operations.
+- Clock time advances on server ticks; pause/resume, time modification and marker events are exposed through `world.afterEvents`.
+- The Overworld clock is initialized as `minecraft:overworld` and drives the existing world time/day APIs. Custom clock state is currently runtime-only and is not persisted to world storage yet.
+
 ## Current implemented surface
 
 | API | Current behavior |
