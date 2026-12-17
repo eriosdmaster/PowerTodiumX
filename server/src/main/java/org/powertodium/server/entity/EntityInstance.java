@@ -74,6 +74,24 @@ public final class EntityInstance {
     public JsonNode builtInValue(String id) { return builtInValues.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
     public JsonNode property(String id) { return properties.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
 
+    public DamageResponse onDamage(String cause) {
+        List<String> fired=new java.util.ArrayList<>();
+        boolean dealsDamage=true;
+        JsonNode sensor=activeComponents.get("minecraft:damage_sensor");
+        JsonNode triggers=sensor==null?null:sensor.path("triggers");
+        if(triggers!=null&&triggers.isArray())for(JsonNode trigger:triggers){
+            JsonNode causeNode=trigger.path("cause");
+            boolean causeMatches=causeNode.isMissingNode()||causeNode.asText("all").equals("all")||causeNode.asText().equals(cause);
+            if(causeNode.isArray()){causeMatches=false;for(JsonNode item:causeNode)if(item.asText().equals("all")||item.asText().equals(cause)){causeMatches=true;break;}}
+            if(!causeMatches||!matchesFilters(trigger.path("filters")))continue;
+            if(trigger.has("deals_damage")&&!trigger.path("deals_damage").asBoolean(true))dealsDamage=false;
+            String event=eventName(trigger.path("on_damage"));
+            if(event!=null&&definition.events().containsKey(event))fired.add(event);
+        }
+        return new DamageResponse(List.copyOf(fired),dealsDamage);
+    }
+    public record DamageResponse(List<String> events,boolean dealsDamage){}
+
     /** Advances timer and ageable components and returns behavior event identifiers that fired. */
     public List<String> tickBehaviorEvents() {
         List<String> fired = new java.util.ArrayList<>();
