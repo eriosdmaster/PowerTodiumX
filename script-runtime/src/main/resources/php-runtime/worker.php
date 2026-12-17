@@ -74,6 +74,29 @@ namespace pocketmine\crafting {
         }
     }
 }
+namespace pocketmine\item {
+    final class CustomItemRegistry {
+        public static function register(string $identifier,string $displayName,int $maxStackSize=64,int $maxDamage=0,array $components=[]):bool {
+            return (bool)\ptx_call("items.register",[
+                "identifier"=>$identifier,"displayName"=>$displayName,"maxStackSize"=>$maxStackSize,
+                "maxDamage"=>$maxDamage,"components"=>$components
+            ]);
+        }
+        public static function count():int { return (int)\ptx_call("items.count"); }
+    }
+}
+namespace pocketmine\block {
+    final class CustomBlockRegistry {
+        public static function register(string $identifier,string $displayName,float $hardness=1.0,float $resistance=1.0,
+                                         bool $solid=true,bool $transparent=false,array $states=[]):bool {
+            return (bool)\ptx_call("blocks.register",[
+                "identifier"=>$identifier,"displayName"=>$displayName,"hardness"=>$hardness,
+                "resistance"=>$resistance,"solid"=>$solid,"transparent"=>$transparent,"states"=>$states
+            ]);
+        }
+        public static function count():int { return (int)\ptx_call("blocks.count"); }
+    }
+}
 namespace pocketmine\event {
     class Event { public function __construct(protected array $data=[]){} public function getData():array{return $this->data;} }
     interface Listener {}
