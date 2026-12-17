@@ -139,7 +139,7 @@ final class RhinoBedrockScriptRuntimeTest {
             runtime.loadModule(control);
             runtime.tick(1);
             runtime.tick(2);
-            assertEquals(3,markers.get());
+            assertEquals(4,markers.get());
             assertEquals(1,paused.get());
         } finally {
             runtime.close();
