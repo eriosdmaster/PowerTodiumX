@@ -25,6 +25,8 @@ import org.powertodium.server.behavior.BehaviorCommandDispatcher;
 import org.powertodium.server.behavior.VillagerTradeRuntime;
 import org.powertodium.server.resourcepack.ResourcePackManager;
 import org.powertodium.server.resourcepack.ResourcePackCdnServer;
+import org.powertodium.script.RhinoBedrockScriptRuntime;
+import java.util.concurrent.atomic.AtomicLong;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.Map;
@@ -145,13 +147,36 @@ public final class PowerTodiumServer {
                 behaviorLoaded.warnings().forEach(w->LOG.warning("Behavior Pack runtime: "+w));
                 entityRuntime.setLootTables(behaviorRuntime.lootTables());
             }
+            final RhinoBedrockScriptRuntime scriptRuntime = behaviorPacks == null ? null : new RhinoBedrockScriptRuntime(
+                    new RhinoBedrockScriptRuntime.Host() {
+                        @Override public java.util.Collection<RhinoBedrockScriptRuntime.Player> players() {
+                            return gameplay.onlinePlayers().stream().map(player -> new RhinoBedrockScriptRuntime.Player() {
+                                @Override public String name() { return player.name(); }
+                                @Override public String id() { return player.id().toString(); }
+                                @Override public void sendMessage(String message) { pluginManager.broadcastMessage(message); }
+                            }).toList();
+                        }
+                        @Override public void runCommand(String command) { behaviorCommands.accept(command); }
+                        @Override public void log(String level, String message) {
+                            LOG.log(level.equals("ERROR") ? Level.SEVERE : level.equals("WARN") ? Level.WARNING : Level.INFO,
+                                    "[Behavior JS] " + message);
+                        }
+                    });
+            if(scriptRuntime!=null) {
+                for(var module:behaviorRuntime.scripts().modules()) {
+                    if(!module.language().equalsIgnoreCase("javascript")) continue;
+                    scriptRuntime.loadModule(module.packDirectory().resolve(module.entry()));
+                }
+                scriptRuntime.emitStartup();
+            }
+            AtomicLong scriptTick=new AtomicLong();
             VillagerTradeRuntime villagerTrades=new VillagerTradeRuntime(gameplay,behaviorRuntime.tradeTables());
             pluginManager.attachVillagerTrades(villagerTrades);
             pluginManager.customItems().all().forEach(item->gameplay.registerCustomItem(item.identifier(),item.maxStackSize()));
             pluginManager.customBlocks().all().forEach(block->world.registerCustomBlock(block.identifier(),block.solid()));
             pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
-            scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.tickItemActors();entityWorld.syncActors();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
+            scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.tickItemActors();entityWorld.syncActors();if(scriptRuntime!=null)scriptRuntime.tick(scriptTick.incrementAndGet());}catch(Exception e){LOG.log(Level.WARNING,"Server tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
             ResourcePackCdnServer packCdn = resourcePackManager.cdnPort()>0 && !resourcePackManager.cdnBaseUrl().isBlank()
                     ? new ResourcePackCdnServer(resourcePackManager,resourcePackManager.cdnBind(),resourcePackManager.cdnPort()) : null;
             try(packCdn; NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld,resourcePackManager)){
@@ -186,6 +211,7 @@ public final class PowerTodiumServer {
                 }
             }finally{
                 scheduler.shutdownNow();
+                if(scriptRuntime!=null)scriptRuntime.close();
                 pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStopEvent",Map.of());
             }
         }
