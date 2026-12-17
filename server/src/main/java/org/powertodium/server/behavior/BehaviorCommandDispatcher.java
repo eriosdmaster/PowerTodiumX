@@ -80,8 +80,7 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
                     + gameplay.onlinePlayers().stream().map(GameplayRuntime.PlayerSession::name).sorted().toList());
             case "kill" -> {
                 require(args.length == 2, "Usage: kill <player|@a>");
-                List<GameplayRuntime.PlayerSession> targets = args[1].equals("@a")
-                        ? gameplay.onlinePlayers() : List.of(requirePlayer(args[1]));
+                List<GameplayRuntime.PlayerSession> targets = resolveTargets(args[1]);
                 for (GameplayRuntime.PlayerSession target : targets)
                     gameplay.damagePlayer(target.id(), Math.max(2048, target.health() + 1), null);
             }
