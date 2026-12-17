@@ -47,6 +47,28 @@ public class BedrockGameplayPacketAdapterTest {
         assertFalse(player.sneaking());
     }
 
+    public static final class InteractPacket {
+        private final String action;
+        private final long runtimeEntityId;
+        InteractPacket(String action,long runtimeEntityId){this.action=action;this.runtimeEntityId=runtimeEntityId;}
+        public String getActionType(){return action;}
+        public long getRuntimeEntityId(){return runtimeEntityId;}
+    }
+
+    @Test void legacyDamageInteractionDispatchesAuthoritativeEntityAttack(){
+        GameplayRuntime game=new GameplayRuntime(new World(),null,null);
+        UUID id=UUID.randomUUID();
+        game.join(id,"xuid","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        List<String> hits=new ArrayList<>();
+        var adapter=new BedrockGameplayPacketAdapter(game,id,null,null,
+                (runtimeId,damage)->hits.add(runtimeId+":"+damage));
+
+        assertTrue(adapter.handle(new InteractPacket("DAMAGE",42L)));
+        assertEquals(List.of("42:1.0"),hits);
+        assertFalse(adapter.handle(new InteractPacket("LEAVE_VEHICLE",42L)));
+        assertEquals(1,hits.size());
+    }
+
     @Test void rejectedMovementDoesNotApplyUntrustedInputFlags(){
         GameplayRuntime game=new GameplayRuntime(new World(),null,null);
         UUID id=UUID.randomUUID();

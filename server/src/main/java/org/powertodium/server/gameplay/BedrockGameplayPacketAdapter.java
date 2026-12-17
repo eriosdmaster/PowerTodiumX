@@ -97,7 +97,10 @@ public final class BedrockGameplayPacketAdapter {
         int x=(int)number(block,"getX"),y=(int)number(block,"getY"),z=(int)number(block,"getZ");
         if(name.equals("STOP_BREAK")||name.equals("CRACK_BREAK"))
             return gameplay.breakBlock(playerId,new GameplayRuntime.BlockPosition(x,y,z));
-        return true;
+        // START_BREAK only begins a client-side crack animation. Until the server
+        // owns mining progress/tool-speed validation, do not acknowledge it as a
+        // completed gameplay action.
+        return false;
     }
 
     private boolean command(Object packet)throws ReflectiveOperationException {
@@ -203,7 +206,16 @@ public final class BedrockGameplayPacketAdapter {
         Object action=first(packet,"getActionType","getAction");
         Object runtimeId=first(packet,"getRuntimeEntityId","getRuntimeEntityID");
         if(action==null||runtimeId==null)return false;
-        LOG.fine("Received entity interaction "+action+" target="+runtimeId);
+        String actionName=action.toString().toUpperCase(Locale.ROOT);
+        long target=((Number)runtimeId).longValue();
+        // InteractPacket's DAMAGE action is the legacy entity-hit path. The
+        // entityAttack callback resolves the runtime ID against the live entity
+        // world and applies the authoritative combat rules.
+        if(actionName.equals("DAMAGE")||actionName.equals("ATTACK")){
+            entityAttack.accept(target,1.0);
+            return true;
+        }
+        LOG.fine("Unsupported entity interaction "+actionName+" target="+runtimeId);
         return false;
     }
 
