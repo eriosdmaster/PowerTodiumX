@@ -319,14 +319,37 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private Scriptable createDimension(String dimensionId) {
         Scriptable result = object();
         put(result, "id", dimensionId);
-        put(result, "heightRange", object());
+        Scriptable height=object();
+        int minY=dimensionId.equals("minecraft:nether")?0:dimensionId.equals("minecraft:the_end")?0:-64;
+        int maxY=dimensionId.equals("minecraft:nether")?128:dimensionId.equals("minecraft:the_end")?256:320;
+        put(height,"min",minY);put(height,"max",maxY);put(result, "heightRange", height);
         put(result, "getPlayers", function(args -> filterPlayers(players(), args.length == 0 ? null : args[0])));
         put(result, "getEntities", function(args -> queryEntities(dimensionId, args.length == 0 ? null : args[0])));
+        put(result, "getEntitiesAtBlockLocation", function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable location))throw new IllegalArgumentException("getEntitiesAtBlockLocation requires a Vector3 location");
+            int x=(int)Math.floor(coord(location,"x")),y=(int)Math.floor(coord(location,"y")),z=(int)Math.floor(coord(location,"z"));
+            Scriptable all=queryEntities(dimensionId,null);Scriptable matches=Context.getCurrentContext().newArray(scope,0);int index=0;
+            for(Object key:all.getIds()){Object value=ScriptableObject.getProperty(all,String.valueOf(key));if(!(value instanceof Scriptable entity))continue;Scriptable pos=(Scriptable)ScriptableObject.getProperty(entity,"location");if((int)Math.floor(coord(pos,"x"))==x&&(int)Math.floor(coord(pos,"y"))==y&&(int)Math.floor(coord(pos,"z"))==z)matches.put(index++,matches,entity);}
+            return matches;
+        }));
         put(result, "getBlock", function(args -> {
             if(args.length==0 || !(args[0] instanceof Scriptable location)) throw new IllegalArgumentException("getBlock requires a Vector3 location");
             return block(dimensionId, location);
         }));
-        put(result, "getBlockFromRay", function(args -> { throw new UnsupportedOperationException("Block ray casting is not yet connected to the collision/raycast engine"); }));
+        put(result, "getTopmostBlock", function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable location))throw new IllegalArgumentException("getTopmostBlock requires a Vector3 location");
+            int x=(int)Math.floor(coord(location,"x")),z=(int)Math.floor(coord(location,"z"));
+            for(int y=maxY-1;y>=minY;y--){Block candidate=host.blockAt(dimensionId,x,y,z);if(candidate!=null&&!candidate.air())return block(dimensionId,vector(x,y,z));}
+            return null;
+        }));
+        put(result, "getBlockFromRay", function(args -> {
+            if(args.length<2||!(args[0] instanceof Scriptable origin)||!(args[1] instanceof Scriptable direction))throw new IllegalArgumentException("getBlockFromRay requires origin and direction vectors");
+            return blockRaycast(dimensionId,origin,direction,args.length>2&&args[2] instanceof Scriptable options?options:null);
+        }));
+        put(result, "getEntitiesFromRay", function(args -> {
+            if(args.length<2||!(args[0] instanceof Scriptable origin)||!(args[1] instanceof Scriptable direction))throw new IllegalArgumentException("getEntitiesFromRay requires origin and direction vectors");
+            return entityRaycast(dimensionId,origin,direction,args.length>2&&args[2] instanceof Scriptable options?options:null);
+        }));
         put(result, "spawnEntity", function(args -> {
             if(args.length<2) throw new IllegalArgumentException("spawnEntity requires typeId and location");
             String type=Context.toString(args[0]); Scriptable pos=(Scriptable)args[1];
@@ -344,6 +367,49 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(result, "createExplosion", function(args -> { throw new UnsupportedOperationException("Explosion simulation is not implemented by the world engine"); }));
         return result;
     }
+
+    private Scriptable blockRaycast(String dimension,Scriptable origin,Scriptable direction,Scriptable options) {
+        double dx=coord(direction,"x"),dy=coord(direction,"y"),dz=coord(direction,"z");
+        double magnitude=Math.sqrt(dx*dx+dy*dy+dz*dz);if(magnitude==0)throw new IllegalArgumentException("Ray direction cannot be zero");
+        dx/=magnitude;dy/=magnitude;dz/=magnitude;
+        double maxDistance=options==null?8:numberOption(options,"maxDistance",8);
+        boolean includePassable=options!=null&&Context.toBoolean(ScriptableObject.getProperty(options,"includePassableBlocks"));
+        int previousX=Integer.MIN_VALUE,previousY=Integer.MIN_VALUE,previousZ=Integer.MIN_VALUE;
+        for(double distance=0;distance<=maxDistance;distance+=0.1){
+            double px=coord(origin,"x")+dx*distance,py=coord(origin,"y")+dy*distance,pz=coord(origin,"z")+dz*distance;
+            int x=(int)Math.floor(px),y=(int)Math.floor(py),z=(int)Math.floor(pz);
+            if(x==previousX&&y==previousY&&z==previousZ)continue;
+            previousX=x;previousY=y;previousZ=z;
+            Block hit=host.blockAt(dimension,x,y,z);
+            if(hit==null||hit.air()||(!includePassable&&!hit.solid()))continue;
+            Scriptable result=object();put(result,"block",block(dimension,vector(x,y,z)));
+            String face="Up";
+            if(distance>0){int sx=x-(int)Math.floor(px-dx*0.1),sy=y-(int)Math.floor(py-dy*0.1),sz=z-(int)Math.floor(pz-dz*0.1);
+                if(sx>0)face="West";else if(sx<0)face="East";else if(sy>0)face="Down";else if(sy<0)face="Up";else if(sz>0)face="North";else if(sz<0)face="South";}
+            put(result,"face",face);put(result,"faceLocation",vector(px,py,pz));put(result,"distance",distance);return result;
+        }
+        return null;
+    }
+
+    private Scriptable entityRaycast(String dimension,Scriptable origin,Scriptable direction,Scriptable options) {
+        double dx=coord(direction,"x"),dy=coord(direction,"y"),dz=coord(direction,"z");
+        double magnitude=Math.sqrt(dx*dx+dy*dy+dz*dz);if(magnitude==0)throw new IllegalArgumentException("Ray direction cannot be zero");
+        dx/=magnitude;dy/=magnitude;dz/=magnitude;
+        double maxDistance=options==null?8:numberOption(options,"maxDistance",8);
+        List<RayEntityHit> hits=new ArrayList<>();
+        for(Entity entity:host.entities(dimension)){
+            double rx=entity.x()-coord(origin,"x"),ry=entity.y()-coord(origin,"y"),rz=entity.z()-coord(origin,"z");
+            double projection=rx*dx+ry*dy+rz*dz;if(projection<0||projection>maxDistance)continue;
+            double px=rx-dx*projection,py=ry-dy*projection,pz=rz-dz*projection;
+            if(px*px+py*py+pz*pz>0.75*0.75)continue;
+            hits.add(new RayEntityHit(entity,projection));
+        }
+        hits.sort(Comparator.comparingDouble(RayEntityHit::distance));
+        Scriptable result=Context.getCurrentContext().newArray(scope,hits.size());
+        for(int i=0;i<hits.size();i++){Scriptable hit=object();put(hit,"entity",wrapEntity(hits.get(i).entity()));put(hit,"distance",hits.get(i).distance());result.put(i,result,hit);}
+        return result;
+    }
+    private record RayEntityHit(Entity entity,double distance) {}
 
     private Scriptable block(String dimension, Scriptable location) {
         int x=(int)Math.floor(coord(location,"x")), y=(int)Math.floor(coord(location,"y")), z=(int)Math.floor(coord(location,"z"));
