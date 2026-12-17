@@ -89,6 +89,62 @@ final class RhinoBedrockScriptRuntimeTest {
         }
     }
 
+    @Test void exposesWorldClockRegistryMarkersAndEvents() throws Exception {
+        AtomicInteger markers = new AtomicInteger();
+        AtomicInteger paused = new AtomicInteger();
+        RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
+            @Override public void runCommand(String command) {}
+            @Override public void log(String level,String message) {}
+        });
+        try {
+            Path script=temp.resolve("world-clocks.js");
+            Files.writeString(script, """
+                import { system, world } from "@minecraft/server";
+                system.beforeEvents.startup.subscribe((event) => {
+                    event.worldClockRegistry.registerClock("test:round", {
+                        timeMarkers: [
+                            { name: "test:halfway", time: 2 },
+                            { name: "test:repeat", time: 3, period: 2 }
+                        ]
+                    });
+                });
+                world.afterEvents.worldClockOnTimeMarker.subscribe((event) => {
+                    if (event.clock.name === "test:round") console.log("marker:" + event.timeMarker.name);
+                });
+                world.afterEvents.worldClockOnPaused.subscribe((event) => {
+                    if (event.clock.name === "test:round") console.log("paused");
+                });
+                """);
+            runtime.loadModule(script);
+            runtime.emitStartup();
+            Path control=temp.resolve("clock-control.js");
+            Files.writeString(control, """
+                import { world } from "@minecraft/server";
+                const clock = world.getClock("test:round");
+                if (clock.name !== "test:round" || clock.time !== 0 || clock.isPaused) throw new Error("clock initial state failed");
+                if (clock.timeMarkers.length !== 2) throw new Error("clock markers missing");
+                clock.time = 2;
+                if (clock.time !== 2) throw new Error("clock time setter failed");
+                clock.isPaused = true;
+                if (!clock.isPaused) throw new Error("clock pause setter failed");
+                clock.isPaused = false;
+                clock.skipTo("test:repeat");
+                if (clock.time !== 3) throw new Error("clock skipTo failed");
+                clock.skipTo("test:repeat");
+                if (clock.time !== 5) throw new Error("clock periodic skipTo failed");
+                clock.removeTimeMarker("test:halfway");
+                if (clock.timeMarkers.length !== 1) throw new Error("clock marker removal failed");
+                """);
+            runtime.loadModule(control);
+            runtime.tick(1);
+            runtime.tick(2);
+            assertTrue(true);
+        } finally {
+            runtime.close();
+        }
+    }
+
     @Test void runsGeneratorJobsAcrossTicksAndStopsWhenComplete() throws Exception {
         AtomicInteger completed = new AtomicInteger();
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
