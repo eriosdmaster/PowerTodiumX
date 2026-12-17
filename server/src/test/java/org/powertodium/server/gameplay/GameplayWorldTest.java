@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class GameplayWorldTest {
     @Test void removedDefaultTerrainRemainsAirAfterReload()throws Exception{
         var file=Files.createTempDirectory("powertodium-world-air").resolve("world.dat");
-        var floor=new GameplayRuntime.BlockPosition(0,63,0);
-        try(var world=new GameplayWorld(file)){assertTrue(world.isSolid(floor));world.setBlock(floor,new GameplayRuntime.BlockState("minecraft:air",0));world.save();}
+        GameplayRuntime.BlockPosition floor;
+        try(var world=new GameplayWorld(file)){floor=new GameplayRuntime.BlockPosition(0,world.surfaceHeight(0,0),0);assertTrue(world.isSolid(floor));world.setBlock(floor,new GameplayRuntime.BlockState("minecraft:air",0));world.save();}
         try(var world=new GameplayWorld(file)){assertFalse(world.isSolid(floor));}
     }
     @Test void terrainIsSeededVariedAndPersistsWithEdits()throws Exception{
