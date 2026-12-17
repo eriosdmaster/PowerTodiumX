@@ -40,6 +40,11 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName;
 import org.cloudburstmc.protocol.bedrock.data.payload.attribute.AttributeData;
 import org.cloudburstmc.protocol.bedrock.packet.RequestChunkRadiusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket;
+import org.cloudburstmc.protocol.bedrock.packet.ResourcePackDataInfoPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ResourcePackChunkRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ResourcePackChunkDataPacket;
+import org.cloudburstmc.protocol.bedrock.data.PackType;
+import org.powertodium.server.resourcepack.ResourcePackManager;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetDisplayObjectivePacket;
@@ -101,6 +106,7 @@ public final class NetherNetTransport implements AutoCloseable {
     private final AtomicBoolean closed=new AtomicBoolean();
     private final BedrockLegacyChainAuthenticator authenticator=new BedrockLegacyChainAuthenticator();
     private final BedrockWorldBootstrap worldBootstrap;
+    private final ResourcePackManager resourcePacks;
     private final GameplayRuntime gameplay;
     private final GameplayWorld world;
     private final PhpPluginManager plugins;
@@ -113,8 +119,10 @@ public final class NetherNetTransport implements AutoCloseable {
     private Channel server;
 
     public NetherNetTransport(BedrockRuntimeRegistries registries,GameplayRuntime gameplay,
-                              GameplayWorld world,PhpPluginManager plugins,GameplayServices services,GameplayEntityWorldAccess entityWorld)throws Exception{
-        this.worldBootstrap=new BedrockWorldBootstrap(registries,world,plugins.customItems(),plugins.customBlocks());
+                              GameplayWorld world,PhpPluginManager plugins,GameplayServices services,GameplayEntityWorldAccess entityWorld,
+                              ResourcePackManager resourcePacks)throws Exception{
+        this.resourcePacks=resourcePacks;
+        this.worldBootstrap=new BedrockWorldBootstrap(registries,world,plugins.customItems(),plugins.customBlocks(),resourcePacks);
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
         this.playerReplicator=new BedrockPlayerReplicator(this::sendPlayerPacket);
         this.virtualContainers=new BedrockVirtualContainerManager(this::sendPlayerPacket,worldBootstrap::itemDataFor,services::clearVirtualContainer);
@@ -394,9 +402,29 @@ public final class NetherNetTransport implements AutoCloseable {
                                 ResourcePackResponse response=packet.getResponse();
                                 if(response==null)throw new IllegalArgumentException("ResourcePackClientResponse has no status");
                                 switch(response){
-                                    case CANCEL->{ctx.channel().writeAndFlush(BedrockPacketWriter.disconnect("Resource pack negotiation was cancelled."));ctx.close();}
-                                    case DOWNLOADING->{}
-                                    case DOWNLOADING_FINISHED->{if(!resourcePackStackSent){worldBootstrap.sendResourcePackStack(ctx);resourcePackStackSent=true;}}
+                                    case CANCEL->{
+                                        if(resourcePacks.required()){
+                                            ctx.channel().writeAndFlush(BedrockPacketWriter.disconnect("This server requires its resource packs."));
+                                            ctx.close();
+                                        }else if(!resourcePackStackSent){
+                                            worldBootstrap.sendResourcePackStack(ctx);resourcePackStackSent=true;
+                                        }
+                                    }
+                                    case DOWNLOADING->{
+                                        for(String requested:packet.getDownloadingPacks()){
+                                            ResourcePackManager.Pack pack=resourcePacks.packFromClientId(requested);
+                                            if(pack==null)throw new IllegalArgumentException("Client requested an unknown pack: "+requested);
+                                            ResourcePackDataInfoPacket info=new ResourcePackDataInfoPacket();
+                                            info.setPackId(pack.id());info.setPackVersion(pack.version());
+                                            info.setChunkSize(resourcePacks.chunkSize());info.setNumberOfChunks(pack.chunkCount(resourcePacks.chunkSize()));
+                                            info.setFileSize(pack.size());info.setFileHash(pack.sha256());
+                                            info.setPackType(pack.type());
+                                            ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(info));
+                                        }
+                                    }
+                                    case DOWNLOADING_FINISHED->{
+                                        if(!resourcePackStackSent){worldBootstrap.sendResourcePackStack(ctx);resourcePackStackSent=true;}
+                                    }
                                     case RESOURCE_PACK_STACK_FINISHED->{
                                         if(!resourcePackStackSent){worldBootstrap.sendResourcePackStack(ctx);resourcePackStackSent=true;}
                                         if(!gameStarted){
@@ -407,6 +435,12 @@ public final class NetherNetTransport implements AutoCloseable {
                                         }
                                     }
                                 }
+                            }
+                            private void handleResourcePackChunkRequest(ChannelHandlerContext ctx,ResourcePackChunkRequestPacket request)throws Exception{
+                                if(gameStarted)throw new IllegalArgumentException("Resource-pack chunk requested after world start");
+                                ResourcePackChunkDataPacket chunk=resourcePacks.createChunk(request);
+                                try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(chunk));}
+                                finally{chunk.release();}
                             }
                             private void handleChunkRadius(ChannelHandlerContext ctx,RequestChunkRadiusPacket request)throws Exception{
                                 if(!gameStarted)throw new IllegalArgumentException("Chunk radius requested before StartGame");
@@ -420,6 +454,7 @@ public final class NetherNetTransport implements AutoCloseable {
                             private long chunkKey(int x,int z){return ((long)x<<32)|(z&0xffffffffL);}
                             @Override public void channelActive(ChannelHandlerContext ctx)throws Exception{
                                 packetDispatcher.register(ResourcePackClientResponsePacket.class,packet->new ResourcePackClientResponsePacketHandler(value->{try{handleResourcePackResponse(ctx,value);}catch(Exception e){throw new IllegalStateException(e);}}).handle(packet));
+                                packetDispatcher.register(ResourcePackChunkRequestPacket.class,packet->{try{handleResourcePackChunkRequest(ctx,packet);}catch(Exception e){throw new IllegalStateException(e);}});
                                 packetDispatcher.register(ContainerClosePacket.class,packet->new ContainerClosePacketHandler(value->{if(sessionId!=null)services.closeWindow(sessionId,value.getContainerID());}).handle(packet));
                                 packetDispatcher.register(VirtualContainerClosePacket.class,packet->new VirtualContainerClosePacketHandler(value->{if(sessionId!=null)virtualContainers.handleClose(sessionId,value);}).handle(packet));
                                 packetDispatcher.register(PlayerToggleArmorVisibilityRequestPacket.class,packet->new PlayerToggleArmorVisibilityRequestPacketHandler(value->{if(sessionId!=null)playerReplicator.setArmorHidden(sessionId,value.isHideArmor());}).handle(packet));
