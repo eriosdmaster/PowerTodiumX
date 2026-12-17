@@ -12,6 +12,8 @@ import org.powertodium.api.CustomBlockDefinition;
 import org.powertodium.api.CustomItemRegistry;
 import org.powertodium.api.CustomBlockRegistry;
 import org.powertodium.server.gameplay.GameplayRuntime;
+import org.powertodium.server.ui.DataDrivenUiManager;
+import org.cloudburstmc.protocol.bedrock.data.ddui.DataStoreUpdate;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -43,6 +45,7 @@ public final class PhpPluginManager implements AutoCloseable {
     private volatile boolean currentEventCancelled;
     private volatile java.util.function.BiConsumer<String,String> messageSender=(name,message)->{};
     private org.powertodium.server.gameplay.GameplayServices services;
+    private DataDrivenUiManager dataDrivenUi;
     private org.powertodium.server.entity.EntityRuntime entityRuntime;
     private org.powertodium.server.entity.GameplayEntityWorldAccess entityWorld;
     private long tick;
@@ -54,6 +57,7 @@ public final class PhpPluginManager implements AutoCloseable {
     public CustomBlockRegistry customBlocks(){return customBlocks;}
     public void attachGameplay(GameplayRuntime gameplay,org.powertodium.server.gameplay.GameplayServices services){this.gameplay=gameplay;this.services=services;}
     public void attachEntities(org.powertodium.server.entity.EntityRuntime runtime,org.powertodium.server.entity.GameplayEntityWorldAccess world){this.entityRuntime=runtime;this.entityWorld=world;}
+    public void attachDataDrivenUi(DataDrivenUiManager manager){this.dataDrivenUi=manager;}
     public void setMessageSender(java.util.function.BiConsumer<String,String> sender){this.messageSender=sender==null?(name,message)->{}:sender;}
     public void broadcastMessage(String message){messageSender.accept("*",message);}
 
@@ -150,6 +154,9 @@ public final class PhpPluginManager implements AutoCloseable {
             case "player.teleport"->JSON.getNodeFactory().booleanNode(teleportFromPhp(args));
             case "player.kick"->JSON.getNodeFactory().booleanNode(kickFromPhp(args));
             case "player.sendForm"->sendForm(args);
+            case "ddui.open"->JSON.getNodeFactory().booleanNode(openDdui(args));
+            case "ddui.set"->JSON.getNodeFactory().booleanNode(dataDrivenUi!=null&&dataDrivenUi.set(playerId(args),args.path("variable").asText(),jsonValue(args.path("value"))));
+            case "ddui.close"->JSON.getNodeFactory().booleanNode(dataDrivenUi!=null&&dataDrivenUi.close(playerId(args)));
             case "crafting.craft"->JSON.getNodeFactory().booleanNode(services!=null&&services.craft(playerId(args),args.path("recipe").asText()));
             case "scoreboard.set"->{if(services!=null)services.setScore(args.path("objective").asText(),args.path("entry").asText(),args.path("score").asInt());yield NullNode.getInstance();}
             case "scoreboard.display"->{if(services!=null)services.displayObjective(playerId(args),args.path("objective").asText());yield NullNode.getInstance();}
@@ -205,6 +212,40 @@ public final class PhpPluginManager implements AutoCloseable {
     }
     private boolean kickFromPhp(JsonNode args){if(gameplay==null)return false;GameplayRuntime.PlayerSession p=gameplay.player(args.path("name").asText());return p!=null&&gameplay.quit(p.id(),args.path("reason").asText("Kicked"));}
     private java.util.UUID playerId(JsonNode args){GameplayRuntime.PlayerSession p=gameplay==null?null:gameplay.player(args.path("name").asText());return p==null?new java.util.UUID(0,0):p.id();}
+    private Object jsonValue(JsonNode value){
+        if(value==null||value.isNull())return null;
+        if(value.isBoolean())return value.booleanValue();
+        if(value.isNumber())return value.doubleValue();
+        if(value.isTextual())return value.textValue();
+        return null;
+    }
+    private boolean openDdui(JsonNode args){
+        if(dataDrivenUi==null||gameplay==null)return false;
+        JsonNode vars=args.path("variables");
+        Map<String,Object> values=new LinkedHashMap<>();
+        if(vars.isObject())vars.fields().forEachRemaining(e->values.put(e.getKey(),jsonValue(e.getValue())));
+        return dataDrivenUi.open(playerId(args),args.path("screenId").asText(),args.path("formId").asInt(-1),
+                args.path("dataInstanceId").asInt(0),values);
+    }
+    public void dispatchDataDrivenUpdate(UUID playerId,DataStoreUpdate update)throws Exception{
+        GameplayRuntime.PlayerSession player=gameplay==null?null:gameplay.player(playerId);
+        if(player==null||update==null)return;
+        Map<String,Object> payload=new LinkedHashMap<>();
+        payload.put("player",JSON.convertValue(playerNode(player),Map.class));
+        payload.put("variableName",update.getVariableName());
+        payload.put("value",update.getData());
+        payload.put("valueType",update.getType()==null?"":update.getType().name());
+        dispatchEvent("pocketmine\\event\\player\\PlayerDataDrivenScreenUpdateEvent",payload);
+    }
+    public void dispatchDataDrivenClosed(UUID playerId,int formId,String reason)throws Exception{
+        GameplayRuntime.PlayerSession player=gameplay==null?null:gameplay.player(playerId);
+        if(player==null)return;
+        Map<String,Object> payload=new LinkedHashMap<>();
+        payload.put("player",JSON.convertValue(playerNode(player),Map.class));
+        payload.put("formId",formId);
+        payload.put("reason",reason==null?"":reason);
+        dispatchEvent("pocketmine\\event\\player\\PlayerDataDrivenScreenClosedEvent",payload);
+    }
     private JsonNode sendForm(JsonNode args){
         if(services==null||gameplay==null)return JSON.getNodeFactory().numberNode(-1);
         var p=gameplay.player(args.path("name").asText());if(p==null)return JSON.getNodeFactory().numberNode(-1);

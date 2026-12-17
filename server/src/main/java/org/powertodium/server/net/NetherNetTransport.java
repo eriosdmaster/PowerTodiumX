@@ -76,6 +76,9 @@ import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayServices;
 import org.powertodium.server.entity.GameplayEntityWorldAccess;
 import org.powertodium.server.plugin.PhpPluginManager;
+import org.powertodium.server.ui.DataDrivenUiManager;
+import org.cloudburstmc.protocol.bedrock.packet.ServerboundDataStorePacket;
+import org.cloudburstmc.protocol.bedrock.packet.ServerboundDataDrivenScreenClosedPacket;
 import org.powertodium.server.net.handler.ResourcePackClientResponsePacketHandler;
 import org.powertodium.server.net.handler.ContainerClosePacketHandler;
 import org.powertodium.server.net.handler.VirtualContainerClosePacketHandler;
@@ -115,6 +118,7 @@ public final class NetherNetTransport implements AutoCloseable {
     private final GameplayEntityWorldAccess entityWorld;
     private final BedrockPlayerReplicator playerReplicator;
     private final BedrockVirtualContainerManager virtualContainers;
+    private final DataDrivenUiManager dataDrivenUi;
     private final java.util.Map<String,Integer> blockRuntimeIds=new java.util.HashMap<>();
     private final java.util.Map<UUID,io.netty.channel.ChannelHandlerContext> playerChannels=new ConcurrentHashMap<>();
     private Channel server;
@@ -127,6 +131,8 @@ public final class NetherNetTransport implements AutoCloseable {
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
         this.playerReplicator=new BedrockPlayerReplicator(this::sendPlayerPacket);
         this.virtualContainers=new BedrockVirtualContainerManager(this::sendPlayerPacket,worldBootstrap::itemDataFor,services::clearVirtualContainer);
+        this.dataDrivenUi=new DataDrivenUiManager(this::sendPlayerPacket);
+        plugins.attachDataDrivenUi(this.dataDrivenUi);
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
         for(var definition:plugins.customBlocks().all()){
             NbtMap state=CustomBlockNbt.createState(definition,registries.blockPalette().get(0).getInt("version"));

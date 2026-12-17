@@ -196,6 +196,15 @@ class Player extends \pocketmine\command\CommandSender {
             $data=$form instanceof \JsonSerializable?$form->jsonSerialize():$form;
             return (int)\ptx_call("player.sendForm",["name"=>$this->getName(),"json"=>json_encode($data,JSON_THROW_ON_ERROR),"formId"=>$formId]);
         }
+        public function openDataDrivenScreen(string $screenId,int $formId,int $dataInstanceId=0,array $variables=[]):bool {
+            return (bool)\ptx_call("ddui.open",["name"=>$this->getName(),"screenId"=>$screenId,"formId"=>$formId,"dataInstanceId"=>$dataInstanceId,"variables"=>$variables]);
+        }
+        public function setDataDrivenValue(string $variable,mixed $value):bool {
+            return (bool)\ptx_call("ddui.set",["name"=>$this->getName(),"variable"=>$variable,"value"=>$value]);
+        }
+        public function closeDataDrivenScreen():bool {
+            return (bool)\ptx_call("ddui.close",["name"=>$this->getName()]);
+        }
     }
 }
 namespace pocketmine\event\player {
@@ -238,6 +247,17 @@ namespace pocketmine\event\player {
     class PlayerFormRespondedEvent extends PlayerEvent {
         public function getFormId():int{return (int)($this->data["formId"]??-1);}
         public function getResponse():mixed{$value=$this->data["response"]??null;if(!is_string($value))return $value;$decoded=json_decode($value,true);return json_last_error()===JSON_ERROR_NONE?$decoded:null;}
+    }
+}
+namespace pocketmine\event\player {
+    class PlayerDataDrivenScreenUpdateEvent extends PlayerEvent {
+        public function getVariableName():string{return (string)($this->data["variableName"]??"");}
+        public function getValue():mixed{return $this->data["value"]??null;}
+        public function getValueType():string{return (string)($this->data["valueType"]??"");}
+    }
+    class PlayerDataDrivenScreenClosedEvent extends PlayerEvent {
+        public function getFormId():int{return (int)($this->data["formId"]??-1);}
+        public function getReason():string{return (string)($this->data["reason"]??"");}
     }
 }
 namespace pocketmine\event\player {
