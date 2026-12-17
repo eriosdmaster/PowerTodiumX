@@ -168,14 +168,22 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             for (Player player : host.players()) player.sendMessage(message);
             return Undefined.instance;
         }));
-        put(world, "getDynamicProperty", function(args -> args.length == 0 ? Undefined.instance : dynamicProperties.getOrDefault(Context.toString(args[0]), Undefined.instance)));
+        put(world, "getDynamicProperty", function(args -> {
+            if(args.length==0)return Undefined.instance;
+            Object value=dynamicProperties.get(Context.toString(args[0]));
+            if(value instanceof Map<?,?> map)return vector(((Number)map.get("x")).doubleValue(),((Number)map.get("y")).doubleValue(),((Number)map.get("z")).doubleValue());
+            return value==null?Undefined.instance:value;
+        }));
         put(world, "setDynamicProperty", function(args -> {
             if (args.length < 2) throw new IllegalArgumentException("setDynamicProperty requires an identifier and value");
             String key = Context.toString(args[0]);
             Object value = args[1];
-            if (!(value instanceof String || value instanceof Number || value instanceof Boolean || value == null || value == Undefined.instance))
-                throw new IllegalArgumentException("Dynamic property value must be a string, number, boolean or undefined");
-            if (value == null || value == Undefined.instance) dynamicProperties.remove(key); else dynamicProperties.put(key, value);
+            if(value instanceof Scriptable vectorValue) {
+                double x=coord(vectorValue,"x"),y=coord(vectorValue,"y"),z=coord(vectorValue,"z");
+                dynamicProperties.put(key,Map.of("x",x,"y",y,"z",z));
+            } else if (!(value instanceof String || value instanceof Number || value instanceof Boolean || value == null || value == Undefined.instance))
+                throw new IllegalArgumentException("Dynamic property value must be a string, number, boolean, Vector3 or undefined");
+            else if (value == null || value == Undefined.instance) dynamicProperties.remove(key); else dynamicProperties.put(key, value);
             return Undefined.instance;
         }));
         put(world, "getDynamicPropertyIds", function(args -> {
