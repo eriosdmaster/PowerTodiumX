@@ -76,6 +76,16 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private final Map<String,List<Function>> eventListeners = new HashMap<>();
     private final Map<String,Object> dynamicProperties = new HashMap<>();
     private final Map<String,Scriptable> dimensions = new HashMap<>();
+    private final Map<String,ClockState> worldClocks = new LinkedHashMap<>();
+    private static final class ClockMarker {
+        final String name; final long time; final long period;
+        ClockMarker(String name,long time,long period){this.name=name;this.time=time;this.period=period;}
+    }
+    private static final class ClockState {
+        final String name; long time; boolean paused;
+        final Map<String,ClockMarker> markers=new LinkedHashMap<>();
+        ClockState(String name,long time){this.name=name;this.time=time;}
+    }
     private Context context;
     private Scriptable scope;
     private long tick;
@@ -97,6 +107,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(console, "warn", function(args -> { log("WARN", join(args)); return Undefined.instance; }));
         put(console, "error", function(args -> { log("ERROR", join(args)); return Undefined.instance; }));
         put(scope, "console", console);
+        worldClocks.put("minecraft:overworld",new ClockState("minecraft:overworld",0));
         installSystem();
         installWorld();
         put(scope, "require", function(args -> {
@@ -241,6 +252,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
 
     private void installSystem() {
         Scriptable system = object();
+        Scriptable systemBefore=object();
+        put(systemBefore,"startup",signal("system.beforeEvents.startup"));
+        put(system,"beforeEvents",systemBefore);
         put(system, "currentTick", 0);
         put(system, "run", function(args -> schedule(args, 0, 0)));
         put(system, "runTimeout", function(args -> schedule(args, (int) number(args, 1, 1), 0)));
@@ -264,6 +278,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable after = object();
         Scriptable before = object();
         put(after, "worldLoad", signal("afterEvents.worldLoad"));
+        put(after,"worldClockOnPaused",signal("afterEvents.worldClockOnPaused"));
+        put(after,"worldClockOnResumed",signal("afterEvents.worldClockOnResumed"));
+        put(after,"worldClockOnTimeMarker",signal("afterEvents.worldClockOnTimeMarker"));
+        put(after,"worldClockOnTimeModified",signal("afterEvents.worldClockOnTimeModified"));
         put(after, "playerSpawn", signal("afterEvents.playerSpawn"));
         put(after, "entitySpawn", signal("afterEvents.entitySpawn"));
         put(after, "entityDie", signal("afterEvents.entityDie"));
@@ -272,9 +290,16 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(after, "itemPickup", signal("afterEvents.itemPickup"));
         put(after, "entityHurt", signal("afterEvents.entityHurt"));
         put(before, "chatSend", signal("beforeEvents.chatSend"));
+        put(before,"worldClockOnRestart",signal("beforeEvents.worldClockOnRestart"));
         put(world, "afterEvents", after);
         put(world, "beforeEvents", before);
         put(world, "getAllPlayers", function(args -> players()));
+        put(world,"getClock",function(args -> {
+            if(args.length==0)throw new IllegalArgumentException("getClock requires a clock name");
+            String name=Context.toString(args[0]);ClockState state=worldClocks.get(name);
+            if(state==null)throw new IllegalArgumentException("WorldClockNotFoundError: "+name);
+            return wrapClock(state);
+        }));
         put(world, "getEntity", function(args -> args.length == 0 ? null : entityById(Context.toString(args[0]))));
         put(world, "getDimension", function(args -> {
             String dimension = args.length == 0 ? "overworld" : Context.toString(args[0]);
@@ -344,6 +369,91 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(scope, "Minecraft", object());
     }
 
+    private Scriptable wrapClock(ClockState state) {
+        Scriptable clock=object();
+        put(clock,"name",state.name);
+        put(clock,"time",state.time);
+        put(clock,"isPaused",state.paused);
+        put(clock,"timeMarkers",clockMarkers(state));
+        put(clock,"addTimeMarker",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable options))throw new IllegalArgumentException("addTimeMarker requires TimeMarkerOptions");
+            ClockMarker marker=readClockMarker(options);
+            if(state.markers.containsKey(marker.name))throw new IllegalArgumentException("Duplicate time marker: "+marker.name);
+            if(state.markers.size()>=256)throw new IllegalStateException("World clock marker limit reached");
+            state.markers.put(marker.name,marker);return Undefined.instance;
+        }));
+        put(clock,"removeTimeMarker",function(args -> {
+            if(args.length==0)throw new IllegalArgumentException("removeTimeMarker requires a marker name");
+            String name=args[0] instanceof Scriptable marker?Context.toString(ScriptableObject.getProperty(marker,"name")):Context.toString(args[0]);
+            if(state.markers.remove(name)==null)throw new IllegalArgumentException("WorldClockTimeMarkerNotFoundError: "+name);
+            return Undefined.instance;
+        }));
+        put(clock,"set",function(args -> {ClockMarker marker=requireClockMarker(state,args);setClockTime(state,marker.time,true);return Undefined.instance;}));
+        put(clock,"skipTo",function(args -> {
+            ClockMarker marker=requireClockMarker(state,args);long target=marker.time;
+            if(marker.period>0&&target<=state.time)target+=((state.time-target)/marker.period+1)*marker.period;
+            setClockTime(state,target,true);return Undefined.instance;
+        }));
+        put(clock,"rewindTo",function(args -> {
+            ClockMarker marker=requireClockMarker(state,args);long target=marker.time;
+            if(marker.period>0){if(state.time<target)throw new IllegalStateException("WorldClockRewindError: marker has not occurred");target+=((state.time-target)/marker.period)*marker.period;}
+            else if(state.time<target)throw new IllegalStateException("WorldClockRewindError: marker is in the future");
+            setClockTime(state,target,true);return Undefined.instance;
+        }));
+        return clock;
+    }
+    private ClockMarker readClockMarker(Scriptable options) {
+        String name=stringOption(options,"name");
+        if(!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))throw new IllegalArgumentException("Invalid time marker identifier: "+name);
+        long time=(long)numberOption(options,"time",-1),period=(long)numberOption(options,"period",0);
+        if(time<0||period<0)throw new IllegalArgumentException("Time marker time/period cannot be negative");
+        return new ClockMarker(name,time,period);
+    }
+    private ClockMarker requireClockMarker(ClockState state,Object[] args) {
+        if(args.length==0)throw new IllegalArgumentException("A time marker is required");
+        String name=args[0] instanceof Scriptable marker?Context.toString(ScriptableObject.getProperty(marker,"name")):Context.toString(args[0]);
+        ClockMarker result=state.markers.get(name);
+        if(result==null)throw new IllegalArgumentException("WorldClockTimeMarkerNotFoundError: "+name);
+        return result;
+    }
+    private Scriptable clockMarkers(ClockState state) {
+        Scriptable result=Context.getCurrentContext().newArray(scope,state.markers.size());int i=0;
+        for(ClockMarker marker:state.markers.values()){
+            Scriptable value=object();put(value,"name",marker.name);put(value,"time",marker.time);
+            if(marker.period>0)put(value,"period",marker.period);
+            result.put(i++,result,value);
+        }
+        return result;
+    }
+    private void setClockTime(ClockState state,long time,boolean emit) {
+        if(time<0)throw new IllegalArgumentException("World clock time cannot be negative");
+        long previous=state.time;state.time=time;
+        if(state.name.equals("minecraft:overworld")){tick=time;put((Scriptable)ScriptableObject.getProperty(scope,"system"),"currentTick",time);}
+        if(emit&&previous!=time){
+            emitClockEvent("afterEvents.worldClockOnTimeModified",Map.of("clock",clockEventValue(state)));
+            for(ClockMarker marker:state.markers.values())if(marker.time==time||(marker.period>0&&time>=marker.time&&(time-marker.time)%marker.period==0))
+                emitClockEvent("afterEvents.worldClockOnTimeMarker",Map.of("clock",clockEventValue(state),"timeMarker",Map.of("name",marker.name,"time",marker.time,"period",marker.period)));
+        }
+    }
+    private Map<String,Object> clockEventValue(ClockState state){return Map.of("name",state.name,"time",state.time,"isPaused",state.paused);}
+    private void emitClockEvent(String key,Map<String,Object> payload) {
+        List<Function> listeners=eventListeners.get(key);if(listeners==null||listeners.isEmpty())return;
+        Context cx=Context.getCurrentContext();boolean entered=false;
+        if(cx==null){cx=Context.enter();entered=true;}
+        try{Scriptable event=object();payload.forEach((k,v)->put(event,k,toJavaScript(v)));
+            for(Function listener:List.copyOf(listeners))try{listener.call(cx,scope,scope,new Object[]{event});}catch(Exception e){log("ERROR",key+" subscriber failed: "+e.getMessage());}
+        }finally{if(entered)Context.exit();}
+    }
+    private void advanceWorldClocks() {
+        for(ClockState state:worldClocks.values()){
+            if(state.paused||state.time==Long.MAX_VALUE)continue;
+            state.time++;
+            for(ClockMarker marker:state.markers.values()){
+                boolean reached=state.time==marker.time||(marker.period>0&&state.time>=marker.time&&(state.time-marker.time)%marker.period==0);
+                if(reached)emitClockEvent("afterEvents.worldClockOnTimeMarker",Map.of("clock",clockEventValue(state),"timeMarker",Map.of("name",marker.name,"time",marker.time,"period",marker.period)));
+            }
+        }
+    }
     private Scriptable createDimension(String dimensionId) {
         Scriptable result = object();
         put(result, "id", dimensionId);
@@ -929,13 +1039,41 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
 
     @Override public void emitStartup() {
         log("INFO", "JavaScript behavior runtime started (" + modules.size() + " modules)");
+        List<Function> startup=eventListeners.get("system.beforeEvents.startup");
+        if(startup!=null&&!startup.isEmpty()){
+            Context cx=Context.enter();
+            try{
+                Scriptable registry=object();
+                put(registry,"registerClock",function(args -> {
+                    if(args.length==0)throw new IllegalArgumentException("registerClock requires a name");
+                    String name=Context.toString(args[0]);
+                    if(!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))throw new IllegalArgumentException("Invalid world clock identifier: "+name);
+                    if(worldClocks.containsKey(name))throw new IllegalArgumentException("World clock already registered: "+name);
+                    if(worldClocks.size()>=256)throw new IllegalStateException("World clock limit reached");
+                    ClockState state=new ClockState(name,0);
+                    if(args.length>1&&args[1] instanceof Scriptable options){
+                        Object markers=ScriptableObject.getProperty(options,"timeMarkers");
+                        if(markers instanceof Scriptable list)for(Object index:list.getIds()){
+                            Object raw=ScriptableObject.getProperty(list,String.valueOf(index));
+                            if(raw instanceof Scriptable markerOptions){ClockMarker marker=readClockMarker(markerOptions);if(state.markers.putIfAbsent(marker.name,marker)!=null)throw new IllegalArgumentException("Duplicate time marker: "+marker.name);}
+                        }
+                    }
+                    worldClocks.put(name,state);return wrapClock(state);
+                }));
+                Scriptable event=object();put(event,"worldClockRegistry",registry);
+                for(Function listener:List.copyOf(startup))try{listener.call(cx,scope,scope,new Object[]{event});}catch(Exception e){log("ERROR","startup subscriber failed: "+e.getMessage());}
+            }finally{Context.exit();}
+        }
         emitEvent("world.load",Map.of());
     }
 
     @Override public void tick(long tickNumber) throws Exception {
         ensureOpen();
         tick = tickNumber;
+        ClockState overworld=worldClocks.get("minecraft:overworld");
+        if(overworld!=null&&!overworld.paused)overworld.time=tickNumber;
         put((Scriptable) ScriptableObject.getProperty(scope, "system"), "currentTick", tickNumber);
+        advanceWorldClocks();
         int budget = 1024;
         List<Task> due = new ArrayList<>();
         for (Task task : tasks) if (task.nextTick <= tickNumber && budget-- > 0) due.add(task);
