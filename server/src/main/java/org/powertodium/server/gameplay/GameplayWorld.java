@@ -59,6 +59,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     public synchronized void clearDynamicProperties(){dynamicProperties.clear();}
     public WorldClockData worldClockState(String name){return worldClockStates.get(name);}
     public Map<String,WorldClockData> worldClockStates(){return Map.copyOf(worldClockStates);}
+    public synchronized void retainWorldClockStates(Set<String> names){worldClockStates.keySet().retainAll(names);}
     public synchronized boolean setWorldClockState(String name,long time,boolean paused){
         if(name==null||!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||time<0)return false;
         if(!worldClockStates.containsKey(name)&&worldClockStates.size()>=256)return false;
