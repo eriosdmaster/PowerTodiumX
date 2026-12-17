@@ -1,7 +1,9 @@
 package org.powertodium.server.net;
 
 import org.cloudburstmc.math.vector.Vector3f;
-import org.cloudburstmc.nbt.NbtMap;
+import org.cloudburstmc.protocol.bedrock.data.actor.ActorDataMap;
+import org.cloudburstmc.protocol.bedrock.data.command.CommandPermissionLevel;
+import org.cloudburstmc.protocol.bedrock.data.payload.abilities.SerializedAbilitiesData;
 import org.cloudburstmc.protocol.bedrock.data.*;
 import org.cloudburstmc.protocol.bedrock.data.payload.skin.SerializedSkin;
 import org.cloudburstmc.protocol.bedrock.data.payload.list.PlayerListAddEntry;
@@ -94,7 +96,7 @@ public final class BedrockPlayerReplicator {
         packet.setRotation(Vector3f.from(p.pitch(),p.yaw(),p.yaw()));
         packet.setCarriedItem(ItemData.AIR);packet.setDeviceId("");packet.setPlatformChatId("");
         packet.setBuildPlatform(BuildPlatform.UNKNOWN);packet.setPlayerGameType(GameType.SURVIVAL);
-        packet.setActorData(NbtMap.EMPTY);
+        packet.setActorData(new ActorDataMap());
         SerializedAbilitiesData abilities=new SerializedAbilitiesData();
         abilities.setTargetPlayerRawId(player.actorId());
         abilities.setCommandPermissions(CommandPermissionLevel.ANY);
