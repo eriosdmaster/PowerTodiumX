@@ -11,6 +11,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private static final long DEFAULT_SEED=0x5054585F574F524CL;
     private final Set<Long> loadedChunks=ConcurrentHashMap.newKeySet();
     private final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new ConcurrentHashMap<>();
+    private final Map<Long,Integer> surfaceHeightCache=new ConcurrentHashMap<>();
     private final Path file;
     private final Path chunkDirectory;
     private final ChunkLightEngine lightEngine=new ChunkLightEngine();
@@ -56,10 +57,13 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         return STONE;
     }
     public int surfaceHeight(int x,int z){
-        double broad=valueNoise(x/112.0,z/112.0,seed)*9.0;
-        double detail=valueNoise(x/31.0,z/31.0,seed^0x9E3779B97F4A7C15L)*3.0;
-        double ridge=Math.abs(valueNoise(x/57.0,z/57.0,seed^0xD1B54A32D192ED03L));
-        return Math.max(48,Math.min(92,64+(int)Math.round(broad+detail+(ridge-0.5)*4.0)));
+        long key=((long)x<<32)|(z&0xffffffffL);
+        return surfaceHeightCache.computeIfAbsent(key,ignored->{
+            double broad=valueNoise(x/112.0,z/112.0,seed)*9.0;
+            double detail=valueNoise(x/31.0,z/31.0,seed^0x9E3779B97F4A7C15L)*3.0;
+            double ridge=Math.abs(valueNoise(x/57.0,z/57.0,seed^0xD1B54A32D192ED03L));
+            return Math.max(48,Math.min(92,64+(int)Math.round(broad+detail+(ridge-0.5)*4.0)));
+        });
     }
     private boolean isCave(int x,int y,int z,int surface){
         if(y>surface-5||y<-56)return false;
