@@ -124,6 +124,7 @@ public final class PowerTodiumServer {
                 String eventClass=switch(event){
                     case "entity.spawn"->"pocketmine\\event\\entity\\EntitySpawnEvent";
                     case "entity.death"->"pocketmine\\event\\entity\\EntityDeathEvent";
+                    case "entity.loot"->"pocketmine\\event\\entity\\EntityLootEvent";
                     default->null;
                 };
                 if(eventClass!=null)try{pluginManager.dispatchEvent(eventClass,payload);}catch(Exception e){LOG.log(Level.WARNING,"PHP entity event failed",e);}
