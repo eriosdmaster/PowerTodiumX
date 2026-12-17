@@ -55,6 +55,10 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.powertodium.data.BedrockRuntimeRegistries;
 import org.powertodium.protocol.BedrockPacketHeader;
 import org.powertodium.protocol.BedrockPacketWriter;
+import org.powertodium.protocol.BedrockCodecCatalog;
+import org.powertodium.protocol.BedrockCodecPacketRouter;
+import org.powertodium.protocol.BedrockPacketSnapshot;
+import org.powertodium.protocol.BedrockCodecPacketEncoder;
 import org.powertodium.protocol.BedrockProtocolProfile;
 import org.powertodium.protocol.LoginPacketDecoder;
 import org.powertodium.server.auth.BedrockEncryptionSession;
@@ -434,7 +438,7 @@ packetDispatcher.register(ItemStackRequestPacket.class,request->new ItemStackReq
                                                 try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(response));}
                                                 catch(Exception e){LOG.log(Level.WARNING,"Could not send ItemStackResponsePacket",e);}
                                             }).handle(request);
-                                }).handle(stackRequest));
+                                }).handle(request));
                                 packetDispatcher.register(RequestChunkRadiusPacket.class,packet->new RequestChunkRadiusPacketHandler(value->{try{handleChunkRadius(ctx,value);}catch(Exception e){throw new IllegalStateException(e);}}).handle(packet));
                                 LOG.info("NetherNet channel active: "+ctx.channel().remoteAddress());super.channelActive(ctx);
                             }
