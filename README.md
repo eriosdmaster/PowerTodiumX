@@ -31,7 +31,7 @@ Optional PHP plugins:
 
     gradle :server:run --args="--data-dir=gamedata --plugins-dir=plugins --plugin-data-dir=plugin_data"
 
-See [docs/plugins-php.md](docs/plugins-php.md) for the PHP API and complete starter plugin example. See [docs/ui-api.md](docs/ui-api.md) for forms, DDUI and scoreboards.
+See [docs/plugins-php.md](docs/plugins-php.md) for the PHP API and complete starter plugin example. The public PHP namespace is `todium\\`. See [docs/ui-api.md](docs/ui-api.md) for forms, DDUI and scoreboards.
 
 Resource and behavior packs (`.zip`, `.mcpack`, `.mcaddon` or unpacked pack folders) go in `resource_packs/` and `examples/behavior_packs/` respectively. See [docs/resource-packs.md](docs/resource-packs.md) for stack order, encryption keys, required packs and transfer settings.
 
@@ -68,7 +68,7 @@ PHP is the intended high-level plugin language. The loader reads plugin.yml, res
 
 The PHP worker runs as a separate process and communicates with Java over line-delimited JSON RPC. This is a process boundary, not a security sandbox: plugins execute with the server process user's operating-system permissions. Install only trusted PHP code.
 
-The API is currently a compatibility subset, not a promise that arbitrary PocketMine-MP 5 plugins will run unchanged. Player message delivery, teleport/kick, inventory operations, forms, basic command dispatch, custom item/block registration and selected gameplay events are connected. Complete world/block APIs, all player/entity event sources, permission attachments, YAML Config, PHAR loading, async tasks and full PMMP command compatibility remain pending. See the PHP API documentation for the exact boundary.
+The PHP API uses the `todium\\` namespace. It is a native PowerTodiumX API and is not a promise that arbitrary PocketMine-MP 5 plugins will run unchanged. Player message delivery, teleport/kick, inventory operations, forms, basic command dispatch, custom item/block registration and selected gameplay events are connected. Complete world/block APIs, all player/entity event sources, permission attachments, YAML Config, PHAR loading, async tasks and full PMMP command compatibility remain pending. See the PHP API documentation for the exact boundary.
 
 ## Protocol and networking status
 
@@ -87,4 +87,4 @@ Not yet implemented: persistent world storage, natural terrain generation, playe
 
 PHP plugins can register custom definitions with `todium\\item\\CustomItemRegistry` and `todium\\block\\CustomBlockRegistry`. The server assigns item runtime IDs after the vanilla palette, includes custom items in the item registry and creative inventory, appends custom block states to StartGame and chunk palettes, and applies custom block solidity to collision checks. See [docs/plugins-php.md](docs/plugins-php.md) and [the CustomContent example](examples/plugins/CustomContent).
 
-Behavior packs are indexed for `items/`, `blocks/` and `functions/`. The runtime executes a bounded `.mcfunction` subset (`say`, `give`, `setblock`, `tp` and nested `function` calls). Try [the sample pack](examples/behavior_packs/PowerTodiumDemo) with `--behavior-packs=examples/behavior_packs`, then run `function powertodiumdemo:welcome` in the console. Behavior pack archive transfer is supported, but Molang, JavaScript script execution, the full vanilla command syntax and complete vanilla component semantics are not implemented yet.
+Behavior packs are indexed for `items/`, `blocks/`, `functions/` and `scripts/`. The Rhino runtime executes JavaScript entry points and exposes an initial `@minecraft/server` compatibility layer for world, dimensions, players, events, dynamic properties and tick scheduling. This is not yet the complete official Script API: live entity/block/inventory adapters, full event coverage, `@minecraft/server-ui`, persistence and the remaining official modules still need implementation. See [JavaScript Script API compatibility](docs/script-api.md).
