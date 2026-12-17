@@ -38,9 +38,9 @@ public final class EntityComponentRegistry {
         register("minecraft:scale", EntityInstance::applyScaleComponent);
         register("minecraft:collision_box", EntityInstance::applyCollisionBoxComponent);
         register("minecraft:physics", EntityInstance::applyPhysicsComponent);
-        register("minecraft:variant", (entity, value) -> entity.setBuiltInValue("minecraft:variant", value.path("value")));
-        register("minecraft:mark_variant", (entity, value) -> entity.setBuiltInValue("minecraft:mark_variant", value.path("value")));
-        register("minecraft:skin_id", (entity, value) -> entity.setBuiltInValue("minecraft:skin_id", value.path("value")));
+        registerStateOnly("minecraft:variant", (entity, value) -> entity.setBuiltInValue("minecraft:variant", value.path("value")));
+        registerStateOnly("minecraft:mark_variant", (entity, value) -> entity.setBuiltInValue("minecraft:mark_variant", value.path("value")));
+        registerStateOnly("minecraft:skin_id", (entity, value) -> entity.setBuiltInValue("minecraft:skin_id", value.path("value")));
         register("minecraft:type_family", (entity, value) -> entity.setFamilies(value.path("family")));
         register("minecraft:behavior.random_stroll", (entity,value)->entity.setBuiltInValue("minecraft:behavior.random_stroll",value));
         register("minecraft:behavior.nearest_attackable_target", (entity,value)->entity.setBuiltInValue("minecraft:behavior.nearest_attackable_target",value));
@@ -58,7 +58,10 @@ public final class EntityComponentRegistry {
     }
 
     private void registerStateOnly(String identifier){
-        handlers.put(identifier,(entity,value)->entity.setBuiltInValue(identifier,value));stateOnlyHandlers.add(identifier);
+        registerStateOnly(identifier,(entity,value)->entity.setBuiltInValue(identifier,value));
+    }
+    private void registerStateOnly(String identifier,BiConsumer<EntityInstance,JsonNode> handler){
+        handlers.put(identifier,handler);stateOnlyHandlers.add(identifier);
     }
 
     public void register(String identifier, BiConsumer<EntityInstance, JsonNode> handler) {

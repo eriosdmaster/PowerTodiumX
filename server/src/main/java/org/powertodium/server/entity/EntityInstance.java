@@ -25,6 +25,8 @@ public final class EntityInstance {
     private final Set<String> families = new LinkedHashSet<>();
     private double maxHealth = 20.0;
     private double scale = 1.0;
+    private double collisionWidth = 0.6, collisionHeight = 1.8;
+    private boolean hasGravity = true, hasCollision = true;
 
     EntityInstance(EntityDefinition definition, EntityComponentRegistry componentRegistry) {
         this.definition = definition;
@@ -52,6 +54,10 @@ public final class EntityInstance {
     public double health() { return attributes.getOrDefault("minecraft:health", maxHealth); }
     public double maxHealth() { return maxHealth; }
     public double scale() { return scale; }
+    public double collisionWidth() { return collisionWidth; }
+    public double collisionHeight() { return collisionHeight; }
+    public boolean hasGravity() { return hasGravity; }
+    public boolean hasCollision() { return hasCollision; }
     public double collisionWidth(){return collisionWidth;} public double collisionHeight(){return collisionHeight;}
     public boolean hasGravity(){return hasGravity;} public boolean hasCollision(){return hasCollision;}
     public double attribute(String id, double fallback) { return attributes.getOrDefault(id, fallback); }
@@ -164,6 +170,7 @@ public final class EntityInstance {
         families.clear();
         maxHealth = 20.0;
         scale = 1.0;
+        collisionWidth = 0.6; collisionHeight = 1.8; hasGravity = true; hasCollision = true;
         definition.components().forEach(this::putComponent);
         for (String group : activeGroups) definition.componentGroups().get(group).forEach(this::putComponent);
     }
@@ -181,6 +188,14 @@ public final class EntityInstance {
     void applyPhysicsComponent(JsonNode value){
         hasGravity=value.path("has_gravity").asBoolean(true);
         hasCollision=value.path("has_collision").asBoolean(true);
+    }
+    void applyCollisionBoxComponent(JsonNode value) {
+        collisionWidth = Math.max(0.1, Math.min(16.0, value.path("width").asDouble(0.6)));
+        collisionHeight = Math.max(0.1, Math.min(16.0, value.path("height").asDouble(1.8)));
+    }
+    void applyPhysicsComponent(JsonNode value) {
+        hasGravity = value.path("has_gravity").asBoolean(true);
+        hasCollision = value.path("has_collision").asBoolean(true);
     }
     void applyHealthComponent(JsonNode value) {
         maxHealth = Math.max(0.0, value.path("max").asDouble(value.path("value").asDouble(20.0)));

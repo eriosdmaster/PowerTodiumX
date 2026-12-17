@@ -62,6 +62,19 @@ class EntityRuntimeTest {
         assertEquals(0.0, entity.attribute("minecraft:attack", 0));
     }
 
+    @Test void collisionAndPhysicsComponentsConfigureRuntimeDimensions() throws Exception {
+        EntityDefinition definition=EntityDefinition.fromJson(JSON.readTree("""
+            {"minecraft:entity":{"description":{"identifier":"demo:wide"},
+             "components":{"minecraft:collision_box":{"width":1.4,"height":2.5},
+                           "minecraft:physics":{"has_gravity":false,"has_collision":false}}}}
+            """));
+        EntityInstance entity=new EntityInstance(definition,new EntityComponentRegistry());
+        assertEquals(1.4,entity.collisionWidth(),0.0001);
+        assertEquals(2.5,entity.collisionHeight(),0.0001);
+        assertFalse(entity.hasGravity());
+        assertFalse(entity.hasCollision());
+    }
+
     @Test void rejectsDuplicateEntityIdentifiers() throws Exception {
         EntityDefinition definition = EntityDefinition.fromJson(JSON.readTree("""
             {"minecraft:entity":{"description":{"identifier":"demo:duplicate"}}}

@@ -50,6 +50,7 @@ public final class EntityRuntime {
         EntityWorldAccess.LivingTarget target=findTarget(actor,world,hunts||looks);
         if(target!=null){
             actor.target(UUID.nameUUIDFromBytes(target.id().getBytes(StandardCharsets.UTF_8)));
+            if(!hunts){applyGravity(actor,world);return;}
             double distance=distance(actor.x(),actor.z(),target.x(),target.z());
             if(distance<=1.6){
                 actor.path(List.of());
@@ -64,18 +65,19 @@ public final class EntityRuntime {
                             (int)Math.floor(actor.z()),(int)Math.floor(target.x()),(int)Math.floor(target.z()),24));
                     actor.nextPathTick(tick+10);
                 }
-                followPath(actor);
+                followPath(actor,world);
             }
         }else{
             actor.target(null);
             if(wanders&&tick>=actor.nextWanderTick()){
                 int dx=random.nextInt(-6,7),dz=random.nextInt(-6,7);
-                actor.path(EntityNavigator.findPath(world,(int)Math.floor(actor.x()),(int)Math.floor(actor.y()),
+                actor.path(EntityNavigator.findPath(world,actor.instance(),(int)Math.floor(actor.x()),(int)Math.floor(actor.y()),
                         (int)Math.floor(actor.z()),(int)Math.floor(actor.x())+dx,(int)Math.floor(actor.z())+dz,8));
                 actor.nextWanderTick(tick+60);
             }
-            followPath(actor);
+            followPath(actor,world);
         }
+        applyGravity(actor,world);
     }
     private EntityWorldAccess.LivingTarget findTarget(EntityActor actor,EntityWorldAccess world,boolean enabled){
         if(!enabled)return null;
@@ -89,8 +91,13 @@ public final class EntityRuntime {
         EntityNavigator.Node node=path.get(actor.pathIndex());
         double dx=node.x()+0.5-actor.x(),dz=node.z()+0.5-actor.z(),distance=Math.hypot(dx,dz);
         double speed=Math.max(0.02,actor.instance().attribute("minecraft:movement",0.1));
-        if(distance<=speed){actor.position(node.x()+0.5,actor.y(),node.z()+0.5);actor.advancePath();}
-        else actor.position(actor.x()+dx/distance*speed,actor.y(),actor.z()+dz/distance*speed);
+        boolean reached=distance<=speed;
+        double nx=reached?node.x()+0.5:actor.x()+dx/distance*speed;
+        double nz=reached?node.z()+0.5:actor.z()+dz/distance*speed;
+        int y=(int)Math.floor(actor.y());
+        if(actor.instance().hasCollision()&&!world.isPassable(actor.instance(),(int)Math.floor(nx),y,(int)Math.floor(nz)))return;
+        actor.position(nx,actor.y(),nz);
+        if(reached)actor.advancePath();
     }
     private void applyGravity(EntityActor actor,EntityWorldAccess world){
         if(!actor.instance().hasGravity()||!actor.instance().hasCollision())return;
