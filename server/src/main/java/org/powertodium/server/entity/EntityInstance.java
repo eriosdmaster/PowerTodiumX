@@ -58,8 +58,6 @@ public final class EntityInstance {
     public double collisionHeight() { return collisionHeight; }
     public boolean hasGravity() { return hasGravity; }
     public boolean hasCollision() { return hasCollision; }
-    public double collisionWidth(){return collisionWidth;} public double collisionHeight(){return collisionHeight;}
-    public boolean hasGravity(){return hasGravity;} public boolean hasCollision(){return hasCollision;}
     public double attribute(String id, double fallback) { return attributes.getOrDefault(id, fallback); }
     public JsonNode builtInValue(String id) { return builtInValues.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
     public JsonNode property(String id) { return properties.getOrDefault(id, NullNode.getInstance()).deepCopy(); }
@@ -181,14 +179,6 @@ public final class EntityInstance {
         componentRegistry.apply(this, id, copy);
     }
 
-    void applyCollisionBoxComponent(JsonNode value){
-        collisionWidth=Math.max(0.1,Math.min(16,value.path("width").asDouble(0.6)));
-        collisionHeight=Math.max(0.1,Math.min(16,value.path("height").asDouble(1.8)));
-    }
-    void applyPhysicsComponent(JsonNode value){
-        hasGravity=value.path("has_gravity").asBoolean(true);
-        hasCollision=value.path("has_collision").asBoolean(true);
-    }
     void applyCollisionBoxComponent(JsonNode value) {
         collisionWidth = Math.max(0.1, Math.min(16.0, value.path("width").asDouble(0.6)));
         collisionHeight = Math.max(0.1, Math.min(16.0, value.path("height").asDouble(1.8)));
