@@ -157,6 +157,7 @@ public final class EntityInstance {
         if (node == null || node.isNull() || !node.isObject()) return;
         JsonNode condition = node.path("condition");
         if (condition.isTextual() && !org.powertodium.server.behavior.MolangExpression.test(condition.asText(), molangVariables())) return;
+        if (!matchesFilters(node.path("filters"))) return;
         JsonNode sequence = node.path("sequence");
         if (sequence.isArray()) {
             for (JsonNode child : sequence) executeNode(child, random, sink, depth + 1);
@@ -182,8 +183,59 @@ public final class EntityInstance {
             emitResponse(node, action, sink);
         }
         JsonNode setProperty = node.path("set_property");
-        if (setProperty.isObject()) setProperty.fields().forEachRemaining(entry -> setProperty(entry.getKey(), entry.getValue()));
+        if (setProperty.isObject()) setProperty.fields().forEachRemaining(entry -> {
+            JsonNode schema=definition.properties().path(entry.getKey());
+            JsonNode value=entry.getValue();
+            if(value.isTextual()&&schema.isObject()){
+                String type=schema.path("type").asText("");
+                if(type.equals("int")||type.equals("float")||type.equals("bool")){
+                    double evaluated=org.powertodium.server.behavior.MolangExpression.evaluate(value.asText(),molangVariables());
+                    value=type.equals("bool")?JSON.getNodeFactory().booleanNode(evaluated!=0)
+                            :type.equals("int")?JSON.getNodeFactory().numberNode((int)evaluated):JSON.getNodeFactory().numberNode(evaluated);
+                }
+            }
+            setProperty(entry.getKey(),value);
+        });
     }
+
+    private boolean matchesFilters(JsonNode filters) {
+        if(filters==null||filters.isMissingNode()||filters.isNull())return true;
+        if(filters.isArray()){for(JsonNode filter:filters)if(!matchesFilters(filter))return false;return true;}
+        if(!filters.isObject())return true;
+        JsonNode all=filters.path("all_of");
+        if(all.isArray())for(JsonNode filter:all)if(!matchesFilters(filter))return false;
+        JsonNode any=filters.path("any_of");
+        if(any.isArray()&&!any.isEmpty()){boolean found=false;for(JsonNode filter:any)if(matchesFilters(filter)){found=true;break;}if(!found)return false;}
+        JsonNode not=filters.path("none_of");
+        if(not.isArray())not=filters.path("not");
+        if(not.isArray())for(JsonNode filter:not)if(matchesFilters(filter))return false;
+        else if(not.isObject()&&!not.isMissingNode()&&matchesFilters(not))return false;
+        String test=filters.path("test").asText("");
+        if(test.isBlank())return true;
+        String actual;
+        JsonNode expected=filters.path("value");
+        switch(test){
+            case "has_component" -> actual=Boolean.toString(activeComponents.containsKey(expected.asText()));
+            case "is_family" -> actual=Boolean.toString(families.contains(expected.asText()));
+            case "has_property" -> actual=Boolean.toString(properties.containsKey(expected.asText()));
+            case "bool_property","int_property","float_property","enum_property" -> {
+                String id=filters.path("subject").asText("");
+                JsonNode property=properties.get(id);
+                actual=property==null?"":property.asText();
+            }
+            case "is_variant" -> actual=builtInValues.getOrDefault("minecraft:variant",NullNode.getInstance()).asText();
+            case "is_mark_variant" -> actual=builtInValues.getOrDefault("minecraft:mark_variant",NullNode.getInstance()).asText();
+            case "random_chance" -> actual=Boolean.toString(randomChance(expected.asDouble(0)));
+            default -> { return true; }
+        }
+        String operator=filters.path("operator").asText("==");
+        String wanted=expected.isTextual()?expected.asText():expected.asText();
+        int compare;
+        try{compare=Double.compare(Double.parseDouble(actual),Double.parseDouble(wanted));}
+        catch(Exception ignored){compare=actual.compareToIgnoreCase(wanted);}
+        return switch(operator){case "!="->compare!=0;case ">"->compare>0;case ">="->compare>=0;case "<"->compare<0;case "<="->compare<=0;case "equals","=="->compare==0;default->compare==0;};
+    }
+    private static boolean randomChance(double chance){return chance>=1||(chance>0&&Math.random()<chance);}
 
     private Map<String,Double> molangVariables() {
         Map<String,Double> values=new LinkedHashMap<>();
