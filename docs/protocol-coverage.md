@@ -15,7 +15,7 @@
 - Online music requests receive an explicit NOT_FOUND response when no signed online audio catalog is configured.
 - StartGame bootstrap, initial chunk stream and requested chunk radius.
 - PlayerAuthInput/MovePlayer movement validation, teleport and player action flags.
-- Verified client-data skin decoding, player-list entries, AddPlayer/RemoveActor replication, and health/hunger attribute updates.
+- Verified client-data skin decoding, player-list entries, AddPlayer/RemoveActor replication, player MovePlayer broadcasts, and health/hunger attribute updates.
 - Player block break/place and server block-update broadcast.
 - InventoryTransactionPacket slot transactions and ItemStackRequest/ItemStackResponse for validated player hotbar/inventory TAKE, PLACE, SWAP, DESTROY and CONSUME operations.
 - Item-use-on-actor attack requests for runtime entities.

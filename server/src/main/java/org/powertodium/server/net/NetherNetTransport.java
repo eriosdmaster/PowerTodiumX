@@ -132,6 +132,7 @@ public final class NetherNetTransport implements AutoCloseable {
                 catch(Exception e){LOG.log(Level.WARNING,"Could not close container window "+windowId,e);}
             }
         });
+        this.world.setPositionUpdateSink(playerReplicator::updatePosition);
         this.world.setInventoryUpdateSink((playerId,contents)->{
             var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
             InventoryContentPacket inventory=new InventoryContentPacket();inventory.setContainerId(ContainerId.INVENTORY);

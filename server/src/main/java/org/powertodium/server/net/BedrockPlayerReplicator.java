@@ -12,6 +12,7 @@ import org.cloudburstmc.protocol.bedrock.data.payload.list.PlayerListRemoveEntry
 import org.cloudburstmc.protocol.bedrock.data.payload.attribute.AttributeData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.*;
+import org.cloudburstmc.protocol.bedrock.data.PositionMode;
 import org.powertodium.server.auth.BedrockLegacyChainAuthenticator;
 import org.powertodium.server.gameplay.GameplayRuntime;
 
@@ -25,6 +26,7 @@ public final class BedrockPlayerReplicator {
                               GameplayRuntime.Position position,SerializedSkin skin){}
     private final Map<UUID,PlayerView> players=new LinkedHashMap<>();
     private final AtomicLong runtimeIds=new AtomicLong(10);
+    private long currentTick;
     private final BiConsumer<UUID,BedrockPacket> sender;
 
     public BedrockPlayerReplicator(BiConsumer<UUID,BedrockPacket> sender){this.sender=sender==null?(id,p)->{}:sender;}
@@ -63,6 +65,18 @@ public final class BedrockPlayerReplicator {
             PlayerListPacket list=new PlayerListPacket();PlayerListRemoveEntry entry=new PlayerListRemoveEntry();
             entry.setUuid(removed.id());list.getEntries().add(entry);sender.accept(recipient.id(),list);
         }
+    }
+
+    public synchronized void updatePosition(UUID playerId,GameplayRuntime.Position position){
+        PlayerView player=players.get(playerId);if(player==null||position==null)return;
+        PlayerView updated=new PlayerView(player.id(),player.name(),player.xuid(),player.playFabId(),player.actorId(),player.runtimeId(),position,player.skin());
+        players.put(playerId,updated);
+        MovePlayerPacket packet=new MovePlayerPacket();
+        packet.setPlayerRuntimeID(player.runtimeId());
+        packet.setPosition(Vector3f.from((float)position.x(),(float)position.y(),(float)position.z()));
+        packet.setRotation(Vector3f.from(position.pitch(),position.yaw(),position.yaw()));
+        packet.setPositionMode(PositionMode.NORMAL);packet.setOnGround(true);packet.setRidingRuntimeID(0);packet.setTick(++currentTick);
+        for(PlayerView recipient:players.values())if(!recipient.id().equals(playerId))sender.accept(recipient.id(),packet);
     }
 
     public synchronized void setArmorHidden(UUID playerId,boolean hidden){
