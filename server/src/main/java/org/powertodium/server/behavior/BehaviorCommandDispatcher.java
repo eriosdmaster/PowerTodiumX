@@ -49,6 +49,13 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
     public void setFunctions(BehaviorPackRuntime functions) { this.functions = functions; }
     public void setGameplayServices(GameplayServices services) { this.services = services; }
     public void execute(String raw, String sourceName) { this.commandSource = sourceName; try { accept(raw); } finally { this.commandSource = null; } }
+    public boolean canHandle(String raw) {
+        if (raw == null) return false;
+        String command = raw.trim().replaceFirst("^/", "");
+        if (command.isEmpty()) return false;
+        String name = command.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+        return Set.of("say","me","list","kill","summon","give","clear","scoreboard","setblock","tp","teleport","function").contains(name);
+    }
 
     @Override public void accept(String raw) {
         String command = raw == null ? "" : raw.trim();
