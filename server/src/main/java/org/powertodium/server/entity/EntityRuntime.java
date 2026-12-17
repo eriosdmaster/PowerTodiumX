@@ -47,6 +47,13 @@ public final class EntityRuntime {
         if(actor.instance().definition().events().containsKey(event))
             actor.instance().triggerEvent(event,random,action->world.executeAction(actor,action));
     }
+    /** Runs a declared behavior-pack entity event through the same action pipeline used by vanilla triggers. */
+    public boolean triggerEvent(UUID id,String event,EntityWorldAccess world){
+        EntityActor actor=entities.get(id);
+        if(actor==null||event==null||event.isBlank()||!actor.instance().definition().events().containsKey(event))return false;
+        trigger(actor,event,world);
+        return true;
+    }
     public boolean despawn(UUID id,EntityWorldAccess world){
         EntityActor actor=entities.remove(id);if(actor==null)return false;
         world.entityDespawned(actor);return true;
