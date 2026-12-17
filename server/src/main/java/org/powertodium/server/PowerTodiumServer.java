@@ -163,6 +163,68 @@ public final class PowerTodiumServer {
                         }
                         @Override public void runCommand(String command) { behaviorCommands.accept(command); }
                         @Override public void runPlayerCommand(RhinoBedrockScriptRuntime.Player player,String command) { behaviorCommands.execute(command,player.name()); }
+                        @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z) {
+                            if(!"minecraft:overworld".equals(dimension)) return null;
+                            var pos=new GameplayRuntime.BlockPosition(x,y,z);
+                            var state=world.block(pos);
+                            boolean air=state.identifier().equals("minecraft:air");
+                            return new RhinoBedrockScriptRuntime.Block(state.identifier(),state.runtimeId(),!air&&world.isSolid(pos),air);
+                        }
+                        @Override public boolean setBlockAt(String dimension,int x,int y,int z,String typeId) {
+                            if(!"minecraft:overworld".equals(dimension)||!world.isInsideBuildHeight(y)) return false;
+                            var pos=new GameplayRuntime.BlockPosition(x,y,z);
+                            var state=new GameplayRuntime.BlockState(typeId,0);
+                            world.setBlock(pos,state);world.broadcastBlock(pos,state);return true;
+                        }
+                        @Override public java.util.Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) {
+                            if(!"minecraft:overworld".equals(dimension)) return java.util.List.of();
+                            java.util.List<RhinoBedrockScriptRuntime.Entity> result=new java.util.ArrayList<>();
+                            for(var player:gameplay.onlinePlayers()) {
+                                var pos=player.position();
+                                result.add(new RhinoBedrockScriptRuntime.Entity(player.id().toString(),"minecraft:player",pos.x(),pos.y(),pos.z(),player.health(),20,true));
+                            }
+                            for(var actor:entityRuntime.entities())
+                                result.add(new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false));
+                            return result;
+                        }
+                        @Override public RhinoBedrockScriptRuntime.Entity spawnEntity(String dimension,String typeId,double x,double y,double z) {
+                            if(!"minecraft:overworld".equals(dimension)) return null;
+                            var actor=entityRuntime.spawn(typeId,x,y,z,entityWorld);
+                            return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false);
+                        }
+                        @Override public boolean damageEntity(String id,double amount,String cause) {
+                            try {
+                                var uuid=java.util.UUID.fromString(id);
+                                if(gameplay.player(uuid)!=null)return gameplay.damagePlayer(uuid,amount,null);
+                                return entityRuntime.damage(uuid,amount,entityWorld,cause);
+                            } catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public boolean removeEntity(String id) {
+                            try { return entityRuntime.remove(java.util.UUID.fromString(id),entityWorld); }
+                            catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public boolean teleportPlayer(RhinoBedrockScriptRuntime.Player player,double x,double y,double z) {
+                            try { return gameplay.teleport(java.util.UUID.fromString(player.id()),new GameplayRuntime.Position(x,y,z,0,0)); }
+                            catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public boolean setPlayerHealth(RhinoBedrockScriptRuntime.Player player,double health) {
+                            try { return gameplay.setHealth(java.util.UUID.fromString(player.id()),health); }
+                            catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public boolean givePlayerItem(RhinoBedrockScriptRuntime.Player player,String typeId,int amount) {
+                            try { var uuid=java.util.UUID.fromString(player.id()); for(int i=0;i<amount;i++) if(!gameplay.addItem(uuid,new GameplayRuntime.ItemStack(typeId,1,0)))return false; return true; }
+                            catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
+                            try {
+                                var session=gameplay.player(java.util.UUID.fromString(player.id()));
+                                if(session==null)return java.util.List.of();
+                                java.util.List<RhinoBedrockScriptRuntime.Item> result=new java.util.ArrayList<>();
+                                var slots=session.inventory();
+                                for(int slot=0;slot<slots.size();slot++){var stack=slots.get(slot);if(stack!=null)result.add(new RhinoBedrockScriptRuntime.Item(stack.identifier(),stack.count(),slot));}
+                                return result;
+                            } catch(IllegalArgumentException ignored) { return java.util.List.of(); }
+                        }
                         @Override public void log(String level, String message) {
                             LOG.log(level.equals("ERROR") ? Level.SEVERE : level.equals("WARN") ? Level.WARNING : Level.INFO,
                                     "[Behavior JS] " + message);
