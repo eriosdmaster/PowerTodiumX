@@ -167,7 +167,7 @@ public final class PhpPluginManager implements AutoCloseable {
             case "resourcepacks.reload"->reloadResourcePacks();
             case "resourcepacks.list"->resourcePackList();
             case "crafting.craft"->JSON.getNodeFactory().booleanNode(services!=null&&services.craft(playerId(args),args.path("recipe").asText()));
-            case "villager.trade.open"->openVillagerTrade(args);
+            case "villager.trade.open"->JSON.getNodeFactory().booleanNode(openVillagerTrade(args));
             case "villager.trade.offers"->villagerTradeOffers(args);
             case "villager.trade.execute"->JSON.getNodeFactory().booleanNode(villagerTrades!=null&&safeTradeExecute(args));
             case "villager.trade.close"->{if(villagerTrades!=null)villagerTrades.close(playerId(args));yield NullNode.getInstance();}
