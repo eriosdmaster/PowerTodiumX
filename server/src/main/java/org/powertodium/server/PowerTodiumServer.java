@@ -134,6 +134,7 @@ public final class PowerTodiumServer {
                         +", functions="+behaviorLoaded.functions());
                 behaviorLoaded.warnings().forEach(w->LOG.warning("Behavior Pack runtime: "+w));
             }
+            pluginManager.customItems().all().forEach(item->gameplay.registerCustomItem(item.identifier(),item.maxStackSize()));
             pluginManager.customBlocks().all().forEach(block->world.registerCustomBlock(block.identifier(),block.solid()));
             pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
