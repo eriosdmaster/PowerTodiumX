@@ -35,10 +35,11 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     public Set<Long> loadedChunkKeys(){return Set.copyOf(loadedChunks);}
     public void setBlockUpdateSink(java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> sink){this.blockUpdateSink=sink==null?(p,s)->{}:sink;}
     public void setEntityPacketSink(java.util.function.Consumer<org.cloudburstmc.protocol.bedrock.packet.BedrockPacket> sink){this.entityPacketSink=sink==null?packet->{}:sink;}
-    public void setInventoryUpdateSink(java.util.function.BiConsumer<java.util.UUID,java.util.List<GameplayRuntime.ItemStack>> sink){this.inventoryUpdateSink=sink==null?(id,items)->{}:sink;}
+    public void setInventoryUpdateSink(InventoryUpdateSink sink){this.inventoryUpdateSink=sink==null?(id,items,netIds)->{}:sink;}
     public void setPositionUpdateSink(java.util.function.BiConsumer<java.util.UUID,GameplayRuntime.Position> sink){this.positionUpdateSink=sink==null?(id,pos)->{}:sink;}
     @Override public void broadcastPosition(java.util.UUID player,GameplayRuntime.Position position){positionUpdateSink.accept(player,position);}
-    @Override public void broadcastInventory(java.util.UUID player,java.util.List<GameplayRuntime.ItemStack> contents){inventoryUpdateSink.accept(player,contents);}
+    @Override public void broadcastInventory(java.util.UUID player,java.util.List<GameplayRuntime.ItemStack> contents){inventoryUpdateSink.accept(player,contents,new int[contents.size()]);}
+    @Override public void broadcastInventory(java.util.UUID player,java.util.List<GameplayRuntime.ItemStack> contents,int[] netIds){inventoryUpdateSink.accept(player,contents,netIds);}
     public void broadcastEntityPacket(org.cloudburstmc.protocol.bedrock.packet.BedrockPacket packet){entityPacketSink.accept(packet);}
     @Override public void broadcastBlock(GameplayRuntime.BlockPosition position,GameplayRuntime.BlockState state){blockUpdateSink.accept(position,state);}
     public boolean isChunkLoaded(int x,int z){return loadedChunks.contains(key(x,z));}
