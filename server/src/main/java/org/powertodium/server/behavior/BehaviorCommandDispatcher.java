@@ -26,6 +26,7 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
     private final EntityWorldAccess entityWorld;
     private GameplayServices services;
     private String commandSource;
+    private java.util.function.BiConsumer<String,String> directMessageSink=(target,message)->broadcast.accept(target+": "+message);
 
     public BehaviorCommandDispatcher(GameplayRuntime gameplay, GameplayWorld world, Consumer<String> broadcast) {
         this.gameplay = Objects.requireNonNull(gameplay);
@@ -53,13 +54,14 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
 
     public void setFunctions(BehaviorPackRuntime functions) { this.functions = functions; }
     public void setGameplayServices(GameplayServices services) { this.services = services; }
+    public void setDirectMessageSink(java.util.function.BiConsumer<String,String> sink){this.directMessageSink=sink==null?(target,message)->broadcast.accept(target+": "+message):sink;}
     public void execute(String raw, String sourceName) { this.commandSource = sourceName; try { accept(raw); } finally { this.commandSource = null; } }
     public boolean canHandle(String raw) {
         if (raw == null) return false;
         String command = raw.trim().replaceFirst("^/", "");
         if (command.isEmpty()) return false;
         String name = command.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
-        return Set.of("say","me","list","kill","summon","give","clear","scoreboard","execute","tag","setblock","fill","testforblock","tp","teleport","function").contains(name);
+        return Set.of("say","me","list","kill","summon","give","clear","scoreboard","execute","tag","setblock","fill","testforblock","tp","teleport","function","tell","msg","w","help","?").contains(name);
     }
 
     @Override public void accept(String raw) {
@@ -71,6 +73,12 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
             case "say" -> {
                 require(args.length >= 2, "Usage: say <message>");
                 broadcast.accept(String.join(" ", List.of(args).subList(1, args.length)));
+            }
+            case "help","?" -> broadcast.accept("PowerTodiumX commands: "+String.join(", ",List.of("say","me","list","kill","summon","give","clear","scoreboard","execute","tag","setblock","fill","testforblock","tp","function","tell","msg","w","help")));
+            case "tell","msg","w" -> {
+                require(args.length>=3,"Usage: tell <targets> <message>");
+                String message=String.join(" ",Arrays.copyOfRange(args,2,args.length));
+                for(var target:resolveTargets(args[1]))directMessageSink.accept(target.name(),message);
             }
             case "me" -> {
                 require(args.length >= 2, "Usage: me <action>");
