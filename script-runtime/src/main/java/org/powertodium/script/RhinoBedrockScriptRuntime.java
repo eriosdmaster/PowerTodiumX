@@ -30,14 +30,20 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean setPlayerSlot(Player player,int slot,String typeId,int amount){return false;}
         default boolean removePlayerItem(Player player,String typeId,int amount){return false;}
         default List<Item> playerInventory(Player player){return List.of();}
+        default List<String> entityTags(String id){return List.of();}
+        default boolean addEntityTag(String id,String tag){return false;}
+        default boolean removeEntityTag(String id,String tag){return false;}
         void log(String level, String message);
     }
     public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
-    public record Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families) {
+    public record Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families,List<String> tags) {
         public Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player) {
-            this(id,typeId,x,y,z,health,maxHealth,player,List.of());
+            this(id,typeId,x,y,z,health,maxHealth,player,List.of(),List.of());
         }
-        public Entity { families=families==null?List.of():List.copyOf(families); }
+        public Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families) {
+            this(id,typeId,x,y,z,health,maxHealth,player,families,List.of());
+        }
+        public Entity { families=families==null?List.of():List.copyOf(families);tags=tags==null?List.of():List.copyOf(tags); }
     }
     public record Item(String typeId,int amount,int slot) {}
     public interface Player {
@@ -262,8 +268,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                     if(d>maxDistance||d<minDistance)continue;
                 }
             }
-            if(!tags.isEmpty())continue; // Tag filters require tag metadata on non-player entities.
-            if(!excludeTags.isEmpty())continue;
+            if(!tags.isEmpty()&&!entity.tags().containsAll(tags))continue;
+            if(!excludeTags.isEmpty()&&!Collections.disjoint(excludeTags,entity.tags()))continue;
             candidates.add(entity);
         }
         if(origin!=null&&(closest>0||farthest>0)){
@@ -293,6 +299,13 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private Scriptable wrapEntity(Entity entity) {
         Scriptable wrapped=object();put(wrapped,"id",entity.id());put(wrapped,"typeId",entity.typeId());put(wrapped,"isValid",true);
         put(wrapped,"nameTag",entity.typeId());put(wrapped,"location",vector(entity.x(),entity.y(),entity.z()));
+        put(wrapped,"addTag",function(args -> args.length>0&&host.addEntityTag(entity.id(),Context.toString(args[0]))));
+        put(wrapped,"removeTag",function(args -> args.length>0&&host.removeEntityTag(entity.id(),Context.toString(args[0]))));
+        put(wrapped,"hasTag",function(args -> args.length>0&&host.entityTags(entity.id()).contains(Context.toString(args[0]))));
+        put(wrapped,"getTags",function(args -> {
+            List<String> values=host.entityTags(entity.id());Scriptable a=Context.getCurrentContext().newArray(scope,values.size());
+            for(int i=0;i<values.size();i++)a.put(i,a,values.get(i));return a;
+        }));
         put(wrapped,"dimension",dimensions.computeIfAbsent("minecraft:overworld",this::createDimension));
         put(wrapped,"getComponent",function(args -> {
             if(args.length==0)return null;String component=Context.toString(args[0]);
@@ -406,6 +419,13 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             Entity snapshot=host.entities("minecraft:overworld").stream().filter(e->e.player()&&e.id().equals(player.id())).findFirst().orElse(null);
             put(wrapped,"location",snapshot==null?vector(0,0,0):vector(snapshot.x(),snapshot.y(),snapshot.z()));
             put(wrapped,"nameTag",player.name());
+            put(wrapped,"addTag",function(args -> args.length>0&&host.addEntityTag(player.id(),Context.toString(args[0]))));
+            put(wrapped,"removeTag",function(args -> args.length>0&&host.removeEntityTag(player.id(),Context.toString(args[0]))));
+            put(wrapped,"hasTag",function(args -> args.length>0&&host.entityTags(player.id()).contains(Context.toString(args[0]))));
+            put(wrapped,"getTags",function(args -> {
+                List<String> values=host.entityTags(player.id());Scriptable a=Context.getCurrentContext().newArray(scope,values.size());
+                for(int i=0;i<values.size();i++)a.put(i,a,values.get(i));return a;
+            }));
             put(wrapped,"getComponent",function(args -> {
                 if(args.length==0)return null;String component=Context.toString(args[0]);
                 if(component.equals("minecraft:health")||component.equals("health")){
