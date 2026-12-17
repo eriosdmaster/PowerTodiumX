@@ -18,6 +18,8 @@ import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayServices;
 import org.powertodium.server.net.NetherNetTransport;
 import org.powertodium.server.plugin.PhpPluginManager;
+import org.powertodium.server.console.ServerConsole;
+import org.powertodium.server.behavior.BehaviorPackCatalog;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.Map;
@@ -62,6 +64,11 @@ public final class PowerTodiumServer {
                 +", creative items="+registries.entryCount("creativeItems"));
         EntityRegistry entityRegistry=new EntityRegistry(new EntityComponentRegistry(),new EntitySpawnRuleRegistry());
         if(behaviorPacks!=null){
+            BehaviorPackCatalog.Result packCatalog=new BehaviorPackCatalog().load(behaviorPacks);
+            LOG.info("Behavior packs indexed: packs="+packCatalog.packs().size()+", entities="+packCatalog.entityDefinitions()
+                    +", items="+packCatalog.itemDefinitions()+", blocks="+packCatalog.blockDefinitions()
+                    +", functions="+packCatalog.functions());
+            packCatalog.warnings().forEach(w->LOG.warning("Behavior pack: "+w));
             EntityBehaviorPackLoader.LoadResult loaded=new EntityBehaviorPackLoader().load(behaviorPacks);
             entityRegistry=loaded.registry();
             LOG.info("Loaded behavior packs: entities="+loaded.entityFiles()+", spawn rules="+loaded.spawnRuleFiles());
@@ -121,7 +128,30 @@ public final class PowerTodiumServer {
             scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.syncActors();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
             try(NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld)){
                 transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
-                transport.awaitClose();
+                final var activeTransport=transport;
+                try(ServerConsole console=new ServerConsole(line->{
+                    String normalized=ServerConsole.normalize(line);
+                    if(normalized.isBlank())return;
+                    String[] parts=normalized.split("\\s+");
+                    String command=parts[0].toLowerCase(java.util.Locale.ROOT);
+                    try{
+                        switch(command){
+                            case "help" -> LOG.info("Commands: help, list, plugins, version, save-all, stop; plugin commands are also available.");
+                            case "version" -> LOG.info("PowerTodiumX 0.2.0-SNAPSHOT | Bedrock "+BedrockProtocolProfile.GAME_VERSION+" | protocol "+BedrockProtocolProfile.PROTOCOL_VERSION);
+                            case "list" -> LOG.info("There are "+gameplay.onlineCount()+" players online: "+gameplay.onlinePlayers().stream().map(GameplayRuntime.PlayerSession::name).sorted().toList());
+                            case "plugins" -> LOG.info("Loaded PHP plugins: "+loaded);
+                            case "save-all" -> { world.save(); LOG.info("World data saved."); }
+                            case "stop" -> { LOG.info("Stopping server..."); activeTransport.close(); }
+                            default -> {
+                                if(!pluginManager.dispatchCommand(command,Map.of("name","Console","op",true),java.util.Arrays.asList(parts).subList(1,parts.length)))
+                                    LOG.warning("Unknown command: "+command);
+                            }
+                        }
+                    }catch(Exception e){LOG.log(Level.WARNING,"Console command failed: "+command,e);}
+                })){
+                    console.start();
+                    transport.awaitClose();
+                }
             }finally{
                 scheduler.shutdownNow();
                 pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStopEvent",Map.of());
