@@ -88,11 +88,11 @@ public final class PowerTodiumServer {
             GameplayRuntime gameplay=new GameplayRuntime(world,new GameplayRuntime.Events(){
                 @Override public boolean cancel(String event,Map<String,Object> payload){
                     String eventClass=switch(event){
-                        case "player.move"->"pocketmine\\event\\player\\PlayerMoveEvent";
-                        case "player.teleport"->"pocketmine\\event\\player\\PlayerTeleportEvent";
-                        case "block.break"->"pocketmine\\event\\block\\BlockBreakEvent";
-                        case "block.place"->"pocketmine\\event\\block\\BlockPlaceEvent";
-                        case "entity.damage"->"pocketmine\\event\\entity\\EntityDamageEvent";
+                        case "player.move"->"todium\\event\\player\\PlayerMoveEvent";
+                        case "player.teleport"->"todium\\event\\player\\PlayerTeleportEvent";
+                        case "block.break"->"todium\\event\\block\\BlockBreakEvent";
+                        case "block.place"->"todium\\event\\block\\BlockPlaceEvent";
+                        case "entity.damage"->"todium\\event\\entity\\EntityDamageEvent";
                         default->null;
                     };
                     if(eventClass==null)return false;
@@ -101,16 +101,16 @@ public final class PowerTodiumServer {
                 }
                 @Override public void dispatch(String event,Map<String,Object> payload){
                     String eventClass=switch(event){
-                        case "player.join"->"pocketmine\\event\\player\\PlayerJoinEvent";
-                        case "player.quit"->"pocketmine\\event\\player\\PlayerQuitEvent";
-                        case "player.move"->"pocketmine\\event\\player\\PlayerMoveEvent";
-                        case "player.teleport"->"pocketmine\\event\\player\\PlayerTeleportEvent";
-                        case "block.break"->"pocketmine\\event\\block\\BlockBreakEvent";
-                        case "block.place"->"pocketmine\\event\\block\\BlockPlaceEvent";
-                        case "entity.damage"->"pocketmine\\event\\entity\\EntityDamageEvent";
-                        case "entity.death"->"pocketmine\\event\\entity\\EntityDeathEvent";
-                    case "entity.loot"->"pocketmine\\event\\entity\\EntityLootEvent";
-                        case "player.death"->"pocketmine\\event\\player\\PlayerDeathEvent";
+                        case "player.join"->"todium\\event\\player\\PlayerJoinEvent";
+                        case "player.quit"->"todium\\event\\player\\PlayerQuitEvent";
+                        case "player.move"->"todium\\event\\player\\PlayerMoveEvent";
+                        case "player.teleport"->"todium\\event\\player\\PlayerTeleportEvent";
+                        case "block.break"->"todium\\event\\block\\BlockBreakEvent";
+                        case "block.place"->"todium\\event\\block\\BlockPlaceEvent";
+                        case "entity.damage"->"todium\\event\\entity\\EntityDamageEvent";
+                        case "entity.death"->"todium\\event\\entity\\EntityDeathEvent";
+                    case "entity.loot"->"todium\\event\\entity\\EntityLootEvent";
+                        case "player.death"->"todium\\event\\player\\PlayerDeathEvent";
                         default->null;
                     };
                     if(eventClass!=null&&!Set.of("player.move","player.teleport","block.break","block.place","entity.damage").contains(event))
@@ -125,9 +125,9 @@ public final class PowerTodiumServer {
             GameplayEntityWorldAccess entityWorld=new GameplayEntityWorldAccess(world,gameplay,entityRuntime);
             entityWorld.setEventSink((event,payload)->{
                 String eventClass=switch(event){
-                    case "entity.spawn"->"pocketmine\\event\\entity\\EntitySpawnEvent";
-                    case "entity.death"->"pocketmine\\event\\entity\\EntityDeathEvent";
-                    case "entity.loot"->"pocketmine\\event\\entity\\EntityLootEvent";
+                    case "entity.spawn"->"todium\\event\\entity\\EntitySpawnEvent";
+                    case "entity.death"->"todium\\event\\entity\\EntityDeathEvent";
+                    case "entity.loot"->"todium\\event\\entity\\EntityLootEvent";
                     default->null;
                 };
                 if(eventClass!=null)try{pluginManager.dispatchEvent(eventClass,payload);}catch(Exception e){LOG.log(Level.WARNING,"PHP entity event failed",e);}
@@ -177,9 +177,9 @@ public final class PowerTodiumServer {
             }
             entityWorld.setEventSink((event,payload)->{
                 String eventClass=switch(event){
-                    case "entity.spawn"->"pocketmine\\event\\entity\\EntitySpawnEvent";
-                    case "entity.death"->"pocketmine\\event\\entity\\EntityDeathEvent";
-                    case "entity.loot"->"pocketmine\\event\\entity\\EntityLootEvent";
+                    case "entity.spawn"->"todium\\event\\entity\\EntitySpawnEvent";
+                    case "entity.death"->"todium\\event\\entity\\EntityDeathEvent";
+                    case "entity.loot"->"todium\\event\\entity\\EntityLootEvent";
                     default->null;
                 };
                 if(eventClass!=null)try{pluginManager.dispatchEvent(eventClass,payload);}catch(Exception e){LOG.log(Level.WARNING,"PHP entity event failed",e);}
@@ -190,7 +190,7 @@ public final class PowerTodiumServer {
             pluginManager.attachVillagerTrades(villagerTrades);
             pluginManager.customItems().all().forEach(item->gameplay.registerCustomItem(item.identifier(),item.maxStackSize()));
             pluginManager.customBlocks().all().forEach(block->world.registerCustomBlock(block.identifier(),block.solid()));
-            pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());
+            pluginManager.dispatchEvent("todium\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
             scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.tickItemActors();entityWorld.syncActors();if(scriptRuntime!=null)scriptRuntime.tick(scriptTick.incrementAndGet());}catch(Exception e){LOG.log(Level.WARNING,"Server tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
             ResourcePackCdnServer packCdn = resourcePackManager.cdnPort()>0 && !resourcePackManager.cdnBaseUrl().isBlank()
@@ -231,7 +231,7 @@ public final class PowerTodiumServer {
             }finally{
                 scheduler.shutdownNow();
                 if(scriptRuntime!=null)scriptRuntime.close();
-                pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStopEvent",Map.of());
+                pluginManager.dispatchEvent("todium\\event\\server\\ServerStopEvent",Map.of());
             }
         }
     }
