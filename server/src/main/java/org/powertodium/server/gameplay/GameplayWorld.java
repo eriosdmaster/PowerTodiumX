@@ -11,6 +11,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private static final long DEFAULT_SEED=0x5054585F574F524CL;
     private final Set<Long> loadedChunks=ConcurrentHashMap.newKeySet();
     private final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new ConcurrentHashMap<>();
+    private final Map<String,Boolean> customBlockSolidity=new ConcurrentHashMap<>();
     private final Map<Long,Integer> surfaceHeightCache=new ConcurrentHashMap<>();
     private final Path file;
     private final Path chunkDirectory;
@@ -48,7 +49,12 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     @Override public void broadcastBlock(GameplayRuntime.BlockPosition position,GameplayRuntime.BlockState state){blockUpdateSink.accept(position,state);}
     public boolean isChunkLoaded(int x,int z){return loadedChunks.contains(key(x,z));}
     public boolean isInsideBuildHeight(int y){return y>=-64&&y<=319;}
-    public boolean isSolid(GameplayRuntime.BlockPosition p){return !block(p).identifier().equals("minecraft:air");}
+    public void registerCustomBlock(String identifier,boolean solid){customBlockSolidity.put(Objects.requireNonNull(identifier),solid);}
+    public boolean isSolid(GameplayRuntime.BlockPosition p){
+        String identifier=block(p).identifier();
+        if(identifier.equals("minecraft:air"))return false;
+        return customBlockSolidity.getOrDefault(identifier,true);
+    }
 
     /** Explicit edits override deterministic terrain; unmodified terrain is generated lazily. */
     public GameplayRuntime.BlockState block(GameplayRuntime.BlockPosition p){
