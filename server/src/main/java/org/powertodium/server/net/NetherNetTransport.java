@@ -80,6 +80,17 @@ import org.powertodium.server.entity.GameplayEntityWorldAccess;
 import org.powertodium.server.plugin.PhpPluginManager;
 import org.powertodium.server.ui.DataDrivenUiManager;
 import org.cloudburstmc.protocol.bedrock.packet.ServerboundDataStorePacket;
+import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
+import org.cloudburstmc.protocol.bedrock.data.payload.crafting.ShapedRecipePayload;
+import org.cloudburstmc.protocol.bedrock.data.payload.crafting.ShapelessRecipePayload;
+import org.cloudburstmc.protocol.bedrock.data.payload.crafting.RecipeNetId;
+import org.cloudburstmc.protocol.bedrock.data.payload.crafting.RecipeUnlockingContext;
+import org.cloudburstmc.protocol.bedrock.data.payload.crafting.RecipeUnlockingRequirement;
+import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.EmptyDescriptor;
+import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.NameDescriptor;
+import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.RecipeIngredient;
+import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
+import org.powertodium.server.behavior.RecipeRegistry;
 import org.cloudburstmc.protocol.bedrock.packet.ServerboundDataDrivenScreenClosedPacket;
 import org.powertodium.server.net.handler.ResourcePackClientResponsePacketHandler;
 import org.powertodium.server.net.handler.ContainerClosePacketHandler;
@@ -120,6 +131,7 @@ public final class NetherNetTransport implements AutoCloseable {
     private final GameplayEntityWorldAccess entityWorld;
     private volatile BehaviorCommandDispatcher behaviorCommands;
     private volatile RhinoBedrockScriptRuntime scriptRuntime;
+    private volatile RecipeRegistry behaviorRecipes;
     private final BedrockPlayerReplicator playerReplicator;
     private final BedrockVirtualContainerManager virtualContainers;
     private final DataDrivenUiManager dataDrivenUi;
@@ -280,6 +292,73 @@ public final class NetherNetTransport implements AutoCloseable {
         catch(Exception e){LOG.log(Level.WARNING,"Could not notify client about rejected signed chat",e);}
     }
 
+    private CraftingDataPacket createCraftingDataPacket() {
+        CraftingDataPacket packet=new CraftingDataPacket();
+        packet.setClearRecipes(true);
+        Set<String> shapedIds=new HashSet<>();
+        RecipeRegistry behavior=behaviorRecipes;
+        if(behavior!=null)for(var recipe:behavior.recipes())if(recipe.shaped())shapedIds.add(recipe.identifier());
+        for(GameplayServices.Recipe recipe:services.recipes()){
+            if(shapedIds.contains(recipe.id()))continue;
+            try{
+                ShapelessRecipePayload payload=new ShapelessRecipePayload();
+                payload.setRecipeId(recipe.id());
+                for(GameplayServices.Ingredient ingredient:recipe.ingredients()){
+                    var item=worldBootstrap.itemDataFor(new GameplayRuntime.ItemStack(ingredient.identifier(),ingredient.count(),0),0);
+                    if(item==null||item.getDefinition()==null)throw new IllegalArgumentException("Unknown crafting ingredient "+ingredient.identifier());
+                    payload.getIngredients().add(new RecipeIngredient(new NameDescriptor((ItemDefinition)item.getDefinition(),0),ingredient.count()));
+                }
+                var result=worldBootstrap.itemDataFor(recipe.result(),0);
+                if(result==null)continue;
+                payload.getResults().add(result);
+                payload.setUuid(UUID.nameUUIDFromBytes(recipe.id().getBytes(StandardCharsets.UTF_8)));
+                payload.setTag("crafting_table");payload.setPriority(0);
+                payload.setUnlockingRequirement(new RecipeUnlockingRequirement(RecipeUnlockingContext.ALWAYS_UNLOCKED));
+                int netId=services.recipeNetworkId(recipe.id());if(netId<=0)continue;
+                payload.setNetId(new RecipeNetId(netId));
+                packet.getShapelessRecipes().add(payload);
+            }catch(Exception e){LOG.warning("Skipping recipe from Bedrock crafting UI "+recipe.id()+": "+e.getMessage());}
+        }
+        if(behavior!=null)for(var recipe:behavior.recipes()){
+            try{
+                var result=worldBootstrap.itemDataFor(new GameplayRuntime.ItemStack(recipe.result(),recipe.count(),0),0);
+                if(result==null)continue;
+                UUID uuid=UUID.nameUUIDFromBytes(recipe.identifier().getBytes(StandardCharsets.UTF_8));
+                int netId=services.recipeNetworkId(recipe.identifier());if(netId<=0)continue;
+                if(recipe.shaped()){
+                    ShapedRecipePayload payload=new ShapedRecipePayload();
+                    payload.setRecipeId(recipe.identifier());
+                    int height=recipe.pattern().size(),width=recipe.pattern().stream().mapToInt(String::length).max().orElse(0);
+                    payload.setWidth(width);payload.setHeight(height);
+                    for(String row:recipe.pattern())for(int x=0;x<width;x++){
+                        char symbol=x<row.length()?row.charAt(x):' ';
+                        String ingredient=symbol==' '?null:recipe.key().get(symbol);
+                        if(ingredient==null)payload.getIngredients().add(new RecipeIngredient(EmptyDescriptor.INSTANCE,0));
+                        else{
+                            var item=worldBootstrap.itemDataFor(new GameplayRuntime.ItemStack(ingredient,1,0),0);
+                            if(item==null||item.getDefinition()==null)throw new IllegalArgumentException("Unknown ingredient "+ingredient);
+                            payload.getIngredients().add(new RecipeIngredient(new NameDescriptor((ItemDefinition)item.getDefinition(),0),1));
+                        }
+                    }
+                    payload.getResults().add(result);payload.setUuid(uuid);payload.setTag("crafting_table");payload.setPriority(0);
+                    payload.setAssumeSymmetry(false);payload.setUnlockingRequirement(new RecipeUnlockingRequirement(RecipeUnlockingContext.ALWAYS_UNLOCKED));
+                    payload.setNetId(new RecipeNetId(netId));packet.getShapedRecipes().add(payload);
+                }else{
+                    ShapelessRecipePayload payload=new ShapelessRecipePayload();payload.setRecipeId(recipe.identifier());
+                    for(String ingredient:recipe.ingredients()){
+                        var item=worldBootstrap.itemDataFor(new GameplayRuntime.ItemStack(ingredient,1,0),0);
+                        if(item==null||item.getDefinition()==null)throw new IllegalArgumentException("Unknown ingredient "+ingredient);
+                        payload.getIngredients().add(new RecipeIngredient(new NameDescriptor((ItemDefinition)item.getDefinition(),0),1));
+                    }
+                    payload.getResults().add(result);payload.setUuid(uuid);payload.setTag("crafting_table");payload.setPriority(0);
+                    payload.setUnlockingRequirement(new RecipeUnlockingRequirement(RecipeUnlockingContext.ALWAYS_UNLOCKED));
+                    payload.setNetId(new RecipeNetId(netId));packet.getShapelessRecipes().add(payload);
+                }
+            }catch(Exception e){LOG.warning("Skipping behavior recipe from Bedrock crafting UI "+recipe.identifier()+": "+e.getMessage());}
+        }
+        return packet;
+    }
+
     private void sendPlayerPacket(UUID playerId,BedrockPacket packet){
         var ctx=playerChannels.get(playerId);if(ctx==null||!ctx.channel().isActive())return;
         try{ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(packet));}
@@ -288,6 +367,7 @@ public final class NetherNetTransport implements AutoCloseable {
 
     public void setBehaviorCommands(BehaviorCommandDispatcher dispatcher){this.behaviorCommands=dispatcher;}
     public void setScriptRuntime(RhinoBedrockScriptRuntime runtime){this.scriptRuntime=runtime;}
+    public void setBehaviorRecipes(RecipeRegistry recipes){this.behaviorRecipes=recipes;}
 
     public void bind(InetSocketAddress address,String name,int maxPlayers,Path identityPem)throws Exception{
         OperatorIdentity identity=OperatorIdentity.fromPemOrCreate(identityPem.toFile(),"PowerTodiumX");
@@ -459,6 +539,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                         if(!resourcePackStackSent){worldBootstrap.sendResourcePackStack(ctx);resourcePackStackSent=true;}
                                         if(!gameStarted){
                                             worldBootstrap.sendStartGame(ctx);gameStarted=true;
+                                            ctx.channel().writeAndFlush(BedrockCodecPacketEncoder.encode(createCraftingDataPacket()));
                                             worldBootstrap.sendSpawnChunk(ctx,0,0);sentChunks.add(chunkKey(0,0));world.markChunkLoaded(0,0);
                                             ensureGameplaySession(ctx);
                                             ctx.channel().writeAndFlush(BedrockPacketWriter.playStatus(3));playerSpawnStatusSent=true;
