@@ -128,7 +128,7 @@ final class RhinoBedrockScriptRuntimeTest {
         RhinoBedrockScriptRuntime.Entity entity = new RhinoBedrockScriptRuntime.Entity(
                 "entity-1","minecraft:zombie",4,65,-2,12,20,false,List.of("undead","monster"),List.of("boss"),
                 Map.of("minecraft:movement",Map.of("value",0.25),"minecraft:fire_immune",Map.of()),
-                Map.of("minecraft:health",20.0),List.of("minecraft:adult","todium:elite"),1.5,0.8,2.1);
+                Map.of("minecraft:health",20.0),List.of("minecraft:adult","todium:elite"),1.5,0.8,2.1,Map.of("todium:level",5));
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
             @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) { return List.of(entity); }
@@ -149,6 +149,8 @@ final class RhinoBedrockScriptRuntimeTest {
                 if (zombie.getComponentGroups().length !== 2 || zombie.getComponentGroups()[1] !== "todium:elite") throw new Error("Component groups missing");
                 if (zombie.getComponent("scale").value !== 1.5) throw new Error("Scale component missing");
                 if (zombie.getComponents().length < 5) throw new Error("Component enumeration incomplete");
+                if (zombie.getProperty("todium:level") !== 5) throw new Error("Entity property read failed");
+                if (!zombie.setProperty("todium:level", 8) || zombie.getProperty("todium:level") !== 8) throw new Error("Entity property write failed");
                 """);
             runtime.loadModule(script);
         } finally {
