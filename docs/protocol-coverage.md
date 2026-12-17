@@ -15,6 +15,7 @@ transport; the server gameplay model is authoritative.
 - The PowerNukkitX `Bedrock_v2259.CODEC` is the versioned wire-format authority for protocol 2259. It supplies packet definitions, packet IDs, packet factories and serializers/deserializers for the packet families registered by that release.
 - All encrypted serverbound game packets are passed through the v2259 decoder with `PacketRecipient.SERVER`; they are not restricted to the small set of packet classes with native gameplay handlers.
 - Every successfully decoded serverbound packet can be observed by PHP plugins through the cancellable `powertodium\\event\\protocol\\BedrockPacketReceiveEvent` event. Payload fields: `protocol`, `gameVersion`, `packetId`, `packetClass`, `direction` (`SERVERBOUND`) and `player` (`name`, `xuid`, `uuid`). Returning cancellation prevents subsequent built-in dispatch for that packet.
+- The PHP event now includes a bounded, read-only `packet` snapshot with supported primitive, enum, collection, vector and protocol-data fields. This gives plugins structured packet data instead of only a Java class name; it does not automatically apply gameplay state changes.
 - `BedrockCodecCatalog` enumerates the selected codec registry at startup and reports its registered packet definitions. Registry presence means wire codec support, not server gameplay support.
 
 ## Implemented transport and gameplay handlers

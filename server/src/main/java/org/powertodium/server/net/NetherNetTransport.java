@@ -328,6 +328,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                     packetEvent.put("gameVersion",BedrockProtocolProfile.GAME_VERSION);
                                     packetEvent.put("packetId",packetId);
                                     packetEvent.put("packetClass",decoded.getClass().getName());
+                                    packetEvent.put("packet",BedrockPacketSnapshot.capture(decoded));
                                     packetEvent.put("direction","SERVERBOUND");
                                     packetEvent.put("player",player==null?java.util.Map.of():java.util.Map.of(
                                             "name",player.displayName(),"xuid",player.xuid(),
