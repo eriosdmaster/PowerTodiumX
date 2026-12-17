@@ -156,6 +156,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         ensureOpen();
         if (!Files.isRegularFile(entryPoint)) throw new IllegalArgumentException("Script entry does not exist: " + entryPoint);
         String source = Files.readString(entryPoint);
+        source = source.replaceAll("(?m)^\\s*import\\s+[^;]+from\\s+['\"]@minecraft/server['\"];?\\s*$", "");
+        source = source.replaceAll("(?m)^\\s*import\\s*['\"]@minecraft/server['\"];?\\s*$", "");
+        source = source.replaceAll("(?m)^\\s*export\\s+(?=(const|let|var|function|class)\\b)", "");
         if (source.length() > 2 * 1024 * 1024) throw new IllegalArgumentException("Script exceeds 2 MiB");
         Context cx = Context.enter();
         try {
