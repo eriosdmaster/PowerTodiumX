@@ -11,8 +11,13 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - Supports named imports and namespace imports from `@minecraft/server` in single-line ES module import statements.
 - Supports `console.log/warn/error`.
 - `system.run`, `system.runTimeout`, `system.runInterval`, `system.clearRun`, and `system.currentTick` use the server tick scheduler.
-- `world.getPlayers()`, `world.getAllPlayers()`, `world.sendMessage()`, and `world.getDimension()` are connected to the live player/command host.
-- Dimension command execution is routed to the server command dispatcher.
+- `world.getPlayers()`, `world.getAllPlayers()`, `world.getEntity()`, `world.sendMessage()`, and `world.getDimension()` are connected to live server state.
+- `Dimension.getPlayers()`, `getEntities()`, `getBlock()`, `spawnEntity()`, and command execution are connected to the current overworld host.
+- Block reads and writes use the authoritative `GameplayWorld`; writes are broadcast to connected clients.
+- Entity spawning, damage, removal, health reads, and entity/player tags use `EntityRuntime` and `GameplayRuntime`.
+- Player health, teleport, inventory reads/writes, add/remove item and tag operations are connected to the live player session.
+- `Vector3` math helpers, `Direction`, `GameMode`, and `EquipmentSlot` constants are exposed.
+- Entity queries support type, name, family, tag, excluded family/tag/type, location, distance, closest/farthest and result limit filters.
 - World dynamic properties currently live only for the lifetime of the script runtime; they are not persisted to world storage.
 
 ## Current implemented surface
@@ -20,23 +25,30 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 | API | Current behavior |
 |---|---|
 | `world` | Player enumeration, broadcast, dimension lookup, runtime-local dynamic properties, absolute/day/time counters, before/after event signal containers |
-| `Dimension` | Identifier, player queries, command execution |
-| `Player` | Identifier, name, type id, message delivery, command execution |
+| `Dimension` | Identifier, player/entity queries, block reads, entity spawning, command execution |
+| `Block` | Type, location, air/solid flags, permutation view, type/permutation mutation |
+| `Entity` | Identifier, type, location, health component, damage, kill, tag operations |
+| `Player` | Identifier, name, location, message/command, health, teleport, inventory and tag operations |
+| `Container` | 36-slot player inventory reads, writes, add/remove and contains operations |
+| `Vector3` | create, add, subtract, scale, floor, ceil, round, magnitude, distance and normalize |
 | `system` | Tick counter and bounded scheduled callbacks |
 | World after-events | Player spawn, entity spawn/death/removal/hurt, item drop/pickup event subscriptions |
 | World before-events | Chat-send signal registration; live chat interception is not wired yet |
 | `TicksPerSecond`, `TicksPerDay`, `MoonPhaseCount`, HUD count constants | Exported constants |
 
-The query adapter currently filters the online player list by player name, player type and result limit. It does not yet query arbitrary entities, tags, location, distance, families or component state.
+The entity query adapter now reads live players and behavior entities and supports common type/name/family/tag/distance/limit filters. It does not yet implement every official query option (including score filters and volume filtering).
 
 ## Not implemented / not yet at parity
 
 This is the explicit remaining work, not an implied claim of support:
 
 - Complete `@minecraft/server` 2.11.0 class, enum, type and method surface.
-- Live entity query and mutation, components, properties, effects, attributes, equipment, navigation, damage sources and lifecycle parity.
-- Block, permutation, container, inventory, item stack, item component and structure APIs.
-- Full dimension operations (block reads/writes, entity spawning, particles, explosions, weather, biome and height APIs).
+- Complete `@minecraft/server` 2.11.0 class, enum, type and method surface remains outstanding; the current list is a connected subset.
+- Entity component groups, full component registries, effects, attributes, equipment, navigation, dynamic properties per entity, and full damage source parity.
+- Block components, block inventories, permutation state serialization, ray casts, block utilities, structure APIs, particles, explosions, weather, biome and height APIs.
+- Nether and End world adapters; current live world storage is the Overworld only.
+- Persistent typed dynamic properties; current world properties are runtime-local and reset when the script runtime restarts.
+- Container semantics still need complete Bedrock slot rules, item metadata/NBT, item components and inventory transaction validation.
 - Complete world/system events, cancellable before-events and correct event payload object wrappers.
 - Persistent, typed dynamic properties and property definitions.
 - `@minecraft/server-ui`, `@minecraft/server-admin`, `@minecraft/server-net`, `@minecraft/server-gametest`, `@minecraft/server-editor`, and peer modules.
