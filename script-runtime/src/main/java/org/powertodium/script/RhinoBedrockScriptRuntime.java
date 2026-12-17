@@ -79,8 +79,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable world = object();
         Scriptable after = object();
         Scriptable before = object();
-        Scriptable chat = signal();
-        Scriptable spawn = signal();
+        Scriptable chat = signal("beforeEvents.chatSend");
+        Scriptable spawn = signal("afterEvents.playerSpawn");
         put(after, "playerSpawn", spawn);
         put(before, "chatSend", chat);
         put(world, "afterEvents", after);
