@@ -10,6 +10,7 @@ public final class EntityActor {
     private double x, y, z, health;
     private UUID target;
     private final java.util.Set<String> tags = new java.util.LinkedHashSet<>();
+    private final java.util.Map<String,Object> dynamicProperties = new java.util.LinkedHashMap<>();
     private List<EntityNavigator.Node> path = List.of();
     private int pathIndex;
     private long nextPathTick;
@@ -31,6 +32,16 @@ public final class EntityActor {
     public boolean addTag(String tag){return tag!=null&&!tag.isBlank()&&tags.add(tag);}
     public boolean removeTag(String tag){return tags.remove(tag);}
     public boolean hasTag(String tag){return tags.contains(tag);}
+    public synchronized Object dynamicProperty(String key){return dynamicProperties.get(key);}
+    public synchronized java.util.Set<String> dynamicPropertyIds(){return java.util.Set.copyOf(dynamicProperties.keySet());}
+    public synchronized void setDynamicProperty(String key,Object value){
+        if(key==null||key.isBlank())throw new IllegalArgumentException("Dynamic property id cannot be blank");
+        if(value==null){dynamicProperties.remove(key);return;}
+        if(!(value instanceof String||value instanceof Number||value instanceof Boolean||value instanceof java.util.Map<?,?>))
+            throw new IllegalArgumentException("Unsupported dynamic property type");
+        dynamicProperties.put(key,value instanceof java.util.Map<?,?> map?java.util.Map.copyOf(map):value);
+    }
+    public synchronized void clearDynamicProperties(){dynamicProperties.clear();}
     void position(double x,double y,double z){this.x=x;this.y=y;this.z=z;}
     void damage(double amount){health=Math.max(0,health-Math.max(0,amount));}
     void target(UUID target){this.target=target;}
