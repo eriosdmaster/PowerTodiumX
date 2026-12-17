@@ -35,7 +35,6 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
     public record Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player) {}
     public record Item(String typeId,int amount,int slot) {}
-    }
     public interface Player {
         String name();
         String id();
