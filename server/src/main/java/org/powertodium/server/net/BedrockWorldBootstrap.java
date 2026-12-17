@@ -84,7 +84,7 @@ public final class BedrockWorldBootstrap {
             PackIdVersion idVersion=new PackIdVersion();
             idVersion.setPackUUID(pack.id());idVersion.setPackVersion(pack.version());
             info.setPackIdVersion(idVersion);info.setPackSize(pack.size());
-            info.setContentKey("");info.setSubpackName(pack.subPackName());info.setContentIdentity("");
+            info.setContentKey(pack.contentKey());info.setSubpackName(pack.subPackName());info.setContentIdentity("");
             info.setHasScripts(pack.scripts());info.setAddonPack(pack.addonPack());
             info.setRayTracingCapable(pack.raytracing());info.setCdnUrl(pack.cdnUrl());
             packet.getResourcePacks().add(info);
