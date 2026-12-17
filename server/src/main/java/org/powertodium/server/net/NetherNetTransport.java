@@ -295,11 +295,11 @@ public final class NetherNetTransport implements AutoCloseable {
     private CraftingDataPacket createCraftingDataPacket() {
         CraftingDataPacket packet=new CraftingDataPacket();
         packet.setClearRecipes(true);
-        Set<String> shapedIds=new HashSet<>();
+        Set<String> behaviorIds=new HashSet<>();
         RecipeRegistry behavior=behaviorRecipes;
-        if(behavior!=null)for(var recipe:behavior.recipes())if(recipe.shaped())shapedIds.add(recipe.identifier());
+        if(behavior!=null)for(var recipe:behavior.recipes())behaviorIds.add(recipe.identifier());
         for(GameplayServices.Recipe recipe:services.recipes()){
-            if(shapedIds.contains(recipe.id()))continue;
+            if(behaviorIds.contains(recipe.id()))continue;
             try{
                 ShapelessRecipePayload payload=new ShapelessRecipePayload();
                 payload.setRecipeId(recipe.id());
