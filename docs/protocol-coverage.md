@@ -10,6 +10,13 @@ transport; the server gameplay model is authoritative.
 - Network protocol: 2259
 - Transport: NetherNet (no RakNet listener)
 
+## Codec coverage and packet ingress
+
+- The PowerNukkitX `Bedrock_v2259.CODEC` is the versioned wire-format authority for protocol 2259. It supplies packet definitions, packet IDs, packet factories and serializers/deserializers for the packet families registered by that release.
+- All encrypted serverbound game packets are passed through the v2259 decoder with `PacketRecipient.SERVER`; they are not restricted to the small set of packet classes with native gameplay handlers.
+- Every successfully decoded serverbound packet can be observed by PHP plugins through the cancellable `powertodium\\event\\protocol\\BedrockPacketReceiveEvent` event. Payload fields: `protocol`, `gameVersion`, `packetId`, `packetClass`, `direction` (`SERVERBOUND`) and `player` (`name`, `xuid`, `uuid`). Returning cancellation prevents subsequent built-in dispatch for that packet.
+- `BedrockCodecCatalog` enumerates the selected codec registry at startup and reports its registered packet definitions. Registry presence means wire codec support, not server gameplay support.
+
 ## Implemented transport and gameplay handlers
 
 - NetherNet ingress, protocol negotiation, Login and encryption handshake.
@@ -31,7 +38,7 @@ transport; the server gameplay model is authoritative.
 
 ## Decoded but not fully implemented
 
-The versioned codec can decode more packet classes than the server currently simulates. Remaining work includes:
+The versioned codec can decode more packet classes than the server currently simulates. The generic PHP receive event is an observation/cancellation hook, not an implementation of the packet's gameplay semantics. Remaining work includes:
 - ItemStackRequest/Response now validates and applies common player-inventory actions; container-window mapping, armor/offhand/cursor, creative output, dropping, crafting and specialized recipe actions still need dedicated processors.
 - Full container open/close/content synchronization and all crafting UI/recipe-book packets.
 - Skin-change packets, armor/offhand equipment slots, full player metadata/effects, death/respawn, player persistence and complete game-mode/ability synchronization.
