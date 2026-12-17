@@ -55,7 +55,7 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
         String command = raw.trim().replaceFirst("^/", "");
         if (command.isEmpty()) return false;
         String name = command.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
-        return Set.of("say","me","list","kill","summon","give","clear","scoreboard","setblock","tp","teleport","function").contains(name);
+        return Set.of("say","me","list","kill","summon","give","clear","scoreboard","setblock","fill","testforblock","tp","teleport","function").contains(name);
     }
 
     @Override public void accept(String raw) {
@@ -108,13 +108,21 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
             }
             case "scoreboard" -> executeScoreboard(args);
             case "setblock" -> {
-                require(args.length >= 5, "Usage: setblock <x> <y> <z> <block>");
-                int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]), z = Integer.parseInt(args[3]);
-                String identifier = args[4];
+                require(args.length >= 5, "Usage: setblock <x> <y> <z> <block> [replace|keep|destroy]");
+                int x=Integer.parseInt(args[1]),y=Integer.parseInt(args[2]),z=Integer.parseInt(args[3]);
+                String identifier=args[4],mode=args.length>5?args[5]:"replace";
                 GameplayRuntime.BlockPosition position=new GameplayRuntime.BlockPosition(x,y,z);
+                GameplayRuntime.BlockState current=world.block(position);
+                if(mode.equals("keep")&&!current.identifier().equals("minecraft:air"))break;
+                require(Set.of("replace","keep","destroy").contains(mode),"Unsupported setblock mode: "+mode);
                 GameplayRuntime.BlockState state=new GameplayRuntime.BlockState(identifier,0);
-                world.setBlock(position,state);
-                world.broadcastBlock(position,state);
+                world.setBlock(position,state);world.broadcastBlock(position,state);
+            }
+            case "fill" -> executeFill(args);
+            case "testforblock" -> {
+                require(args.length>=5,"Usage: testforblock <x> <y> <z> <block>");
+                var position=new GameplayRuntime.BlockPosition(Integer.parseInt(args[1]),Integer.parseInt(args[2]),Integer.parseInt(args[3]));
+                require(world.block(position).identifier().equals(args[4]),"Block does not match at "+args[1]+" "+args[2]+" "+args[3]);
             }
             case "tp", "teleport" -> {
                 require(args.length >= 5, "Usage: tp <targets> <x> <y> <z>");
@@ -131,6 +139,28 @@ public final class BehaviorCommandDispatcher implements Consumer<String> {
             default -> throw new IllegalArgumentException("Unsupported behavior command: " + args[0]);
         }
     }
+    private void executeFill(String[] args) {
+        require(args.length>=8,"Usage: fill <x1> <y1> <z1> <x2> <y2> <z2> <block> [replace|keep|outline|hollow|destroy]");
+        int x1=Integer.parseInt(args[1]),y1=Integer.parseInt(args[2]),z1=Integer.parseInt(args[3]);
+        int x2=Integer.parseInt(args[4]),y2=Integer.parseInt(args[5]),z2=Integer.parseInt(args[6]);
+        String block=args[7],mode=args.length>8?args[8]:"replace";
+        require(Set.of("replace","keep","outline","hollow","destroy").contains(mode),"Unsupported fill mode: "+mode);
+        int minX=Math.min(x1,x2),maxX=Math.max(x1,x2),minY=Math.min(y1,y2),maxY=Math.max(y1,y2),minZ=Math.min(z1,z2),maxZ=Math.max(z1,z2);
+        long volume=(long)(maxX-minX+1)*(maxY-minY+1)*(maxZ-minZ+1);
+        require(volume<=32768,"Fill volume exceeds 32768 blocks");
+        int changed=0;
+        for(int x=minX;x<=maxX;x++)for(int y=minY;y<=maxY;y++)for(int z=minZ;z<=maxZ;z++){
+            boolean edge=x==minX||x==maxX||y==minY||y==maxY||z==minZ||z==maxZ;
+            if(mode.equals("outline")&&!edge)continue;
+            if(mode.equals("keep")&&!world.block(new GameplayRuntime.BlockPosition(x,y,z)).identifier().equals("minecraft:air"))continue;
+            String placed=mode.equals("hollow")&&!edge?"minecraft:air":block;
+            var position=new GameplayRuntime.BlockPosition(x,y,z);
+            GameplayRuntime.BlockState state=new GameplayRuntime.BlockState(placed,0);
+            world.setBlock(position,state);world.broadcastBlock(position,state);changed++;
+        }
+        broadcast.accept("Filled "+changed+" blocks");
+    }
+
     private List<GameplayRuntime.PlayerSession> resolveTargets(String selector) {
         List<GameplayRuntime.PlayerSession> all = gameplay.onlinePlayers();
         if (selector.equals("@a")) return all;
