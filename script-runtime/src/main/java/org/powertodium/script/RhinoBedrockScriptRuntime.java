@@ -196,14 +196,22 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             put(wrapped, "name", player.name());
             put(wrapped, "id", player.id());
             put(wrapped, "typeId", "minecraft:player");
+            put(wrapped, "isValid", true);
             put(wrapped, "sendMessage", function(args -> {
                 player.sendMessage(args.length == 0 ? "" : Context.toString(args[0]));
                 return Undefined.instance;
             }));
             put(wrapped, "runCommand", function(args -> {
-                if (args.length > 0) host.runPlayerCommand(player,Context.toString(args[0]));
-                return object();
+                if (args.length == 0) throw new IllegalArgumentException("runCommand requires a command");
+                host.runPlayerCommand(player,Context.toString(args[0]));
+                return commandResult();
             }));
+            put(wrapped, "runCommandAsync", function(args -> {
+                if (args.length == 0) throw new IllegalArgumentException("runCommandAsync requires a command");
+                host.runPlayerCommand(player,Context.toString(args[0]));
+                return commandResult();
+            }));
+            put(wrapped, "kill", function(args -> { host.runPlayerCommand(player, "kill @s"); return Undefined.instance; }));
             array.put(index++, array, wrapped);
         }
         return array;
@@ -255,7 +263,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 String local = alias.length > 1 ? alias[1].trim() : exported;
                 if (!exported.matches("[A-Za-z_$][\\w$]*") || !local.matches("[A-Za-z_$][\\w$]*"))
                     throw new IllegalArgumentException("Invalid @minecraft/server import: " + raw);
-                declarations.append("const ").append(local).append(" = ").append(exported).append(";\n");
+                if (!local.equals(exported)) declarations.append("const ").append(local).append(" = ").append(exported).append(";\n");
             }
             namedMatcher.appendReplacement(rewritten, java.util.regex.Matcher.quoteReplacement(declarations.toString()));
         }
@@ -264,6 +272,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         source = source.replaceAll("(?m)^\\s*import\\s*['\"]@minecraft/server['\"];?\\s*$", "");
         source = source.replaceAll("(?m)^\\s*export\\s+(?=(const|let|var|function|class)\\b)", "");
         source = source.replaceAll("(?m)^\\s*export\\s+default\\s+", "");
+        source = source.replaceAll("(?m)^\\s*export\\s*\\{[^}]*}\\s*;?\\s*$", "");
         return source;
     }
 
