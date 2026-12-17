@@ -17,6 +17,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     public interface Host {
         Collection<Player> players();
         void runCommand(String command);
+        default void runPlayerCommand(Player player,String command){runCommand(command);}
         void log(String level, String message);
     }
     public interface Player {
@@ -122,7 +123,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 return Undefined.instance;
             }));
             put(wrapped, "runCommand", function(args -> {
-                if (args.length > 0) host.runCommand(Context.toString(args[0]).replace("@s", player.name()));
+                if (args.length > 0) host.runPlayerCommand(player,Context.toString(args[0]));
                 return object();
             }));
             array.put(index++, array, wrapped);
