@@ -12,6 +12,46 @@ namespace {
         if(!($reply["ok"]??false)) throw new \RuntimeException($reply["error"]??"Host API call failed"); return $reply["value"]??null;
     }
 }
+namespace pocketmine\form {
+    interface Form extends \JsonSerializable {}
+    final class SimpleForm implements Form {
+        private array $buttons=[];
+        public function __construct(private string $title,private string $content=""){}
+        public function setTitle(string $title):self{$this->title=$title;return $this;}
+        public function setContent(string $content):self{$this->content=$content;return $this;}
+        public function addButton(string $text,?string $image=null,string $imageType="url"):self{
+            $button=["text"=>$text];
+            if($image!==null)$button["image"]=["type"=>$imageType,"data"=>$image];
+            $this->buttons[]=$button;return $this;
+        }
+        public function jsonSerialize():array{return ["type"=>"form","title"=>$this->title,"content"=>$this->content,"buttons"=>$this->buttons];}
+    }
+    final class ModalForm implements Form {
+        public function __construct(private string $title,private string $content="",private string $yesText="Yes",private string $noText="No"){}
+        public function setButtons(string $yes,string $no):self{$this->yesText=$yes;$this->noText=$no;return $this;}
+        public function jsonSerialize():array{return ["type"=>"modal","title"=>$this->title,"content"=>$this->content,"button1"=>$this->yesText,"button2"=>$this->noText];}
+    }
+    final class CustomForm implements Form {
+        private array $elements=[];
+        public function __construct(private string $title){}
+        public function addLabel(string $text):self{$this->elements[]=["type"=>"label","text"=>$text];return $this;}
+        public function addInput(string $text,string $placeholder="",string $default=""):self{$this->elements[]=["type"=>"input","text"=>$text,"placeholder"=>$placeholder,"default"=>$default];return $this;}
+        public function addToggle(string $text,bool $default=false):self{$this->elements[]=["type"=>"toggle","text"=>$text,"default"=>$default];return $this;}
+        public function addDropdown(string $text,array $options,int $default=0):self{
+            if($options===[]||$default<0||$default>=count($options))throw new \InvalidArgumentException("Invalid dropdown options/default");
+            $this->elements[]=["type"=>"dropdown","text"=>$text,"options"=>array_values($options),"default"=>$default];return $this;
+        }
+        public function addSlider(string $text,float $min,float $max,float $step=1,float $default=0):self{
+            if($max<=$min||$step<=0||$default<$min||$default>$max)throw new \InvalidArgumentException("Invalid slider range");
+            $this->elements[]=["type"=>"slider","text"=>$text,"min"=>$min,"max"=>$max,"step"=>$step,"default"=>$default];return $this;
+        }
+        public function addStepSlider(string $text,array $steps,int $default=0):self{
+            if($steps===[]||$default<0||$default>=count($steps))throw new \InvalidArgumentException("Invalid step slider options/default");
+            $this->elements[]=["type"=>"step_slider","text"=>$text,"steps"=>array_values($steps),"default"=>$default];return $this;
+        }
+        public function jsonSerialize():array{return ["type"=>"custom_form","title"=>$this->title,"content"=>$this->elements];}
+    }
+}
 namespace pocketmine\scoreboard {
     final class ScoreboardAPI {
         public static function set(string $objective,string $entry,int $score):void {
@@ -20,8 +60,14 @@ namespace pocketmine\scoreboard {
         public static function display(string $player,string $objective):void {
             \ptx_call("scoreboard.display",["name"=>$player,"objective"=>$objective]);
         }
-        public static function clear(string $player):void {
-            \ptx_call("scoreboard.clear",["name"=>$player]);
+        public static function clear(\pocketmine\player\Player|string $player):void {
+            \ptx_call("scoreboard.clear",["name"=>$player instanceof \pocketmine\player\Player?$player->getName():$player]);
+        }
+        public static function removeLine(string $objective,string $entry):void {
+            \ptx_call("scoreboard.remove",["objective"=>$objective,"entry"=>$entry]);
+        }
+        public static function removeObjective(string $objective):void {
+            \ptx_call("scoreboard.removeObjective",["objective"=>$objective]);
         }
     }
 }
@@ -144,8 +190,11 @@ class Player extends \pocketmine\command\CommandSender {
         public function getInventory():PlayerInventory{return new PlayerInventory($this->getName());}
         public function teleport(array $position):bool{return (bool)\ptx_call("player.teleport",["name"=>$this->getName(),"position"=>$position]);}
         public function kick(string $reason):void{\ptx_call("player.kick",["name"=>$this->getName(),"reason"=>$reason]);}
-        public function sendForm(array $form,int $formId):int {
-            return (int)\ptx_call("player.sendForm",["name"=>$this->getName(),"json"=>json_encode($form,JSON_THROW_ON_ERROR),"formId"=>$formId]);
+        public function sendForm(\pocketmine\form\Form|array $form,?int $formId=null):int {
+            static $nextFormId=1;
+            $formId??=$nextFormId++;
+            $data=$form instanceof \JsonSerializable?$form->jsonSerialize():$form;
+            return (int)\ptx_call("player.sendForm",["name"=>$this->getName(),"json"=>json_encode($data,JSON_THROW_ON_ERROR),"formId"=>$formId]);
         }
     }
 }

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.powertodium.script.PhpPluginRuntime;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
 import org.powertodium.api.CustomItemDefinition;
 import org.powertodium.api.CustomBlockDefinition;
 import org.powertodium.api.CustomItemRegistry;
