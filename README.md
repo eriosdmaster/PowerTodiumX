@@ -31,21 +31,23 @@ Optional PHP plugins:
 
     gradle :server:run --args="--data-dir=gamedata --plugins-dir=plugins --plugin-data-dir=plugin_data"
 
-See docs/plugins-php.md for the PHP API and complete starter plugin example.
+See [docs/plugins-php.md](docs/plugins-php.md) for the PHP API and complete starter plugin example.
+
+Resource and behavior packs (`.zip`, `.mcpack`, `.mcaddon` or unpacked pack folders) go in `resource_packs/` and `examples/behavior_packs/` respectively. See [docs/resource-packs.md](docs/resource-packs.md) for stack order, encryption keys, required packs and transfer settings.
 
 ## Bedrock join and world bootstrap
 
 The encrypted login path now continues through the early Bedrock join sequence:
 
-1. Sends ResourcePacksInfo with no required packs.
-2. Handles client resource-pack response statuses and sends an empty ResourcePackStack.
+1. Sends ResourcePacksInfo with manifest UUID/version/size/hash metadata for loaded resource and behavior packs.
+2. Handles client pack selection, sends ResourcePackDataInfo, serves requested ResourcePackChunkData chunks, and sends separate behavior/resource stack lists.
 3. Sends StartGame configured for a survival Overworld spawn.
 4. Sends the extracted item component registry, compressed biome definitions, actor identifiers, and creative inventory.
 5. Sends a protocol-2259 LevelChunk for the spawn chunk and answers RequestChunkRadius with a bounded radius stream.
 
 The starter world is intentionally simple and deterministic: a stone floor, bedrock bottom, air-filled subchunks and the plains biome. Block network IDs are FNV-1a hashes computed from the real BedrockExtractor block-state NBT, matching the blockNetworkIdsAreHashes StartGame flag. Chunk data uses subchunk v9 block palettes, the 24 overworld biome sections, border-block count and an empty block-entity NBT list.
 
-This is a minimal bootstrap, not full world generation. Natural terrain, persistence, lighting, heightmaps, structures, block entities, dynamic block updates, subchunk requests, player movement and complete gameplay are still missing. The resource-pack flow currently supports the no-pack case only; behavior-pack files are loaded server-side but are not yet transferred to clients. Custom item/block server registries are sent in the item/StartGame/chunk data, but client-side pack definitions and textures still require the pending pack-transfer implementation.
+This is a minimal bootstrap, not full world generation. Natural terrain, persistence, lighting, heightmaps, structures, block entities, dynamic block updates, subchunk requests, player movement and complete gameplay are still missing. Resource/behavior pack archives are now offered to clients and transferred through the Bedrock chunk protocol. Client rendering still depends on valid pack contents: custom item/block definitions must include the matching Bedrock JSON, textures, atlases, models and geometry in a compatible pack. The built-in Behavior Pack command runtime remains a limited server-side subset; transferring a pack does not implement its complete client-side script/Molang/component semantics.
 
 ## Entity runtime
 
@@ -85,4 +87,4 @@ Not yet implemented: persistent world storage, natural terrain generation, playe
 
 PHP plugins can register custom definitions with `pocketmine\\item\\CustomItemRegistry` and `pocketmine\\block\\CustomBlockRegistry`. The server assigns item runtime IDs after the vanilla palette, includes custom items in the item registry and creative inventory, appends custom block states to StartGame and chunk palettes, and applies custom block solidity to collision checks. See [docs/plugins-php.md](docs/plugins-php.md) and [the CustomContent example](examples/plugins/CustomContent).
 
-Behavior packs are indexed for `items/`, `blocks/` and `functions/`. The runtime executes a bounded `.mcfunction` subset (`say`, `give`, `setblock`, `tp` and nested `function` calls). Try [the sample pack](examples/behavior_packs/PowerTodiumDemo) with `--behavior-packs=examples/behavior_packs`, then run `function powertodiumdemo:welcome` in the console. Full client behavior-pack transfer, Molang, scripts, full command syntax and complete vanilla component semantics are not implemented yet.
+Behavior packs are indexed for `items/`, `blocks/` and `functions/`. The runtime executes a bounded `.mcfunction` subset (`say`, `give`, `setblock`, `tp` and nested `function` calls). Try [the sample pack](examples/behavior_packs/PowerTodiumDemo) with `--behavior-packs=examples/behavior_packs`, then run `function powertodiumdemo:welcome` in the console. Behavior pack archive transfer is supported, but Molang, JavaScript script execution, the full vanilla command syntax and complete vanilla component semantics are not implemented yet.
