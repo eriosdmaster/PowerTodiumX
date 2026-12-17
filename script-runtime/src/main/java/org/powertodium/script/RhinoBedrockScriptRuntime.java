@@ -31,6 +31,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private final AtomicLong ids = new AtomicLong();
     private final List<String> modules = new ArrayList<>();
     private final Map<String,List<Function>> eventListeners = new HashMap<>();
+    private final Map<String,Object> dynamicProperties = new HashMap<>();
+    private final Map<String,Scriptable> dimensions = new HashMap<>();
     private Context context;
     private Scriptable scope;
     private long tick;
@@ -57,8 +59,14 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(scope, "require", function(args -> {
             String module = args.length == 0 ? "" : Context.toString(args[0]);
             if ("@minecraft/server".equals(module)) return scope;
+            if ("@minecraft/server-ui".equals(module)) throw new IllegalArgumentException("@minecraft/server-ui requires the UI host bridge");
             throw new IllegalArgumentException("Unsupported behavior-pack module: " + module);
         }));
+        put(scope, "TicksPerSecond", 20);
+        put(scope, "TicksPerDay", 24000);
+        put(scope, "MoonPhaseCount", 8);
+        put(scope, "HudElementsCount", 13);
+        put(scope, "HudVisibilityCount", 2);
         Context.exit();
         context = null;
     }
@@ -80,20 +88,18 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable world = object();
         Scriptable after = object();
         Scriptable before = object();
-        Scriptable chat = signal("beforeEvents.chatSend");
-        Scriptable spawn = signal("afterEvents.playerSpawn");
-        put(after, "playerSpawn", spawn);
+        put(after, "playerSpawn", signal("afterEvents.playerSpawn"));
         put(after, "entitySpawn", signal("afterEvents.entitySpawn"));
         put(after, "entityDie", signal("afterEvents.entityDie"));
         put(after, "entityRemove", signal("afterEvents.entityRemove"));
         put(after, "itemDrop", signal("afterEvents.itemDrop"));
         put(after, "itemPickup", signal("afterEvents.itemPickup"));
         put(after, "entityHurt", signal("afterEvents.entityHurt"));
-        put(before, "chatSend", chat);
+        put(before, "chatSend", signal("beforeEvents.chatSend"));
         put(world, "afterEvents", after);
         put(world, "beforeEvents", before);
         put(world, "getAllPlayers", function(args -> players()));
-        put(world, "getPlayers", function(args -> players()));
+        put(world, "getPlayers", function(args -> filterPlayers(players(), args.length == 0 ? null : args[0])));
         put(world, "sendMessage", function(args -> {
             String message = args.length == 0 ? "" : Context.toString(args[0]);
             for (Player player : host.players()) player.sendMessage(message);
@@ -101,20 +107,85 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }));
         put(world, "getDimension", function(args -> {
             String dimension = args.length == 0 ? "overworld" : Context.toString(args[0]);
-            Scriptable result = object();
-            put(result, "id", dimension.startsWith("minecraft:") ? dimension : "minecraft:" + dimension);
-            put(result, "runCommand", function(commandArgs -> {
-                if (commandArgs.length > 0) host.runCommand(Context.toString(commandArgs[0]));
-                return object();
-            }));
-            put(result, "runCommandAsync", function(commandArgs -> {
-                if (commandArgs.length > 0) host.runCommand(Context.toString(commandArgs[0]));
-                Scriptable promise = object(); put(promise, "then", function(a -> Undefined.instance)); return promise;
-            }));
-            return result;
+            String id = dimension.startsWith("minecraft:") ? dimension : "minecraft:" + dimension;
+            if (!Set.of("minecraft:overworld", "minecraft:nether", "minecraft:the_end").contains(id))
+                throw new IllegalArgumentException("Unknown dimension: " + dimension);
+            return dimensions.computeIfAbsent(id, this::createDimension);
         }));
+        put(world, "getDynamicProperty", function(args -> args.length == 0 ? Undefined.instance : dynamicProperties.getOrDefault(Context.toString(args[0]), Undefined.instance)));
+        put(world, "setDynamicProperty", function(args -> {
+            if (args.length < 2) throw new IllegalArgumentException("setDynamicProperty requires an identifier and value");
+            String key = Context.toString(args[0]);
+            Object value = args[1];
+            if (!(value instanceof String || value instanceof Number || value instanceof Boolean || value == null || value == Undefined.instance))
+                throw new IllegalArgumentException("Dynamic property value must be a string, number, boolean or undefined");
+            if (value == null || value == Undefined.instance) dynamicProperties.remove(key); else dynamicProperties.put(key, value);
+            return Undefined.instance;
+        }));
+        put(world, "getDynamicPropertyIds", function(args -> {
+            Scriptable ids = context.newArray(scope, dynamicProperties.size()); int i = 0;
+            for (String key : dynamicProperties.keySet()) ids.put(i++, ids, key);
+            return ids;
+        }));
+        put(world, "clearDynamicProperties", function(args -> { dynamicProperties.clear(); return Undefined.instance; }));
+        put(world, "getAbsoluteTime", function(args -> tick));
+        put(world, "getDay", function(args -> Math.floor(tick / 24000.0)));
+        put(world, "getTimeOfDay", function(args -> tick % 24000));
         put(scope, "world", world);
         put(scope, "Minecraft", object());
+    }
+
+    private Scriptable createDimension(String dimensionId) {
+        Scriptable result = object();
+        put(result, "id", dimensionId);
+        put(result, "getPlayers", function(args -> filterPlayers(players(), args.length == 0 ? null : args[0])));
+        put(result, "getEntities", function(args -> { throw new UnsupportedOperationException("Dimension.getEntities requires the live entity-query adapter"); }));
+        put(result, "runCommand", function(args -> {
+            if (args.length == 0) throw new IllegalArgumentException("runCommand requires a command");
+            host.runCommand(Context.toString(args[0]));
+            return commandResult();
+        }));
+        put(result, "runCommandAsync", function(args -> {
+            if (args.length == 0) throw new IllegalArgumentException("runCommandAsync requires a command");
+            host.runCommand(Context.toString(args[0]));
+            return commandResult();
+        }));
+        return result;
+    }
+
+    private Scriptable commandResult() {
+        Scriptable result = object();
+        put(result, "successCount", 1);
+        put(result, "statusMessage", "");
+        return result;
+    }
+
+    private Scriptable filterPlayers(Scriptable source, Object optionsValue) {
+        if (!(optionsValue instanceof Scriptable options)) return source;
+        String name = stringOption(options, "name");
+        String type = stringOption(options, "type");
+        int limit = (int) numberOption(options, "limit", Integer.MAX_VALUE);
+        Scriptable filtered = context.newArray(scope, 0);
+        int index = 0;
+        for (Object value : source.getIds()) {
+            Object candidate = ScriptableObject.getProperty(source, String.valueOf(value));
+            if (!(candidate instanceof Scriptable player)) continue;
+            if (!name.isEmpty() && !name.equals(Context.toString(ScriptableObject.getProperty(player, "name")))) continue;
+            if (!type.isEmpty() && !"minecraft:player".equals(type)) continue;
+            if (index >= limit) break;
+            filtered.put(index++, filtered, player);
+        }
+        return filtered;
+    }
+
+    private static String stringOption(Scriptable options, String name) {
+        Object value = ScriptableObject.getProperty(options, name);
+        return value == Scriptable.NOT_FOUND || value == null ? "" : Context.toString(value);
+    }
+
+    private static double numberOption(Scriptable options, String name, double fallback) {
+        Object value = ScriptableObject.getProperty(options, name);
+        return value == Scriptable.NOT_FOUND ? fallback : Context.toNumber(value);
     }
 
     private Scriptable players() {
@@ -264,6 +335,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         tasks.clear();
         modules.clear();
         eventListeners.clear();
+        dimensions.clear();
+        dynamicProperties.clear();
         context = null;
     }
 
