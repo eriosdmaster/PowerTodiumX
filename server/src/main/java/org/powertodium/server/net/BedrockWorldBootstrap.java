@@ -156,13 +156,9 @@ public final class BedrockWorldBootstrap {
         int nextRuntimeId=definitions.values().stream().mapToInt(ItemDefinition::getRuntimeId).max().orElse(0)+1;
         ItemVersion customVersion=ItemVersion.values()[ItemVersion.values().length-1];
         for(CustomItemDefinition custom:customItems.all()){
-            var componentBuilder=NbtMap.builder()
-                    .putString("minecraft:display_name",custom.displayName())
-                    .putInt("minecraft:max_stack_size",custom.maxStackSize());
-            if(custom.maxDamage()>0)componentBuilder.putInt("minecraft:max_damage",custom.maxDamage());
-            custom.components().forEach(componentBuilder::putString);
+            NbtMap componentData=CustomItemNbt.componentData(custom);
             definitions.put(custom.identifier(),new SimpleItemDefinition(custom.identifier(),nextRuntimeId++,
-                    customVersion,true,componentBuilder.build()));
+                    customVersion,true,componentData));
         }
         return definitions;
     }
