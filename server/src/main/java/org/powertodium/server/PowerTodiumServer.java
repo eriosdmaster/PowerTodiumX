@@ -138,6 +138,7 @@ public final class PowerTodiumServer {
             var loaded=pluginManager.load(plugins);
             LOG.info("PHP plugins enabled: "+loaded);
             BehaviorCommandDispatcher behaviorCommands=new BehaviorCommandDispatcher(gameplay,world,pluginManager::broadcastMessage,null,entityRuntime,entityWorld);
+            behaviorCommands.setGameplayServices(services);
             BehaviorPackRuntime behaviorRuntime=new BehaviorPackRuntime(behaviorCommands);
             behaviorCommands.setFunctions(behaviorRuntime);
             if(behaviorPacks!=null){
@@ -180,6 +181,7 @@ public final class PowerTodiumServer {
             ResourcePackCdnServer packCdn = resourcePackManager.cdnPort()>0 && !resourcePackManager.cdnBaseUrl().isBlank()
                     ? new ResourcePackCdnServer(resourcePackManager,resourcePackManager.cdnBind(),resourcePackManager.cdnPort()) : null;
             try(packCdn; NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld,resourcePackManager)){
+                transport.setBehaviorCommands(behaviorCommands);
                 transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
                 final var activeTransport=transport;
                 try(ServerConsole console=new ServerConsole(line->{
