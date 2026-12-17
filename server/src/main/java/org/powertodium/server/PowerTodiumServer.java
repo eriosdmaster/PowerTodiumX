@@ -11,6 +11,8 @@ import org.powertodium.server.entity.EntityRegistry;
 import org.powertodium.server.entity.EntityComponentRegistry;
 import org.powertodium.server.entity.EntitySpawnRuleRegistry;
 import org.powertodium.server.entity.EntityRuntime;
+import org.powertodium.server.entity.EntityActor;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.powertodium.server.entity.GameplayEntityWorldAccess;
 import java.util.random.RandomGenerator;
 import org.powertodium.server.gameplay.GameplayRuntime;
@@ -39,6 +41,42 @@ import java.util.logging.Logger;
 public final class PowerTodiumServer {
     private static final Logger LOG=Logger.getLogger("PowerTodiumX");
     private PowerTodiumServer() {}
+
+    private static RhinoBedrockScriptRuntime.Entity toScriptEntity(EntityActor actor) {
+        var instance=actor.instance();
+        java.util.Map<String,java.util.Map<String,Object>> components=new java.util.LinkedHashMap<>();
+        instance.components().forEach((id,node)->{
+            Object value=scriptJsonValue(node);
+            if(value instanceof java.util.Map<?,?> raw){
+                java.util.Map<String,Object> values=new java.util.LinkedHashMap<>();
+                raw.forEach((key,item)->values.put(String.valueOf(key),item));
+                components.put(id,values);
+            } else components.put(id,java.util.Map.of("value",value));
+        });
+        return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),
+                actor.health(),instance.maxHealth(),false,new java.util.ArrayList<>(instance.families()),new java.util.ArrayList<>(actor.tags()),
+                components,instance.attributes(),new java.util.ArrayList<>(instance.activeComponentGroups()),
+                instance.scale(),instance.collisionWidth(),instance.collisionHeight());
+    }
+
+    private static Object scriptJsonValue(JsonNode node) {
+        if(node==null||node.isNull())return null;
+        if(node.isObject()){
+            java.util.Map<String,Object> result=new java.util.LinkedHashMap<>();
+            node.fields().forEachRemaining(entry->result.put(entry.getKey(),scriptJsonValue(entry.getValue())));
+            return result;
+        }
+        if(node.isArray()){
+            java.util.List<Object> result=new java.util.ArrayList<>();
+            node.forEach(value->result.add(scriptJsonValue(value)));
+            return result;
+        }
+        if(node.isBoolean())return node.booleanValue();
+        if(node.isIntegralNumber())return node.longValue();
+        if(node.isNumber())return node.doubleValue();
+        if(node.isTextual())return node.textValue();
+        return node.asText();
+    }
     public static void main(String[] args)throws Exception{
         Path data=Path.of("gamedata"),identity=Path.of("identity","nethernet-operator.pem");
         Path behaviorPacks=null,resourcePacks=Path.of("resource_packs"),plugins=Path.of("plugins"),pluginData=Path.of("plugin_data"),worldFile=Path.of("world","overworld.ptw");
@@ -184,13 +222,13 @@ public final class PowerTodiumServer {
                                 result.add(new RhinoBedrockScriptRuntime.Entity(player.id().toString(),"minecraft:player",pos.x(),pos.y(),pos.z(),player.health(),20,true,java.util.List.of(),new java.util.ArrayList<>(player.tags())));
                             }
                             for(var actor:entityRuntime.entities())
-                                result.add(new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,new java.util.ArrayList<>(actor.instance().families()),new java.util.ArrayList<>(actor.tags())));
+                                result.add(toScriptEntity(actor));
                             return result;
                         }
                         @Override public RhinoBedrockScriptRuntime.Entity spawnEntity(String dimension,String typeId,double x,double y,double z) {
                             if(!"minecraft:overworld".equals(dimension)) return null;
                             var actor=entityRuntime.spawn(typeId,x,y,z,entityWorld);
-                            return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,new java.util.ArrayList<>(actor.instance().families()),new java.util.ArrayList<>(actor.tags()));
+                            return toScriptEntity(actor);
                         }
                         @Override public boolean damageEntity(String id,double amount,String cause) {
                             try {
