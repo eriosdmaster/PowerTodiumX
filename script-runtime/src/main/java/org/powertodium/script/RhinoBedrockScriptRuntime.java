@@ -54,6 +54,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
 
     private final Host host;
     private final Queue<Task> tasks = new ConcurrentLinkedQueue<>();
+    private final Set<Long> stoppedTasks = new HashSet<>();
     private final AtomicLong ids = new AtomicLong();
     private final List<String> modules = new ArrayList<>();
     private final Map<String,List<Function>> eventListeners = new HashMap<>();
@@ -225,9 +226,16 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(system, "runTimeout", function(args -> schedule(args, (int) number(args, 1, 1), 0)));
         put(system, "runInterval", function(args -> schedule(args, (int) number(args, 1, 1), Math.max(1, (int) number(args, 1, 1)))));
         put(system, "clearRun", function(args -> {
-            if (args.length > 0) tasks.removeIf(task -> task.id == (long) Context.toNumber(args[0]));
+            if (args.length > 0) {
+                long id=(long)Context.toNumber(args[0]);tasks.removeIf(task -> task.id == id);stoppedTasks.add(id);
+            }
             return Undefined.instance;
         }));
+        put(system, "clearJob", function(args -> {
+            if(args.length>0){long id=(long)Context.toNumber(args[0]);tasks.removeIf(task->task.id==id);stoppedTasks.add(id);}
+            return Undefined.instance;
+        }));
+        put(system, "runJob", function(args -> scheduleJob(args)));
         put(scope, "system", system);
     }
 
@@ -723,6 +731,23 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return id;
     }
 
+    private Object scheduleJob(Object[] args) {
+        if(args.length==0||!(args[0] instanceof Scriptable iterator))throw new IllegalArgumentException("system.runJob requires a generator iterator");
+        Object nextValue=ScriptableObject.getProperty(iterator,"next");
+        if(!(nextValue instanceof Function next))throw new IllegalArgumentException("system.runJob argument must provide next()");
+        long id=ids.incrementAndGet();
+        Function callback=function(ignored -> {
+            Context cx=Context.getCurrentContext();
+            Object stepValue=next.call(cx,scope,iterator,Context.emptyArgs);
+            if(!(stepValue instanceof Scriptable step))throw new IllegalStateException("Generator next() must return an iterator result");
+            Object done=ScriptableObject.getProperty(step,"done");
+            if(Context.toBoolean(done))stoppedTasks.add(id);
+            return Undefined.instance;
+        });
+        tasks.add(new Task(id,tick+1,1,callback));
+        return id;
+    }
+
     private String preprocessModule(String source) {
         // Bedrock packs use ES module imports. Bind named and namespace imports to host exports.
         java.util.regex.Pattern namespaceImport = java.util.regex.Pattern.compile(
@@ -858,13 +883,14 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             } catch (Exception e) {
                 log("ERROR", "JavaScript scheduled callback failed: " + e.getMessage());
             } finally { Context.exit(); }
-            if (task.interval > 0) tasks.add(new Task(task.id, tickNumber + task.interval, task.interval, task.callback));
+            if (task.interval > 0 && !stoppedTasks.remove(task.id)) tasks.add(new Task(task.id, tickNumber + task.interval, task.interval, task.callback));
         }
     }
 
     @Override public void close() {
         closed = true;
         tasks.clear();
+        stoppedTasks.clear();
         modules.clear();
         eventListeners.clear();
         dimensions.clear();
