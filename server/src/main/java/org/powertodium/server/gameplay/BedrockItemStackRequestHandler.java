@@ -17,7 +17,6 @@ import org.cloudburstmc.protocol.bedrock.packet.ItemStackResponsePacket;
 
 import java.lang.reflect.Method;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
@@ -81,33 +80,35 @@ public final class BedrockItemStackRequestHandler {
                             GameplayServices.Container container=resolveWindow(sourceWindow?source:destination);
                             if(container==null){accepted=false;break;}
                             if(sourceWindow&&destinationWindow){
-                                if(!sameWindow(source,destination)){accepted=false;break;}
+                                if(!sameWindow(source,destination)||!validContainerStack(source,container,source.getSlot())||!validContainerStack(destination,container,destination.getSlot())){accepted=false;break;}
                                 accepted=services.swapContainerSlots(container.id(),source.getSlot(),destination.getSlot(),container.revision());
                             }else{
                                 ItemStackRequestSlotInfo playerSlot=sourceWindow?destination:source;
                                 ItemStackRequestSlotInfo windowSlot=sourceWindow?source:destination;
                                 int playerIndex=inventoryIndex(playerSlot);
-                                accepted=playerIndex>=0&&services.swapPlayerContainerSlots(playerId,container.id(),playerIndex,windowSlot.getSlot(),container.revision());
+                                accepted=playerIndex>=0&&validPlayerStack(playerSlot,player,playerIndex)&&validContainerStack(windowSlot,container,windowSlot.getSlot())
+                                        &&services.swapPlayerContainerSlots(playerId,container.id(),playerIndex,windowSlot.getSlot(),container.revision());
                             }
                             if(!accepted)break;
                             containerResponse=new ArrayList<>();
                             if(!sourceWindow||!destinationWindow){
                                 ItemStackRequestSlotInfo playerSlot=sourceWindow?destination:source;
                                 int playerIndex=inventoryIndex(playerSlot);
-                                containerResponse.add(responseContainer(playerSlot,gameplay.player(playerId).inventory().get(playerIndex),playerSlot.getSlot()));
+                                containerResponse.add(responseContainer(playerSlot,gameplay.player(playerId).inventory().get(playerIndex),playerSlot.getSlot(),gameplay.player(playerId).inventoryNetId(playerIndex)));
                             }
                             ItemStackRequestSlotInfo windowSlot=sourceWindow?source:destination;
-                            containerResponse.add(responseContainer(windowSlot,container.get(windowSlot.getSlot()),windowSlot.getSlot()));
-                            if(sourceWindow&&destinationWindow)containerResponse.add(responseContainer(destination,container.get(destination.getSlot()),destination.getSlot()));
+                            containerResponse.add(responseContainer(windowSlot,container.get(windowSlot.getSlot()),windowSlot.getSlot(),container.networkId(windowSlot.getSlot())));
+                            if(sourceWindow&&destinationWindow)containerResponse.add(responseContainer(destination,container.get(destination.getSlot()),destination.getSlot(),container.networkId(destination.getSlot())));
                             break;
                         }
                         if((type.equals("DESTROY")||type.equals("CONSUME"))&&source!=null&&isWindow(source)){
                             if(request.getActions().length!=1||services==null){accepted=false;break;}
                             GameplayServices.Container container=resolveWindow(source);
                             int amount=readInt(action,"getAmount",1);
-                            accepted=container!=null&&services.removeFromContainer(container.id(),source.getSlot(),amount,container.revision());
+                            accepted=container!=null&&validContainerStack(source,container,source.getSlot())
+                                    &&services.removeFromContainer(container.id(),source.getSlot(),amount,container.revision());
                             if(!accepted)break;
-                            containerResponse=List.of(responseContainer(source,container.get(source.getSlot()),source.getSlot()));
+                            containerResponse=List.of(responseContainer(source,container.get(source.getSlot()),source.getSlot(),container.networkId(source.getSlot())));
                             break;
                         }
                         if(type.equals("TAKE")||type.equals("PLACE")){
@@ -212,8 +213,9 @@ public final class BedrockItemStackRequestHandler {
                 GameplayRuntime.ItemStack stack=inventory.get(index);
                 int networkSlot=type==ContainerEnumName.INVENTORY_CONTAINER?index-9:index;
                 int count=stack==null?0:stack.count(),damage=stack==null?0:stack.damage();
-                ItemStackNetId netId=new ItemStackNetId(stack==null?0:stackNetworkIds.getAndIncrement());
-                slots.add(new ItemStackResponseSlotInfo(networkSlot,networkSlot,count,new ItemStackNetId(stack==null?0:playerId.hashCode()),new RedactableString("",""),damage));
+                GameplayRuntime.PlayerSession player=gameplay.player(playerId);
+                int netId=stack==null||player==null?0:player.inventoryNetId(index);
+                slots.add(new ItemStackResponseSlotInfo(networkSlot,networkSlot,count,new ItemStackNetId(netId),new RedactableString("",""),damage));
             }
             result.add(new ItemStackResponseContainerInfo(type,slots,full));
         }
