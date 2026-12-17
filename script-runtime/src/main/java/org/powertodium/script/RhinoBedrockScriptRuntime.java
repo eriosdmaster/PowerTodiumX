@@ -33,7 +33,12 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         void log(String level, String message);
     }
     public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
-    public record Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player) {}
+    public record Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families) {
+        public Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player) {
+            this(id,typeId,x,y,z,health,maxHealth,player,List.of());
+        }
+        public Entity { families=families==null?List.of():List.copyOf(families); }
+    }
     public record Item(String typeId,int amount,int slot) {}
     public interface Player {
         String name();
@@ -82,8 +87,37 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(scope, "MoonPhaseCount", 8);
         put(scope, "HudElementsCount", 13);
         put(scope, "HudVisibilityCount", 2);
+        installValueTypes();
         Context.exit();
         context = null;
+    }
+
+    private void installValueTypes() {
+        Scriptable vector3=object();
+        put(vector3,"create",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable value))throw new IllegalArgumentException("Vector3.create requires a vector");
+            return vector(coord(value,"x"),coord(value,"y"),coord(value,"z"));
+        }));
+        put(vector3,"add",function(args -> vector(coord((Scriptable)args[0],"x")+coord((Scriptable)args[1],"x"),coord((Scriptable)args[0],"y")+coord((Scriptable)args[1],"y"),coord((Scriptable)args[0],"z")+coord((Scriptable)args[1],"z"))));
+        put(vector3,"subtract",function(args -> vector(coord((Scriptable)args[0],"x")-coord((Scriptable)args[1],"x"),coord((Scriptable)args[0],"y")-coord((Scriptable)args[1],"y"),coord((Scriptable)args[0],"z")-coord((Scriptable)args[1],"z"))));
+        put(vector3,"scale",function(args -> vector(coord((Scriptable)args[0],"x")*Context.toNumber(args[1]),coord((Scriptable)args[0],"y")*Context.toNumber(args[1]),coord((Scriptable)args[0],"z")*Context.toNumber(args[1]))));
+        put(vector3,"floor",function(args -> vector(Math.floor(coord((Scriptable)args[0],"x")),Math.floor(coord((Scriptable)args[0],"y")),Math.floor(coord((Scriptable)args[0],"z")))));
+        put(vector3,"ceil",function(args -> vector(Math.ceil(coord((Scriptable)args[0],"x")),Math.ceil(coord((Scriptable)args[0],"y")),Math.ceil(coord((Scriptable)args[0],"z")))));
+        put(vector3,"round",function(args -> vector(Math.round(coord((Scriptable)args[0],"x")),Math.round(coord((Scriptable)args[0],"y")),Math.round(coord((Scriptable)args[0],"z")))));
+        put(vector3,"magnitude",function(args -> Math.sqrt(Math.pow(coord((Scriptable)args[0],"x"),2)+Math.pow(coord((Scriptable)args[0],"y"),2)+Math.pow(coord((Scriptable)args[0],"z"),2))));
+        put(vector3,"distance",function(args -> {
+            Scriptable a=(Scriptable)args[0],b=(Scriptable)args[1];
+            return Math.sqrt(Math.pow(coord(a,"x")-coord(b,"x"),2)+Math.pow(coord(a,"y")-coord(b,"y"),2)+Math.pow(coord(a,"z")-coord(b,"z"),2));
+        }));
+        put(vector3,"normalize",function(args -> {
+            Scriptable a=(Scriptable)args[0];double x=coord(a,"x"),y=coord(a,"y"),z=coord(a,"z"),m=Math.sqrt(x*x+y*y+z*z);
+            return m==0?vector(0,0,0):vector(x/m,y/m,z/m);
+        }));
+        put(scope,"Vector3",vector3);
+        Scriptable direction=object();put(direction,"Down","Down");put(direction,"Up","Up");put(direction,"North","North");put(direction,"South","South");put(direction,"West","West");put(direction,"East","East");
+        put(scope,"Direction",direction);
+        Scriptable gameMode=object();put(gameMode,"Survival","Survival");put(gameMode,"Creative","Creative");put(gameMode,"Adventure","Adventure");put(gameMode,"Spectator","Spectator");put(scope,"GameMode",gameMode);
+        Scriptable equipment=object();put(equipment,"Head","Head");put(equipment,"Chest","Chest");put(equipment,"Legs","Legs");put(equipment,"Feet","Feet");put(equipment,"Mainhand","Mainhand");put(equipment,"Offhand","Offhand");put(scope,"EquipmentSlot",equipment);
     }
 
     private void installSystem() {
@@ -202,25 +236,51 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
 
     private Scriptable queryEntities(String dimension,Object optionsValue) {
         Scriptable array=Context.getCurrentContext().newArray(scope,0); int index=0;
-        String type="",name="",family=""; double maxDistance=Double.POSITIVE_INFINITY,minDistance=0;
+        String type="",name=""; double maxDistance=Double.POSITIVE_INFINITY,minDistance=0;
+        int limit=Integer.MAX_VALUE,closest=0,farthest=0;
+        Scriptable origin=null;
+        Set<String> families=new HashSet<>(),excludeFamilies=new HashSet<>(),tags=new HashSet<>(),excludeTags=new HashSet<>(),excludeTypes=new HashSet<>();
         if(optionsValue instanceof Scriptable options){
-            type=stringOption(options,"type");name=stringOption(options,"name");family=stringOption(options,"families");
+            type=stringOption(options,"type");name=stringOption(options,"name");
             maxDistance=numberOption(options,"maxDistance",Double.POSITIVE_INFINITY);minDistance=numberOption(options,"minDistance",0);
+            limit=(int)numberOption(options,"limit",Integer.MAX_VALUE);closest=(int)numberOption(options,"closest",0);farthest=(int)numberOption(options,"farthest",0);
+            Object loc=ScriptableObject.getProperty(options,"location");if(loc instanceof Scriptable s)origin=s;
+            readStringSet(options,"families",families);readStringSet(options,"excludeFamilies",excludeFamilies);
+            readStringSet(options,"tags",tags);readStringSet(options,"excludeTags",excludeTags);readStringSet(options,"excludeTypes",excludeTypes);
         }
+        List<Entity> candidates=new ArrayList<>();
         for(Entity entity:host.entities(dimension)){
             if(!type.isEmpty()&&!type.equals(entity.typeId()))continue;
             if(!name.isEmpty()&&!name.equals(entity.id()))continue;
-            if(!family.isEmpty())continue; // family filtering requires family data in the host entity record.
+            if(excludeTypes.contains(entity.typeId()))continue;
+            if(!families.isEmpty()&&Collections.disjoint(families,entity.families()))continue;
+            if(!excludeFamilies.isEmpty()&&!Collections.disjoint(excludeFamilies,entity.families()))continue;
             if(Double.isFinite(maxDistance)||minDistance>0){
                 // The official query uses a location origin; without one no distance filter can be applied.
-                if(optionsValue instanceof Scriptable options && ScriptableObject.getProperty(options,"location") instanceof Scriptable origin){
+                if(origin!=null){
                     double d=Math.sqrt(Math.pow(entity.x()-coord(origin,"x"),2)+Math.pow(entity.y()-coord(origin,"y"),2)+Math.pow(entity.z()-coord(origin,"z"),2));
                     if(d>maxDistance||d<minDistance)continue;
                 }
             }
-            array.put(index++,array,wrapEntity(entity));
+            if(!tags.isEmpty())continue; // Tag filters require tag metadata on non-player entities.
+            if(!excludeTags.isEmpty())continue;
+            candidates.add(entity);
         }
+        if(origin!=null&&(closest>0||farthest>0)){
+            final Scriptable center=origin;
+            candidates.sort(Comparator.comparingDouble(e->Math.pow(e.x()-coord(center,"x"),2)+Math.pow(e.y()-coord(center,"y"),2)+Math.pow(e.z()-coord(center,"z"),2)));
+            if(farthest>0)Collections.reverse(candidates);
+        }
+        int count=Math.min(candidates.size(),Math.max(0,Math.min(limit,closest>0?closest:farthest>0?farthest:limit)));
+        for(int i=0;i<count;i++)array.put(index++,array,wrapEntity(candidates.get(i)));
         return array;
+    }
+
+    private static void readStringSet(Scriptable options,String key,Set<String> target) {
+        Object value=ScriptableObject.getProperty(options,key);
+        if(value instanceof Scriptable array){
+            for(Object id:array.getIds())target.add(Context.toString(ScriptableObject.getProperty(array,String.valueOf(id))));
+        } else if(value!=Scriptable.NOT_FOUND&&value!=null) target.add(Context.toString(value));
     }
 
     private Scriptable entityById(String id) {
