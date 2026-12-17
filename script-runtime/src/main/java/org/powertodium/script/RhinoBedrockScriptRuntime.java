@@ -18,7 +18,21 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Collection<Player> players();
         void runCommand(String command);
         default void runPlayerCommand(Player player,String command){runCommand(command);}
+        default Block blockAt(String dimension,int x,int y,int z){return null;}
+        default boolean setBlockAt(String dimension,int x,int y,int z,String typeId){return false;}
+        default Collection<Entity> entities(String dimension){return List.of();}
+        default Entity spawnEntity(String dimension,String typeId,double x,double y,double z){return null;}
+        default boolean damageEntity(String id,double amount,String cause){return false;}
+        default boolean removeEntity(String id){return false;}
+        default boolean teleportPlayer(Player player,double x,double y,double z){return false;}
+        default boolean setPlayerHealth(Player player,double health){return false;}
+        default boolean givePlayerItem(Player player,String typeId,int amount){return false;}
+        default List<Item> playerInventory(Player player){return List.of();}
         void log(String level, String message);
+    }
+    public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
+    public record Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player) {}
+    public record Item(String typeId,int amount,int slot) {}
     }
     public interface Player {
         String name();
@@ -99,18 +113,19 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(world, "afterEvents", after);
         put(world, "beforeEvents", before);
         put(world, "getAllPlayers", function(args -> players()));
-        put(world, "getPlayers", function(args -> filterPlayers(players(), args.length == 0 ? null : args[0])));
-        put(world, "sendMessage", function(args -> {
-            String message = args.length == 0 ? "" : Context.toString(args[0]);
-            for (Player player : host.players()) player.sendMessage(message);
-            return Undefined.instance;
-        }));
+        put(world, "getEntity", function(args -> args.length == 0 ? null : entityById(Context.toString(args[0]))));
         put(world, "getDimension", function(args -> {
             String dimension = args.length == 0 ? "overworld" : Context.toString(args[0]);
             String id = dimension.startsWith("minecraft:") ? dimension : "minecraft:" + dimension;
             if (!Set.of("minecraft:overworld", "minecraft:nether", "minecraft:the_end").contains(id))
                 throw new IllegalArgumentException("Unknown dimension: " + dimension);
             return dimensions.computeIfAbsent(id, this::createDimension);
+        }));
+        put(world, "getPlayers", function(args -> filterPlayers(players(), args.length == 0 ? null : args[0])));
+        put(world, "sendMessage", function(args -> {
+            String message = args.length == 0 ? "" : Context.toString(args[0]);
+            for (Player player : host.players()) player.sendMessage(message);
+            return Undefined.instance;
         }));
         put(world, "getDynamicProperty", function(args -> args.length == 0 ? Undefined.instance : dynamicProperties.getOrDefault(Context.toString(args[0]), Undefined.instance)));
         put(world, "setDynamicProperty", function(args -> {
@@ -138,20 +153,114 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private Scriptable createDimension(String dimensionId) {
         Scriptable result = object();
         put(result, "id", dimensionId);
+        put(result, "heightRange", object());
         put(result, "getPlayers", function(args -> filterPlayers(players(), args.length == 0 ? null : args[0])));
-        put(result, "getEntities", function(args -> { throw new UnsupportedOperationException("Dimension.getEntities requires the live entity-query adapter"); }));
+        put(result, "getEntities", function(args -> queryEntities(dimensionId, args.length == 0 ? null : args[0])));
+        put(result, "getBlock", function(args -> {
+            if(args.length==0 || !(args[0] instanceof Scriptable location)) throw new IllegalArgumentException("getBlock requires a Vector3 location");
+            return block(dimensionId, location);
+        }));
+        put(result, "getBlockFromRay", function(args -> { throw new UnsupportedOperationException("Block ray casting is not yet connected to the collision/raycast engine"); }));
+        put(result, "spawnEntity", function(args -> {
+            if(args.length<2) throw new IllegalArgumentException("spawnEntity requires typeId and location");
+            String type=Context.toString(args[0]); Scriptable pos=(Scriptable)args[1];
+            Entity spawned=host.spawnEntity(dimensionId,type,coord(pos,"x"),coord(pos,"y"),coord(pos,"z"));
+            return spawned==null?null:wrapEntity(spawned);
+        }));
         put(result, "runCommand", function(args -> {
             if (args.length == 0) throw new IllegalArgumentException("runCommand requires a command");
-            host.runCommand(Context.toString(args[0]));
-            return commandResult();
+            host.runCommand(Context.toString(args[0])); return commandResult();
         }));
         put(result, "runCommandAsync", function(args -> {
             if (args.length == 0) throw new IllegalArgumentException("runCommandAsync requires a command");
-            host.runCommand(Context.toString(args[0]));
-            return commandResult();
+            host.runCommand(Context.toString(args[0])); return commandResult();
         }));
+        put(result, "createExplosion", function(args -> { throw new UnsupportedOperationException("Explosion simulation is not implemented by the world engine"); }));
         return result;
     }
+
+    private Scriptable block(String dimension, Scriptable location) {
+        int x=(int)Math.floor(coord(location,"x")), y=(int)Math.floor(coord(location,"y")), z=(int)Math.floor(coord(location,"z"));
+        Block data=host.blockAt(dimension,x,y,z); if(data==null)return null;
+        Scriptable block=object(); Scriptable pos=vector(x,y,z);
+        put(block,"typeId",data.typeId()); put(block,"location",pos); put(block,"isAir",data.air()); put(block,"isSolid",data.solid()); put(block,"isValid",true);
+        put(block,"permutation",blockPermutation(data.typeId()));
+        put(block,"setType",function(args -> {if(args.length==0)throw new IllegalArgumentException("setType requires a block type");return host.setBlockAt(dimension,x,y,z,Context.toString(args[0]));}));
+        put(block,"setPermutation",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable perm))throw new IllegalArgumentException("setPermutation requires a permutation");Object type=ScriptableObject.getProperty(perm,"type");Object id=type instanceof Scriptable s?ScriptableObject.getProperty(s,"id"):Scriptable.NOT_FOUND;if(id==Scriptable.NOT_FOUND)throw new IllegalArgumentException("Invalid permutation");return host.setBlockAt(dimension,x,y,z,Context.toString(id));}));
+        put(block,"getComponent",function(args -> null));
+        put(block,"getTags",function(args -> Context.getCurrentContext().newArray(scope,0)));
+        return block;
+    }
+
+    private Scriptable blockPermutation(String typeId) {
+        Scriptable type=object();put(type,"id",typeId);
+        Scriptable permutation=object();put(permutation,"type",type);put(permutation,"typeId",typeId);
+        put(permutation,"getAllStates",function(args -> object()));
+        return permutation;
+    }
+
+    private Scriptable queryEntities(String dimension,Object optionsValue) {
+        Scriptable array=Context.getCurrentContext().newArray(scope,0); int index=0;
+        String type="",name="",family=""; double maxDistance=Double.POSITIVE_INFINITY,minDistance=0;
+        if(optionsValue instanceof Scriptable options){
+            type=stringOption(options,"type");name=stringOption(options,"name");family=stringOption(options,"families");
+            maxDistance=numberOption(options,"maxDistance",Double.POSITIVE_INFINITY);minDistance=numberOption(options,"minDistance",0);
+        }
+        for(Entity entity:host.entities(dimension)){
+            if(!type.isEmpty()&&!type.equals(entity.typeId()))continue;
+            if(!name.isEmpty()&&!name.equals(entity.id()))continue;
+            if(!family.isEmpty())continue; // family filtering requires family data in the host entity record.
+            if(Double.isFinite(maxDistance)||minDistance>0){
+                // The official query uses a location origin; without one no distance filter can be applied.
+                if(optionsValue instanceof Scriptable options && ScriptableObject.getProperty(options,"location") instanceof Scriptable origin){
+                    double d=Math.sqrt(Math.pow(entity.x()-coord(origin,"x"),2)+Math.pow(entity.y()-coord(origin,"y"),2)+Math.pow(entity.z()-coord(origin,"z"),2));
+                    if(d>maxDistance||d<minDistance)continue;
+                }
+            }
+            array.put(index++,array,wrapEntity(entity));
+        }
+        return array;
+    }
+
+    private Scriptable entityById(String id) {
+        for(Entity entity:host.entities("minecraft:overworld"))if(entity.id().equals(id))return wrapEntity(entity);
+        for(Entity entity:host.entities("minecraft:nether"))if(entity.id().equals(id))return wrapEntity(entity);
+        for(Entity entity:host.entities("minecraft:the_end"))if(entity.id().equals(id))return wrapEntity(entity);
+        return null;
+    }
+
+    private Scriptable wrapEntity(Entity entity) {
+        Scriptable wrapped=object();put(wrapped,"id",entity.id());put(wrapped,"typeId",entity.typeId());put(wrapped,"isValid",true);
+        put(wrapped,"nameTag",entity.typeId());put(wrapped,"location",vector(entity.x(),entity.y(),entity.z()));
+        put(wrapped,"dimension",dimensions.computeIfAbsent("minecraft:overworld",this::createDimension));
+        put(wrapped,"getComponent",function(args -> {
+            if(args.length==0)return null;String component=Context.toString(args[0]);
+            if(component.equals("minecraft:health")||component.equals("health")){
+                Scriptable health=object();put(health,"currentValue",entity.health());put(health,"effectiveMax",entity.maxHealth());put(health,"defaultValue",entity.maxHealth());
+                put(health,"setCurrentValue",function(values -> values.length>0&&host.damageEntity(entity.id(),entity.health()-Context.toNumber(values[0]),"script")));
+                return health;
+            }
+            if(component.equals("minecraft:inventory")&&entity.player())return inventoryComponent(entity.id());
+            return null;
+        }));
+        put(wrapped,"getComponents",function(args -> {Scriptable a=Context.getCurrentContext().newArray(scope,0);Object h=ScriptableObject.getProperty(wrapped,"getComponent");return a;}));
+        put(wrapped,"getComponentGroups",function(args -> Context.getCurrentContext().newArray(scope,0)));
+        put(wrapped,"hasComponent",function(args -> args.length>0&&ScriptableObject.getProperty(wrapped,"getComponent")!=null));
+        put(wrapped,"applyDamage",function(args -> args.length>0&&host.damageEntity(entity.id(),Context.toNumber(args[0]),"entity_attack")));
+        put(wrapped,"kill",function(args -> host.damageEntity(entity.id(),entity.health()+entity.maxHealth(),"override")));
+        put(wrapped,"teleport",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable pos))return false;return host.teleportPlayer(new Player(){public String name(){return entity.id();}public String id(){return entity.id();}public void sendMessage(String m){}},coord(pos,"x"),coord(pos,"y"),coord(pos,"z"));}));
+        return wrapped;
+    }
+
+    private Scriptable inventoryComponent(String playerId) {
+        Scriptable component=object();
+        put(component,"container",object());
+        return component;
+    }
+
+    private Scriptable vector(double x,double y,double z){Scriptable v=object();put(v,"x",x);put(v,"y",y);put(v,"z",z);return v;}
+    private static double coord(Scriptable v,String key){Object n=ScriptableObject.getProperty(v,key);if(n==Scriptable.NOT_FOUND)throw new IllegalArgumentException("Vector3 missing "+key);return Context.toNumber(n);}
+
 
     private Scriptable commandResult() {
         Scriptable result = object();
