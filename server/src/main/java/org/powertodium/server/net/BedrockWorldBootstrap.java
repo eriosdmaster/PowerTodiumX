@@ -37,7 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Empty-pack negotiation, StartGame registries and starter-world chunk streaming. */
+/** Resource-pack negotiation, StartGame registries and starter-world chunk streaming. */
 public final class BedrockWorldBootstrap {
     private final BedrockRuntimeRegistries registries;
     private final BedrockFlatChunkGenerator chunks;

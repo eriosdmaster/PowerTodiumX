@@ -39,7 +39,7 @@ Resource and behavior packs (`.zip`, `.mcpack`, `.mcaddon` or unpacked pack fold
 
 The encrypted login path now continues through the early Bedrock join sequence:
 
-1. Sends ResourcePacksInfo with manifest UUID/version/size/hash metadata for loaded resource and behavior packs.
+1. Sends ResourcePacksInfo with manifest UUID/version/size metadata for loaded resource and behavior packs.
 2. Handles client pack selection, sends ResourcePackDataInfo, serves requested ResourcePackChunkData chunks, and sends separate behavior/resource stack lists.
 3. Sends StartGame configured for a survival Overworld spawn.
 4. Sends the extracted item component registry, compressed biome definitions, actor identifiers, and creative inventory.
