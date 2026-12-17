@@ -128,6 +128,8 @@ public final class PowerTodiumServer {
                 if(eventClass!=null)try{pluginManager.dispatchEvent(eventClass,payload);}catch(Exception e){LOG.log(Level.WARNING,"PHP entity event failed",e);}
             });
             pluginManager.attachEntities(entityRuntime,entityWorld);
+            ResourcePackManager resourcePackManager=new ResourcePackManager(resourcePacks,behaviorPacks,resourcePackChunkSize,requireResourcePacks);
+            pluginManager.attachResourcePacks(resourcePackManager);
             var loaded=pluginManager.load(plugins);
             LOG.info("PHP plugins enabled: "+loaded);
             BehaviorCommandDispatcher behaviorCommands=new BehaviorCommandDispatcher(gameplay,world,pluginManager::broadcastMessage);
@@ -144,7 +146,6 @@ public final class PowerTodiumServer {
             pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
             scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.syncActors();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
-            ResourcePackManager resourcePackManager=new ResourcePackManager(resourcePacks,behaviorPacks,resourcePackChunkSize,requireResourcePacks);
             ResourcePackCdnServer packCdn = resourcePackManager.cdnPort()>0 && !resourcePackManager.cdnBaseUrl().isBlank()
                     ? new ResourcePackCdnServer(resourcePackManager,resourcePackManager.cdnBind(),resourcePackManager.cdnPort()) : null;
             try(packCdn; NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld,resourcePackManager)){
