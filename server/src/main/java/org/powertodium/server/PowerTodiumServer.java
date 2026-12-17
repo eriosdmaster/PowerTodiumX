@@ -144,7 +144,9 @@ public final class PowerTodiumServer {
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
             scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.syncActors();}catch(Exception e){LOG.log(Level.WARNING,"PHP plugin tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
             ResourcePackManager resourcePackManager=new ResourcePackManager(resourcePacks,behaviorPacks,resourcePackChunkSize,requireResourcePacks);
-            try(NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld,resourcePackManager)){
+            ResourcePackCdnServer packCdn = resourcePackManager.cdnPort()>0 && !resourcePackManager.cdnBaseUrl().isBlank()
+                    ? new ResourcePackCdnServer(resourcePackManager,resourcePackManager.cdnBind(),resourcePackManager.cdnPort()) : null;
+            try(packCdn; NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld,resourcePackManager)){
                 transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
                 final var activeTransport=transport;
                 try(ServerConsole console=new ServerConsole(line->{

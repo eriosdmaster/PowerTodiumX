@@ -79,8 +79,8 @@ public final class ResourcePackManager {
         try (var input = Files.newInputStream(configFile)) { parsed = new Yaml().load(input); }
         Map<?, ?> config = parsed instanceof Map<?, ?> map ? map : Map.of();
         this.required = requiredOverride || Boolean.TRUE.equals(config.get("force_resources"));
-        this.cdnBaseUrl = String.valueOf(config.getOrDefault("cdn_url", "")).trim().replaceAll("/+$", "");
-        this.cdnBind = String.valueOf(config.getOrDefault("cdn_bind", "127.0.0.1"));
+        this.cdnBaseUrl = String.valueOf(config.containsKey("cdn_url") ? config.get("cdn_url") : "").trim().replaceAll("/+$", "");
+        this.cdnBind = String.valueOf(config.containsKey("cdn_bind") ? config.get("cdn_bind") : "127.0.0.1");
         Object port = config.get("cdn_port");
         this.cdnPort = port instanceof Number n ? n.intValue() : 0;
         if (cdnPort < 0 || cdnPort > 65535) throw new IOException("cdn_port must be 0..65535");

@@ -132,6 +132,7 @@ public final class NetherNetTransport implements AutoCloseable {
         this.playerReplicator=new BedrockPlayerReplicator(this::sendPlayerPacket);
         this.virtualContainers=new BedrockVirtualContainerManager(this::sendPlayerPacket,worldBootstrap::itemDataFor,services::clearVirtualContainer);
         this.dataDrivenUi=new DataDrivenUiManager(this::sendPlayerPacket);
+        plugins.attachResourcePacks(resourcePacks);
         plugins.attachDataDrivenUi(this.dataDrivenUi);
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
         for(var definition:plugins.customBlocks().all()){
