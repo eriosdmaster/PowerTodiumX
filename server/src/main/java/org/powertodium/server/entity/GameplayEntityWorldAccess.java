@@ -70,6 +70,12 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
         packet.setVelocity(Vector3f.from(0,0.12f,0));packet.setFromFishing(false);
         packetSink.accept(packet);
     }
+    private void refreshItemActor(ItemActor actor){
+        RemoveActorPacket remove=new RemoveActorPacket();
+        remove.setTargetActorID(actor.id.getMostSignificantBits()&Long.MAX_VALUE);
+        packetSink.accept(remove);
+        sendItemSpawn(actor);
+    }
     private void removeItemActor(ItemActor actor){
         itemActors.remove(actor.id);
         RemoveActorPacket packet=new RemoveActorPacket();
@@ -92,9 +98,10 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
                 int room=64-item.stack.count();if(room<=0)break;
                 int moved=Math.min(room,other.stack.count());
                 item.stack=new GameplayRuntime.ItemStack(item.stack.identifier(),item.stack.count()+moved,item.stack.damage());
+                refreshItemActor(item);
                 int left=other.stack.count()-moved;
                 if(left==0)removeItemActor(other);
-                else other.stack=new GameplayRuntime.ItemStack(other.stack.identifier(),left,other.stack.damage());
+                else {other.stack=new GameplayRuntime.ItemStack(other.stack.identifier(),left,other.stack.damage());refreshItemActor(other);}
             }
             for(GameplayRuntime.PlayerSession player:gameplay.onlinePlayers()){
                 var pos=player.position();
@@ -162,7 +169,7 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
     @Override public void entityLootDropped(EntityActor actor,List<org.powertodium.server.behavior.LootTableRegistry.ItemDrop> drops){
         List<Map<String,Object>> items=drops.stream().map(drop->Map.<String,Object>of("identifier",drop.identifier(),"count",drop.count())).toList();
         eventSink.accept("entity.loot",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier(),"x",actor.x(),"y",actor.y(),"z",actor.z()),"drops",items));
-        for(var drop:drops)if(drop.count()>0)spawnItemStack(new GameplayRuntime.ItemStack(drop.identifier(),Math.min(64,drop.count()),0),actor.x(),actor.y()+0.25,actor.z());
+        for(var drop:drops)if(drop.count()>0)spawnItemStack(new GameplayRuntime.ItemStack(drop.identifier(),drop.count(),0),actor.x(),actor.y()+0.25,actor.z());
     }
     @Override public void entityRemoved(EntityActor actor){
         if(actorRuntimeIds.remove(actor.id())==null)return;
