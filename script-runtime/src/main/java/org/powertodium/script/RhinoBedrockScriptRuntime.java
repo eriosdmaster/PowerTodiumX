@@ -1,0 +1,230 @@
+package org.powertodium.script;
+
+import org.mozilla.javascript.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+
+/**
+ * Sandboxed JavaScript runtime for Bedrock behavior-pack modules.
+ * Implements the core @minecraft/server world/player/system surface and deterministic tick scheduling.
+ * Java classes are never exposed to scripts; all host access is through explicit functions below.
+ */
+public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
+    public interface Host {
+        Collection<Player> players();
+        void runCommand(String command);
+        void log(String level, String message);
+    }
+    public interface Player {
+        String name();
+        String id();
+        void sendMessage(String message);
+    }
+
+    private final Host host;
+    private final Queue<Task> tasks = new ConcurrentLinkedQueue<>();
+    private final AtomicLong ids = new AtomicLong();
+    private final List<String> modules = new ArrayList<>();
+    private Context context;
+    private Scriptable scope;
+    private long tick;
+    private boolean closed;
+
+    public RhinoBedrockScriptRuntime(Host host) {
+        this.host = Objects.requireNonNull(host);
+        initialize();
+    }
+
+    private void initialize() {
+        context = Context.enter();
+        context.setOptimizationLevel(-1);
+        context.setLanguageVersion(Context.VERSION_ES6);
+        context.setClassShutter(name -> false);
+        scope = context.initSafeStandardObjects(null, true);
+        defineFunction("console.log", args -> log("INFO", join(args)));
+        defineFunction("console.warn", args -> log("WARN", join(args)));
+        defineFunction("console.error", args -> log("ERROR", join(args)));
+        Scriptable console = object();
+        put(console, "log", function(args -> log("INFO", join(args))));
+        put(console, "warn", function(args -> log("WARN", join(args))));
+        put(console, "error", function(args -> log("ERROR", join(args))));
+        put(scope, "console", console);
+        installSystem();
+        installWorld();
+        put(scope, "require", function(args -> {
+            String module = args.length == 0 ? "" : Context.toString(args[0]);
+            if ("@minecraft/server".equals(module)) return scope;
+            throw new IllegalArgumentException("Unsupported behavior-pack module: " + module);
+        }));
+    }
+
+    private void installSystem() {
+        Scriptable system = object();
+        put(system, "currentTick", 0);
+        put(system, "run", function(args -> schedule(args, 0, 0)));
+        put(system, "runTimeout", function(args -> schedule(args, number(args, 1, 1), 0)));
+        put(system, "runInterval", function(args -> schedule(args, number(args, 1, 1), Math.max(1, number(args, 1, 1)))));
+        put(system, "clearRun", function(args -> {
+            if (args.length > 0) tasks.removeIf(task -> task.id == (long) Context.toNumber(args[0]));
+            return Undefined.instance;
+        }));
+        put(scope, "system", system);
+    }
+
+    private void installWorld() {
+        Scriptable world = object();
+        Scriptable after = object();
+        Scriptable before = object();
+        Scriptable chat = signal();
+        Scriptable spawn = signal();
+        put(after, "playerSpawn", spawn);
+        put(before, "chatSend", chat);
+        put(world, "afterEvents", after);
+        put(world, "beforeEvents", before);
+        put(world, "getAllPlayers", function(args -> players()));
+        put(world, "sendMessage", function(args -> {
+            String message = args.length == 0 ? "" : Context.toString(args[0]);
+            for (Player player : host.players()) player.sendMessage(message);
+            return Undefined.instance;
+        }));
+        put(world, "getDimension", function(args -> {
+            String dimension = args.length == 0 ? "overworld" : Context.toString(args[0]);
+            Scriptable result = object();
+            put(result, "id", dimension.startsWith("minecraft:") ? dimension : "minecraft:" + dimension);
+            put(result, "runCommand", function(commandArgs -> {
+                if (commandArgs.length > 0) host.runCommand(Context.toString(commandArgs[0]));
+                return object();
+            }));
+            put(result, "runCommandAsync", function(commandArgs -> {
+                if (commandArgs.length > 0) host.runCommand(Context.toString(commandArgs[0]));
+                Scriptable promise = object(); put(promise, "then", function(a -> Undefined.instance)); return promise;
+            }));
+            return result;
+        }));
+        put(scope, "world", world);
+        put(scope, "Minecraft", object());
+    }
+
+    private Scriptable players() {
+        Scriptable array = context.newArray(scope, 0);
+        int index = 0;
+        for (Player player : host.players()) {
+            Scriptable wrapped = object();
+            put(wrapped, "name", player.name());
+            put(wrapped, "id", player.id());
+            put(wrapped, "typeId", "minecraft:player");
+            put(wrapped, "sendMessage", function(args -> {
+                player.sendMessage(args.length == 0 ? "" : Context.toString(args[0]));
+                return Undefined.instance;
+            }));
+            put(wrapped, "runCommand", function(args -> {
+                if (args.length > 0) host.runCommand(Context.toString(args[0]).replace("@s", player.name()));
+                return object();
+            }));
+            array.put(index++, array, wrapped);
+        }
+        return array;
+    }
+
+    private Scriptable signal() {
+        Scriptable signal = object();
+        List<Function> listeners = new ArrayList<>();
+        put(signal, "subscribe", function(args -> {
+            if (args.length > 0 && args[0] instanceof Function f) listeners.add(f);
+            return listeners.size();
+        }));
+        put(signal, "unsubscribe", function(args -> {
+            if (args.length > 0 && args[0] instanceof Function f) listeners.remove(f);
+            return Undefined.instance;
+        }));
+        return signal;
+    }
+
+    private Object schedule(Object[] args, int delay, int interval) {
+        if (args.length == 0 || !(args[0] instanceof Function callback))
+            throw new IllegalArgumentException("system.run requires a callback");
+        long id = ids.incrementAndGet();
+        tasks.add(new Task(id, tick + Math.max(1, delay), interval, callback));
+        return id;
+    }
+
+    @Override public void loadModule(Path entryPoint) throws Exception {
+        ensureOpen();
+        if (!Files.isRegularFile(entryPoint)) throw new IllegalArgumentException("Script entry does not exist: " + entryPoint);
+        String source = Files.readString(entryPoint);
+        if (source.length() > 2 * 1024 * 1024) throw new IllegalArgumentException("Script exceeds 2 MiB");
+        Context cx = Context.enter();
+        try {
+            cx.setOptimizationLevel(-1);
+            cx.setLanguageVersion(Context.VERSION_ES6);
+            cx.setClassShutter(name -> false);
+            Scriptable moduleScope = cx.newObject(scope);
+            moduleScope.setPrototype(scope);
+            moduleScope.setParentScope(null);
+            cx.evaluateString(moduleScope, source, entryPoint.toString(), 1, null);
+            modules.add(entryPoint.toString());
+        } finally { Context.exit(); }
+    }
+
+    @Override public void emitStartup() { log("INFO", "JavaScript behavior runtime started (" + modules.size() + " modules)"); }
+
+    @Override public void tick(long tickNumber) throws Exception {
+        ensureOpen();
+        tick = tickNumber;
+        put((Scriptable) ScriptableObject.getProperty(scope, "system"), "currentTick", tickNumber);
+        int budget = 1024;
+        List<Task> due = new ArrayList<>();
+        for (Task task : tasks) if (task.nextTick <= tickNumber && budget-- > 0) due.add(task);
+        for (Task task : due) {
+            tasks.remove(task);
+            Context cx = Context.enter();
+            try {
+                cx.setOptimizationLevel(-1);
+                task.callback.call(cx, scope, scope, Context.emptyArgs);
+            } catch (Exception e) {
+                log("ERROR", "JavaScript scheduled callback failed: " + e.getMessage());
+            } finally { Context.exit(); }
+            if (task.interval > 0) tasks.add(new Task(task.id, tickNumber + task.interval, task.interval, task.callback));
+        }
+    }
+
+    @Override public void close() {
+        closed = true;
+        tasks.clear();
+        modules.clear();
+        if (context != null) { Context.exit(); context = null; }
+    }
+
+    private Scriptable object() { return context.newObject(scope); }
+    private void defineFunction(String path, java.util.function.Function<Object[], Object> fn) {
+        String[] parts = path.split("\\.");
+        Scriptable target = scope;
+        for (int i=0;i<parts.length-1;i++) {
+            Object child = ScriptableObject.getProperty(target, parts[i]);
+            if (!(child instanceof Scriptable)) { Scriptable next = object(); put(target, parts[i], next); target = next; }
+            else target = (Scriptable) child;
+        }
+        put(target, parts[parts.length-1], function(fn));
+    }
+    private Function function(java.util.function.Function<Object[], Object> body) {
+        return new BaseFunction(scope, ScriptableObject.getFunctionPrototype(scope)) {
+            @Override public Object call(Context cx, Scriptable callScope, Scriptable thisObj, Object[] args) {
+                return body.apply(args);
+            }
+        };
+    }
+    private static void put(Scriptable target, String name, Object value) { ScriptableObject.putProperty(target, name, value); }
+    private static double number(Object[] args, int index, double fallback) {
+        return args.length > index ? Context.toNumber(args[index]) : fallback;
+    }
+    private static String join(Object[] args) {
+        return String.join(" ", Arrays.stream(args).map(Context::toString).toList());
+    }
+    private void log(String level, String message) { host.log(level, message); }
+    private void ensureOpen() { if (closed) throw new IllegalStateException("JavaScript runtime is closed"); }
+    private record Task(long id, long nextTick, int interval, Function callback) {}
+}
