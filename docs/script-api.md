@@ -15,7 +15,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - `Dimension.getPlayers()`, `getEntities()`, `getBlock()`, `spawnEntity()`, and command execution are connected to the current overworld host.
 - Block reads and writes use the authoritative `GameplayWorld`; writes are broadcast to connected clients.
 - Entity spawning, damage, removal, health reads, and entity/player tags use `EntityRuntime` and `GameplayRuntime`.
-- Behavior-entity component snapshots, active component groups, declared properties, and declared entity-event dispatch are connected to `EntityInstance` / `EntityRuntime`.
+- Behavior-entity component snapshots, active component groups, declared properties, declared entity-event dispatch, and entity/player dynamic properties are connected to `EntityInstance` / `EntityRuntime` / live player sessions.
 - Player health, teleport, inventory reads/writes, add/remove item and tag operations are connected to the live player session.
 - `Vector3` math helpers, `Direction`, `GameMode`, and `EquipmentSlot` constants are exposed.
 - Entity queries support type, name, family, tag, excluded family/tag/type, location, distance, closest/farthest and result limit filters.
@@ -28,7 +28,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 | `world` | Player enumeration, broadcast, dimension lookup, runtime-local dynamic properties, absolute/day/time counters, before/after event signal containers |
 | `Dimension` | Identifier, player/entity queries, block reads, entity spawning, command execution |
 | `Block` | Type, location, air/solid flags, permutation view, type/permutation mutation |
-| `Entity` | Identifier, type, location, health and supported data-driven components, component groups, declared property get/set, declared event dispatch, damage, kill, tag operations |
+| `Entity` | Identifier, type, location, health and supported data-driven components, component groups, declared property get/set, declared event dispatch, dynamic property get/set/list/clear, damage, kill, tag operations |
 | `Player` | Identifier, name, location, message/command, health, teleport, inventory and tag operations |
 | `Container` | 36-slot player inventory reads, writes, add/remove and contains operations |
 | `Vector3` | create, add, subtract, scale, floor, ceil, round, magnitude, distance and normalize |
@@ -48,7 +48,7 @@ This is the explicit remaining work, not an implied claim of support:
 - Complete component class parity and mutable component operations; current behavior-entity components are snapshots from the active Behavior Pack component data. Effects, full attribute mutation, equipment, navigation and full damage source parity remain outstanding.
 - Block components, block inventories, permutation state serialization, ray casts, block utilities, structure APIs, particles, explosions, weather, biome and height APIs.
 - Nether and End world adapters; current live world storage is the Overworld only.
-- Persistent typed dynamic properties; current world properties are runtime-local and reset when the script runtime restarts.
+- Persistent typed dynamic properties; world and entity/player dynamic properties currently live in runtime memory and reset when the server or script runtime restarts. Entity dynamic properties are not yet serialized into world/entity save data.
 - Container semantics still need complete Bedrock slot rules, item metadata/NBT, item components and inventory transaction validation.
 - Complete world/system events, cancellable before-events and correct event payload object wrappers. Entity data-driven event dispatch is connected, but the full official event catalog and every payload class are not yet implemented.
 - Persistent, typed dynamic properties and property definitions.
