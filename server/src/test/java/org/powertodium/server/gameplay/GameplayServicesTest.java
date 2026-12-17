@@ -65,8 +65,10 @@ class GameplayServicesTest {
         var services=new GameplayServices(game);var chest=services.createContainer(UUID.randomUUID(),9);
         game.addItem(player,new GameplayRuntime.ItemStack("minecraft:stone",5,0));
         assertTrue(services.transfer(player,chest.id(),0,0,5,0));
-        assertTrue(services.swapPlayerContainerSlots(player,chest.id(),1,0,1));
-        assertEquals("minecraft:stone",game.player(player).inventory().get(1).identifier());
+        game.addItem(player,new GameplayRuntime.ItemStack("minecraft:dirt",2,0));
+        assertTrue(services.swapPlayerContainerSlots(player,chest.id(),0,0,1));
+        assertEquals("minecraft:stone",game.player(player).inventory().get(0).identifier());
+        assertEquals("minecraft:dirt",chest.get(0).identifier());
         assertTrue(services.removeFromContainer(chest.id(),0,1,2));
         assertFalse(services.removeFromContainer(chest.id(),0,1,2));
     }
