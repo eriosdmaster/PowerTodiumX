@@ -210,7 +210,7 @@ Behavior Pack trade tables under `trading/` or `trading_tables/` are loaded into
 ```php
 use pocketmine\entity\VillagerTradeAPI;
 
-VillagerTradeAPI::open($player, $villagerUuid, "trading/farmer", 0);
+VillagerTradeAPI::open($player, $villagerUuid, "PowerTodiumDemo:farmer", 0);
 $offers = VillagerTradeAPI::getOffers($player);
 $success = VillagerTradeAPI::execute($player, $villagerUuid, 0);
 VillagerTradeAPI::close($player);
