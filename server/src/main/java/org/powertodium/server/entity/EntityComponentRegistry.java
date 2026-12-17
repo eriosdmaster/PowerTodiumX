@@ -58,7 +58,7 @@ public final class EntityComponentRegistry {
         registerStateOnly("minecraft:can_climb");registerStateOnly("minecraft:can_fly");registerStateOnly("minecraft:can_swim");
         registerStateOnly("minecraft:pushable");registerStateOnly("minecraft:fire_immune");registerStateOnly("minecraft:nameable");
         registerStateOnly("minecraft:despawn");registerStateOnly("minecraft:persistent");registerStateOnly("minecraft:damage_sensor");
-        registerStateOnly("minecraft:environment_sensor");registerStateOnly("minecraft:interact");registerStateOnly("minecraft:rideable");
+        register("minecraft:environment_sensor",(entity,value)->entity.setBuiltInValue("minecraft:environment_sensor",value));registerStateOnly("minecraft:interact");registerStateOnly("minecraft:rideable");
         registerStateOnly("minecraft:loot");registerStateOnly("minecraft:experience_reward");register("minecraft:timer",(entity,value)->entity.setBuiltInValue("minecraft:timer",value));
         register("minecraft:ageable",(entity,value)->entity.setBuiltInValue("minecraft:ageable",value));registerStateOnly("minecraft:breathable");registerStateOnly("minecraft:equipment");
         registerStateOnly("minecraft:equippable");registerStateOnly("minecraft:leashable");registerStateOnly("minecraft:inventory");
