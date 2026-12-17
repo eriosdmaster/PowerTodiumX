@@ -15,7 +15,7 @@ class MolangExpressionTest {
     @Test void evaluatesExpandedMolangMathFunctions(){
         assertEquals(8.0,MolangExpression.evaluate("math.pow(2, 3)",Map.of()),0.0001);
         assertEquals(0.5,MolangExpression.evaluate("math.lerp(0, 1, 0.5)",Map.of()),0.0001);
-        assertEquals(1.0,MolangExpression.evaluate("math.hermite_blend(0.5)",Map.of()),0.0001);
+        assertEquals(0.5,MolangExpression.evaluate("math.hermite_blend(0.5)",Map.of()),0.0001);
         assertEquals(3.0,MolangExpression.evaluate("2 ^ 3 % 5",Map.of()),0.0001);
         assertEquals(Math.PI,MolangExpression.evaluate("math.pi",Map.of()),0.0001);
     }
