@@ -45,17 +45,23 @@ public final class ResourcePackManager {
         }
     }
 
-    public ResourcePackManager(Path directory) throws IOException { this(directory, DEFAULT_CHUNK_SIZE, false); }
-
-    public ResourcePackManager(Path directory, int chunkSize, boolean required) throws IOException {
+    public ResourcePackManager(Path directory) throws IOException { this(directory, null, DEFAULT_CHUNK_SIZE, false); }
+    public ResourcePackManager(Path directory, int chunkSize, boolean required) throws IOException { this(directory, null, chunkSize, required); }
+    public ResourcePackManager(Path resourceDirectory, Path behaviorDirectory, int chunkSize, boolean required) throws IOException {
         if (chunkSize < 1024 || chunkSize > 1024 * 1024) throw new IllegalArgumentException("Resource-pack chunk size must be 1 KiB..1 MiB");
         this.chunkSize = chunkSize;
         this.required = required;
+        loadDirectory(resourceDirectory);
+        if (behaviorDirectory != null && !behaviorDirectory.toAbsolutePath().normalize().equals(resourceDirectory.toAbsolutePath().normalize()))
+            loadDirectory(behaviorDirectory);
+        LOG.info("Resource packs loaded: resource=" + resourcePacks.size() + ", behavior=" + behaviorPacks.size()
+                + ", chunkSize=" + chunkSize + ", required=" + required);
+    }
+
+    private void loadDirectory(Path directory) throws IOException {
         Files.createDirectories(directory);
         List<Path> files;
-        try (var stream = Files.list(directory)) {
-            files = stream.sorted().toList();
-        }
+        try (var stream = Files.list(directory)) { files = stream.sorted().toList(); }
         for (Path path : files) {
             String filename = path.getFileName().toString().toLowerCase(Locale.ROOT);
             if (Files.isDirectory(path)) {
@@ -66,8 +72,6 @@ public final class ResourcePackManager {
                 loadMcAddon(Files.readAllBytes(path), path.getFileName().toString());
             }
         }
-        LOG.info("Resource packs loaded: resource=" + resourcePacks.size() + ", behavior=" + behaviorPacks.size()
-                + ", chunkSize=" + chunkSize + ", required=" + required);
     }
 
     private void loadMcAddon(byte[] archive, String source) {
