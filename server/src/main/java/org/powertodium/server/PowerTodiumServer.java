@@ -181,16 +181,16 @@ public final class PowerTodiumServer {
                             java.util.List<RhinoBedrockScriptRuntime.Entity> result=new java.util.ArrayList<>();
                             for(var player:gameplay.onlinePlayers()) {
                                 var pos=player.position();
-                                result.add(new RhinoBedrockScriptRuntime.Entity(player.id().toString(),"minecraft:player",pos.x(),pos.y(),pos.z(),player.health(),20,true));
+                                result.add(new RhinoBedrockScriptRuntime.Entity(player.id().toString(),"minecraft:player",pos.x(),pos.y(),pos.z(),player.health(),20,true,java.util.List.of(),new java.util.ArrayList<>(player.tags())));
                             }
                             for(var actor:entityRuntime.entities())
-                                result.add(new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,actor.instance().families()));
+                                result.add(new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,actor.instance().families(),new java.util.ArrayList<>(actor.tags())));
                             return result;
                         }
                         @Override public RhinoBedrockScriptRuntime.Entity spawnEntity(String dimension,String typeId,double x,double y,double z) {
                             if(!"minecraft:overworld".equals(dimension)) return null;
                             var actor=entityRuntime.spawn(typeId,x,y,z,entityWorld);
-                            return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,actor.instance().families());
+                            return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,actor.instance().families(),new java.util.ArrayList<>(actor.tags()));
                         }
                         @Override public boolean damageEntity(String id,double amount,String cause) {
                             try {
@@ -222,6 +222,27 @@ public final class PowerTodiumServer {
                         @Override public boolean removePlayerItem(RhinoBedrockScriptRuntime.Player player,String typeId,int amount) {
                             try { return gameplay.removeItem(java.util.UUID.fromString(player.id()),typeId,amount); }
                             catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public java.util.List<String> entityTags(String id) {
+                            try {
+                                var uuid=java.util.UUID.fromString(id);
+                                var player=gameplay.player(uuid);if(player!=null)return new java.util.ArrayList<>(player.tags());
+                                var actor=entityRuntime.entity(uuid);return actor==null?java.util.List.of():new java.util.ArrayList<>(actor.tags());
+                            } catch(IllegalArgumentException ignored) { return java.util.List.of(); }
+                        }
+                        @Override public boolean addEntityTag(String id,String tag) {
+                            try {
+                                var uuid=java.util.UUID.fromString(id);
+                                var player=gameplay.player(uuid);if(player!=null)return player.addTag(tag);
+                                var actor=entityRuntime.entity(uuid);return actor!=null&&actor.addTag(tag);
+                            } catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public boolean removeEntityTag(String id,String tag) {
+                            try {
+                                var uuid=java.util.UUID.fromString(id);
+                                var player=gameplay.player(uuid);if(player!=null)return player.removeTag(tag);
+                                var actor=entityRuntime.entity(uuid);return actor!=null&&actor.removeTag(tag);
+                            } catch(IllegalArgumentException ignored) { return false; }
                         }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
                             try {
