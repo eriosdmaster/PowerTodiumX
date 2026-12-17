@@ -110,7 +110,7 @@ public final class BedrockWorldBootstrap {
         packet.setPlayerPropertyData(NbtMap.EMPTY);packet.setServerBlockTypeRegistryChecksum(0);
         packet.setWorldTemplateID(new UUID(0,0));packet.setServerEnabledClientSideGeneration(false);
         packet.setBlockNetworkIdsAreHashes(true);packet.setTickDeathSystemsEnabled(false);
-        packet.setServerTelemetryData(new ServerTelemetryData());packet.setBlockPalette(blockPalette)
+        packet.setServerTelemetryData(new ServerTelemetryData());packet.setBlockPalette(blockPalette);
         List<NbtMap> properties=registries.blockDefinitions().getList("properties",NbtType.COMPOUND);
         if(properties!=null)for(NbtMap property:properties)
             packet.getBlockProperties().add(new ServerBlockProperty(property.getString("name"),property.getCompound("properties")));
