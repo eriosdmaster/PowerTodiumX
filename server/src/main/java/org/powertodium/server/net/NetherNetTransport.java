@@ -284,6 +284,8 @@ public final class NetherNetTransport implements AutoCloseable {
         catch(Exception e){LOG.log(Level.WARNING,"Could not send player replication packet to "+playerId,e);}
     }
 
+    public void setBehaviorCommands(BehaviorCommandDispatcher dispatcher){this.behaviorCommands=dispatcher;}
+
     public void bind(InetSocketAddress address,String name,int maxPlayers,Path identityPem)throws Exception{
         OperatorIdentity identity=OperatorIdentity.fromPemOrCreate(identityPem.toFile(),"PowerTodiumX");
         PongData status=new PongData.Builder().setServerName(name)
