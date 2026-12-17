@@ -197,7 +197,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
     private Object vector3Cross(Object[] args) {
         Scriptable a=requireVector(args,0),b=requireVector(args,1);
-        return vector(coord(a,"y")*coord(b,"z")-coord(a,"z")*coord(b,"y"),coord(a,"z")*coord(b,"x")-coord(a,"x")*coord(b,"z),coord(a,"x")*coord(b,"y")-coord(a,"y")*coord(b,"x"));
+        return vector(coord(a,"y")*coord(b,"z")-coord(a,"z")*coord(b,"y"),coord(a,"z")*coord(b,"x")-coord(a,"x")*coord(b,"z"),coord(a,"x")*coord(b,"y")-coord(a,"y")*coord(b,"x"));
     }
     private boolean vector3Equals(Object[] args) {
         Scriptable a=requireVector(args,0),b=requireVector(args,1);
