@@ -41,6 +41,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean setEntityDynamicProperty(String id,String propertyId,Object value){return false;}
         default List<String> entityDynamicPropertyIds(String id){return List.of();}
         default void clearEntityDynamicProperties(String id){}
+        default Object worldDynamicProperty(String propertyId){return null;}
+        default boolean setWorldDynamicProperty(String propertyId,Object value){return false;}
+        default List<String> worldDynamicPropertyIds(){return List.of();}
+        default void clearWorldDynamicProperties(){}
         void log(String level, String message);
     }
     public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
@@ -323,7 +327,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }));
         put(world, "getDynamicProperty", function(args -> {
             if(args.length==0)return Undefined.instance;
-            Object value=dynamicProperties.get(Context.toString(args[0]));
+            String key=Context.toString(args[0]);Object value=host.worldDynamicProperty(key);
+            if(value==null)value=dynamicProperties.get(key);
             if(value instanceof Map<?,?> map)return vector(((Number)map.get("x")).doubleValue(),((Number)map.get("y")).doubleValue(),((Number)map.get("z")).doubleValue());
             return value==null?Undefined.instance:value;
         }));
@@ -331,20 +336,21 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if (args.length < 2) throw new IllegalArgumentException("setDynamicProperty requires an identifier and value");
             String key = Context.toString(args[0]);
             Object value = args[1];
-            if(value instanceof Scriptable vectorValue) {
-                double x=coord(vectorValue,"x"),y=coord(vectorValue,"y"),z=coord(vectorValue,"z");
-                dynamicProperties.put(key,Map.of("x",x,"y",y,"z",z));
-            } else if (!(value instanceof String || value instanceof Number || value instanceof Boolean || value == null || value == Undefined.instance))
-                throw new IllegalArgumentException("Dynamic property value must be a string, number, boolean, Vector3 or undefined");
-            else if (value == null || value == Undefined.instance) dynamicProperties.remove(key); else dynamicProperties.put(key, value);
+            Object stored=toJavaValue(value);
+            if(!host.setWorldDynamicProperty(key,stored)){
+                if(stored==null)dynamicProperties.remove(key);
+                else if(stored instanceof String||stored instanceof Number||stored instanceof Boolean||stored instanceof Map<?,?>)dynamicProperties.put(key,stored);
+                else throw new IllegalArgumentException("Dynamic property value must be a string, number, boolean, Vector3 or undefined");
+            }
             return Undefined.instance;
         }));
         put(world, "getDynamicPropertyIds", function(args -> {
-            Scriptable ids = Context.getCurrentContext().newArray(scope, dynamicProperties.size()); int i = 0;
-            for (String key : dynamicProperties.keySet()) ids.put(i++, ids, key);
+            LinkedHashSet<String> all=new LinkedHashSet<>(host.worldDynamicPropertyIds());all.addAll(dynamicProperties.keySet());
+            Scriptable ids = Context.getCurrentContext().newArray(scope, all.size()); int i = 0;
+            for (String key : all) ids.put(i++, ids, key);
             return ids;
         }));
-        put(world, "clearDynamicProperties", function(args -> { dynamicProperties.clear(); return Undefined.instance; }));
+        put(world, "clearDynamicProperties", function(args -> { dynamicProperties.clear();host.clearWorldDynamicProperties();return Undefined.instance; }));
         put(world, "getAbsoluteTime", function(args -> worldClocks.get("minecraft:overworld").time));
         put(world, "setAbsoluteTime", function(args -> {
             if(args.length==0)throw new IllegalArgumentException("setAbsoluteTime requires a tick value");
@@ -366,9 +372,11 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(args.length==0||!(args[0] instanceof Scriptable values))throw new IllegalArgumentException("setDynamicProperties requires an object");
             for(Object id:values.getIds()){
                 String key=String.valueOf(id);Object value=ScriptableObject.getProperty(values,key);
-                if(value instanceof Scriptable vectorValue)dynamicProperties.put(key,Map.of("x",coord(vectorValue,"x"),"y",coord(vectorValue,"y"),"z",coord(vectorValue,"z")));
-                else if(value instanceof String||value instanceof Number||value instanceof Boolean)dynamicProperties.put(key,value);
-                else throw new IllegalArgumentException("Unsupported dynamic property value for "+key);
+                Object stored=toJavaValue(value);
+                if(!host.setWorldDynamicProperty(key,stored)){
+                    if(stored instanceof String||stored instanceof Number||stored instanceof Boolean||stored instanceof Map<?,?>)dynamicProperties.put(key,stored);
+                    else throw new IllegalArgumentException("Unsupported dynamic property value for "+key);
+                }
             }
             return Undefined.instance;
         }));
