@@ -54,14 +54,7 @@ public final class BedrockWorldBootstrap {
         List<NbtMap> palette=new ArrayList<>(registries.blockPalette());
         int blockVersion=palette.isEmpty()?0:palette.get(0).getInt("version");
         for(CustomBlockDefinition definition:customBlocks.all()){
-            NbtMap states=NbtMap.EMPTY;
-            if(!definition.states().isEmpty()){
-                var builder=NbtMap.builder();
-                definition.states().forEach(builder::putString);
-                states=builder.build();
-            }
-            palette.add(NbtMap.builder().putString("name",definition.identifier())
-                    .putCompound("states",states).putInt("version",blockVersion).build());
+            palette.add(CustomBlockNbt.createState(definition,blockVersion));
         }
         this.blockPalette=new org.cloudburstmc.nbt.NbtList<>(NbtType.COMPOUND,palette);
         this.chunks=new BedrockFlatChunkGenerator(registries,customBlocks.all());

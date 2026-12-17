@@ -40,14 +40,7 @@ public final class BedrockFlatChunkGenerator {
             hashes.putIfAbsent(name,hashBlockState(state));
         }
         for(CustomBlockDefinition definition:customBlocks){
-            NbtMap states=NbtMap.EMPTY;
-            if(!definition.states().isEmpty()){
-                var builder=NbtMap.builder();
-                definition.states().forEach(builder::putString);
-                states=builder.build();
-            }
-            NbtMap state=NbtMap.builder().putString("name",definition.identifier()).putCompound("states",states)
-                    .putInt("version",registries.blockPalette().get(0).getInt("version")).build();
+            NbtMap state=CustomBlockNbt.createState(definition,registries.blockPalette().get(0).getInt("version"));
             hashes.put(definition.identifier(),hashBlockState(state));
         }
         stateHashes=Map.copyOf(hashes);

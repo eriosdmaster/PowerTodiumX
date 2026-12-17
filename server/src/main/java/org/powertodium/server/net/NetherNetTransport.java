@@ -120,14 +120,7 @@ public final class NetherNetTransport implements AutoCloseable {
         this.virtualContainers=new BedrockVirtualContainerManager(this::sendPlayerPacket,worldBootstrap::itemDataFor,services::clearVirtualContainer);
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
         for(var definition:plugins.customBlocks().all()){
-            NbtMap states=NbtMap.EMPTY;
-            if(!definition.states().isEmpty()){
-                var builder=NbtMap.builder();
-                definition.states().forEach(builder::putString);
-                states=builder.build();
-            }
-            NbtMap state=NbtMap.builder().putString("name",definition.identifier()).putCompound("states",states)
-                    .putInt("version",registries.blockPalette().get(0).getInt("version")).build();
+            NbtMap state=CustomBlockNbt.createState(definition,registries.blockPalette().get(0).getInt("version"));
             blockRuntimeIds.put(definition.identifier(),BedrockFlatChunkGenerator.hashBlockState(state));
         }
         this.services.setVirtualContainerSink(new GameplayServices.VirtualContainerSink(){
