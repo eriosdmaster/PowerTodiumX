@@ -12,7 +12,7 @@ import org.cloudburstmc.protocol.bedrock.data.payload.list.PlayerListRemoveEntry
 import org.cloudburstmc.protocol.bedrock.data.payload.attribute.AttributeData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.*;
-import org.cloudburstmc.protocol.bedrock.data.PositionMode;
+import org.cloudburstmc.protocol.bedrock.data.payload.move.PositionMode;
 import org.powertodium.server.auth.BedrockLegacyChainAuthenticator;
 import org.powertodium.server.gameplay.GameplayRuntime;
 
