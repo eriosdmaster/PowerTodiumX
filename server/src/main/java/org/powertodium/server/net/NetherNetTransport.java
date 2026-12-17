@@ -60,6 +60,7 @@ import org.powertodium.protocol.LoginPacketDecoder;
 import org.powertodium.server.auth.BedrockEncryptionSession;
 import org.powertodium.server.auth.BedrockLegacyChainAuthenticator;
 import org.powertodium.server.gameplay.BedrockGameplayPacketAdapter;
+import org.powertodium.server.gameplay.BedrockItemStackRequestHandler;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayServices;
@@ -254,9 +255,17 @@ public final class NetherNetTransport implements AutoCloseable {
                             private BedrockLegacyChainAuthenticator.AuthenticatedIdentity player;
                             private UUID sessionId;
                             private BedrockGameplayPacketAdapter gameplayPackets;
+                            private BedrockItemStackRequestHandler itemStackRequests;
                             private final org.powertodium.protocol.BedrockPacketDispatcher packetDispatcher =
                                     new org.powertodium.protocol.BedrockPacketDispatcher(packet -> {
                                         if(packet instanceof ModalFormResponsePacket response){handleFormResponse(response);return;}
+                                        // ItemStackRequest has its own transactional processor and response
+                                        // packet. Route it before the generic movement/block adapter so the
+                                        // client's inventory UI receives authoritative SUCCESS/ERROR results.
+                                        if(packet instanceof ItemStackRequestPacket request){
+                                            if(itemStackRequests!=null)itemStackRequests.handle(request);
+                                            return;
+                                        }
                                         if(gameplayPackets!=null&&gameplayPackets.handle(packet))return;
                                         LOG.fine("Decoded packet not yet handled: "+packet.getClass().getSimpleName());
                                     });
@@ -349,6 +358,8 @@ public final class NetherNetTransport implements AutoCloseable {
                                 if(session==null){sessionId=null;return;}
                                 playerChannels.put(sessionId,ctx);
                                 gameplay.syncInventory(sessionId);gameplay.syncPlayerState(sessionId);
+                                itemStackRequests=new BedrockItemStackRequestHandler(
+                                        gameplay,services,sessionId,response->sendPlayerPacket(sessionId,response));
                                 gameplayPackets=new BedrockGameplayPacketAdapter(gameplay,sessionId,(name,command)->{
                                     try{
                                         String[] parts=command.replaceFirst("^/","").split("\\s+");
