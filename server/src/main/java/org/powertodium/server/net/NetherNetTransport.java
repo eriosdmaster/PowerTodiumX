@@ -128,6 +128,7 @@ public final class NetherNetTransport implements AutoCloseable {
                               ResourcePackManager resourcePacks)throws Exception{
         this.resourcePacks=resourcePacks;
         this.worldBootstrap=new BedrockWorldBootstrap(registries,world,plugins.customItems(),plugins.customBlocks(),resourcePacks);
+        this.entityWorld.setItemDataFactory(stack->this.worldBootstrap.itemDataFor(stack,0));
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
         this.playerReplicator=new BedrockPlayerReplicator(this::sendPlayerPacket);
         this.virtualContainers=new BedrockVirtualContainerManager(this::sendPlayerPacket,worldBootstrap::itemDataFor,services::clearVirtualContainer);

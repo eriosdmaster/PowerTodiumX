@@ -4,6 +4,9 @@ import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.actor.MoveActorAbsoluteData;
 import org.cloudburstmc.protocol.bedrock.packet.AddActorPacket;
+import org.cloudburstmc.protocol.bedrock.packet.AddItemActorPacket;
+import org.cloudburstmc.protocol.bedrock.packet.TakeItemActorPacket;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MoveActorAbsolutePacket;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveActorPacket;
@@ -12,6 +15,7 @@ import org.powertodium.server.gameplay.GameplayWorld;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /** Bridges behavior-pack AI simulation to world state and Bedrock actor packets. */
 public final class GameplayEntityWorldAccess implements EntityWorldAccess {
@@ -20,6 +24,21 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
     private final EntityRuntime entities;
     private final AtomicLong runtimeIds=new AtomicLong(10_000);
     private final Map<UUID,Long> actorRuntimeIds=new HashMap<>();
+    private final Map<UUID,ItemActor> itemActors=new LinkedHashMap<>();
+    private volatile Function<GameplayRuntime.ItemStack,ItemData> itemDataFactory;
+    private long itemTick;
+    private static final double ITEM_PICKUP_RADIUS=1.35;
+    private static final double ITEM_MERGE_RADIUS=0.75;
+    private static final class ItemActor {
+        final UUID id=UUID.randomUUID();
+        final long runtimeId;
+        GameplayRuntime.ItemStack stack;
+        double x,y,z,vy;
+        int age;
+        ItemActor(long runtimeId,GameplayRuntime.ItemStack stack,double x,double y,double z){
+            this.runtimeId=runtimeId;this.stack=stack;this.x=x;this.y=y;this.z=z;
+        }
+    }
     private volatile Consumer<BedrockPacket> packetSink=packet->{};
     private volatile java.util.function.BiConsumer<String,Map<String,Object>> eventSink=(event,data)->{};
     public GameplayEntityWorldAccess(GameplayWorld world,GameplayRuntime gameplay,EntityRuntime entities){
@@ -27,6 +46,82 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
     }
     public void setPacketSink(Consumer<BedrockPacket> sink){packetSink=sink==null?packet->{}:sink;}
     public void setEventSink(java.util.function.BiConsumer<String,Map<String,Object>> sink){eventSink=sink==null?(event,data)->{}:sink;}
+    public void setItemDataFactory(Function<GameplayRuntime.ItemStack,ItemData> factory){itemDataFactory=factory;}
+    public synchronized int spawnItemStack(GameplayRuntime.ItemStack stack,double x,double y,double z){
+        Objects.requireNonNull(stack);
+        int remaining=stack.count(),spawned=0;
+        while(remaining>0){
+            int amount=Math.min(64,remaining);
+            GameplayRuntime.ItemStack part=new GameplayRuntime.ItemStack(stack.identifier(),amount,stack.damage());
+            ItemActor actor=new ItemActor(runtimeIds.incrementAndGet(),part,x,y,z);
+            itemActors.put(actor.id,actor);sendItemSpawn(actor);remaining-=amount;spawned++;
+        }
+        return spawned;
+    }
+    private void sendItemSpawn(ItemActor actor){
+        Function<GameplayRuntime.ItemStack,ItemData> factory=itemDataFactory;
+        if(factory==null)return;
+        ItemData item=factory.apply(actor.stack);
+        if(item==null)return;
+        AddItemActorPacket packet=new AddItemActorPacket();
+        packet.setTargetActorID(actor.id.getMostSignificantBits()&Long.MAX_VALUE);
+        packet.setTargetRuntimeID(actor.runtimeId);packet.setItem(item);
+        packet.setPosition(Vector3f.from((float)actor.x,(float)actor.y,(float)actor.z));
+        packet.setVelocity(Vector3f.from(0,0.12f,0));packet.setFromFishing(false);
+        packetSink.accept(packet);
+    }
+    private void removeItemActor(ItemActor actor){
+        itemActors.remove(actor.id);
+        RemoveActorPacket packet=new RemoveActorPacket();
+        packet.setTargetActorID(actor.id.getMostSignificantBits()&Long.MAX_VALUE);
+        packetSink.accept(packet);
+    }
+    public synchronized void tickItemActors(){
+        itemTick++;
+        List<ItemActor> snapshot=new ArrayList<>(itemActors.values());
+        for(ItemActor item:snapshot){
+            if(!itemActors.containsKey(item.id))continue;
+            if(++item.age>=6000){removeItemActor(item);continue;}
+            item.vy=Math.max(-0.32,item.vy-0.04);
+            double nextY=item.y+item.vy;
+            if(isPassable((int)Math.floor(item.x),(int)Math.floor(nextY-0.1),(int)Math.floor(item.z)))item.y=nextY;
+            else item.vy=0;
+            for(ItemActor other:new ArrayList<>(itemActors.values())){
+                if(other==item||!itemActors.containsKey(other.id))continue;
+                if(!sameItem(item.stack,other.stack)||distanceSquared(item.x,item.y,item.z,other.x,other.y,other.z)>ITEM_MERGE_RADIUS*ITEM_MERGE_RADIUS)continue;
+                int room=64-item.stack.count();if(room<=0)break;
+                int moved=Math.min(room,other.stack.count());
+                item.stack=new GameplayRuntime.ItemStack(item.stack.identifier(),item.stack.count()+moved,item.stack.damage());
+                int left=other.stack.count()-moved;
+                if(left==0)removeItemActor(other);
+                else other.stack=new GameplayRuntime.ItemStack(other.stack.identifier(),left,other.stack.damage());
+            }
+            for(GameplayRuntime.PlayerSession player:gameplay.onlinePlayers()){
+                var pos=player.position();
+                if(distanceSquared(item.x,item.y,item.z,pos.x(),pos.y()+0.8,pos.z())>ITEM_PICKUP_RADIUS*ITEM_PICKUP_RADIUS)continue;
+                if(!gameplay.addItem(player.id(),item.stack))continue;
+                TakeItemActorPacket take=new TakeItemActorPacket();
+                take.setItemRuntimeID(item.runtimeId);take.setActorRuntimeID(1L);packetSink.accept(take);
+                itemActors.remove(item.id);
+                eventSink.accept("item.pickup",Map.of("player",player.name(),"item",item.stack.identifier(),"count",item.stack.count()));
+                break;
+            }
+            if(itemActors.containsKey(item.id)&&itemTick%2==0)syncItemActor(item);
+        }
+    }
+    private void syncItemActor(ItemActor item){
+        MoveActorAbsoluteData move=new MoveActorAbsoluteData();
+        move.setActorRuntimeID(item.runtimeId);move.setPos(Vector3f.from((float)item.x,(float)item.y,(float)item.z));
+        move.setRotation(Vector3f.ZERO);move.setOnGround(true);move.setTeleported(false);move.setForceMove(false);
+        MoveActorAbsolutePacket packet=new MoveActorAbsolutePacket();packet.setMoveData(move);packetSink.accept(packet);
+    }
+    private static boolean sameItem(GameplayRuntime.ItemStack a,GameplayRuntime.ItemStack b){
+        return a.identifier().equals(b.identifier())&&a.damage()==b.damage();
+    }
+    private static double distanceSquared(double ax,double ay,double az,double bx,double by,double bz){
+        double dx=ax-bx,dy=ay-by,dz=az-bz;return dx*dx+dy*dy+dz*dz;
+    }
+    public synchronized int itemActorCount(){return itemActors.size();}
     @Override public boolean isPassable(int x,int y,int z){
         if(!world.isChunkLoaded(x>>4,z>>4)||!world.isInsideBuildHeight(y))return false;
         return !world.isSolid(new GameplayRuntime.BlockPosition(x,y,z));
@@ -67,6 +162,7 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
     @Override public void entityLootDropped(EntityActor actor,List<org.powertodium.server.behavior.LootTableRegistry.ItemDrop> drops){
         List<Map<String,Object>> items=drops.stream().map(drop->Map.<String,Object>of("identifier",drop.identifier(),"count",drop.count())).toList();
         eventSink.accept("entity.loot",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier(),"x",actor.x(),"y",actor.y(),"z",actor.z()),"drops",items));
+        for(var drop:drops)if(drop.count()>0)spawnItemStack(new GameplayRuntime.ItemStack(drop.identifier(),Math.min(64,drop.count()),0),actor.x(),actor.y()+0.25,actor.z());
     }
     @Override public void entityRemoved(EntityActor actor){
         if(actorRuntimeIds.remove(actor.id())==null)return;
