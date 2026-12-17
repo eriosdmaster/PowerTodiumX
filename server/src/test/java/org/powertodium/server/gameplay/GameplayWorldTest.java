@@ -86,6 +86,26 @@ class GameplayWorldTest {
             assertNull(loaded.worldClockState("minigame:round"));
         }
     }
+    @Test void playerDynamicPropertiesPersistAcrossRestart()throws Exception{
+        var file=Files.createTempDirectory("powertodium-player-properties").resolve("world.dat");
+        var playerId=java.util.UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+        try(var world=new GameplayWorld(file)){
+            assertTrue(world.setPlayerDynamicProperty(playerId,"test:coins",250));
+            assertTrue(world.setPlayerDynamicProperty(playerId,"test:vip",true));
+            assertTrue(world.setPlayerDynamicProperty(playerId,"test:home",java.util.Map.of("x",10.0,"y",75.0,"z",2.0)));
+            world.save();
+        }
+        try(var loaded=new GameplayWorld(file)){
+            assertEquals(250.0,loaded.playerDynamicProperty(playerId,"test:coins"));
+            assertEquals(true,loaded.playerDynamicProperty(playerId,"test:vip"));
+            assertEquals(java.util.Map.of("x",10.0,"y",75.0,"z",2.0),loaded.playerDynamicProperty(playerId,"test:home"));
+            assertEquals(3,loaded.playerDynamicPropertyIds(playerId).size());
+            assertTrue(loaded.setPlayerDynamicProperty(playerId,"test:coins",null));
+            assertFalse(loaded.playerDynamicPropertyIds(playerId).contains("test:coins"));
+            loaded.clearPlayerDynamicProperties(playerId);
+            assertTrue(loaded.playerDynamicPropertyIds(playerId).isEmpty());
+        }
+    }
     @Test void blockChangesPersistAcrossRestart()throws Exception{
         var file=Files.createTempDirectory("powertodium-world").resolve("world.dat");
         var pos=new GameplayRuntime.BlockPosition(4,70,-2);
