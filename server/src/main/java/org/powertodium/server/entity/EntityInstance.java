@@ -58,6 +58,7 @@ public final class EntityInstance {
     public double health() { return attributes.getOrDefault("minecraft:health", maxHealth); }
     public double maxHealth() { return maxHealth; }
     public double scale() { return scale; }
+    public boolean fireImmune() { return activeComponents.containsKey("minecraft:fire_immune"); }
     public double collisionWidth() { return collisionWidth; }
     public double collisionHeight() { return collisionHeight; }
     public boolean hasGravity() { return hasGravity; }
