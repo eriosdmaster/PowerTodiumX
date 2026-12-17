@@ -161,6 +161,10 @@ public final class BedrockItemStackRequestHandler {
         if(name.equals("VIRTUAL_CONTAINER"))return services==null?null:services.virtualContainerForPlayer(playerId);
         return services==null?null:services.containerForWindow(playerId,windowId(slot));
     }
+    private static boolean sameWindow(ItemStackRequestSlotInfo a,ItemStackRequestSlotInfo b){
+        return a.getFullContainerName().getContainerName()==b.getFullContainerName().getContainerName()
+                &&Objects.equals(a.getFullContainerName().getDynamicID(),b.getFullContainerName().getDynamicID());
+    }
     private static boolean isWindow(ItemStackRequestSlotInfo slot){
         String name=slot.getFullContainerName().getContainerName().name();
         return name.equals("LEVEL_ENTITY_CONTAINER")||name.equals("CONTAINER")||name.equals("VIRTUAL_CONTAINER");
@@ -176,10 +180,10 @@ public final class BedrockItemStackRequestHandler {
         return new ItemStackResponseContainerInfo(full.getContainerName(),List.of(info),full);
     }
     private static boolean validPlayerStack(ItemStackRequestSlotInfo slot,GameplayRuntime.PlayerSession player,int index){
-        return slot.getStackNetworkId()!=null&&slot.getStackNetworkId().getID()==player.inventoryNetId(index);
+        return slot.getStackNetworkId()==player.inventoryNetId(index);
     }
     private static boolean validContainerStack(ItemStackRequestSlotInfo slot,GameplayServices.Container container,int index){
-        return slot.getStackNetworkId()!=null&&slot.getStackNetworkId().getID()==container.networkId(index);
+        return slot.getStackNetworkId()==container.networkId(index);
     }
     private static boolean sameItem(GameplayRuntime.ItemStack a,GameplayRuntime.ItemStack b){
         return a.identifier().equals(b.identifier())&&a.damage()==b.damage();
