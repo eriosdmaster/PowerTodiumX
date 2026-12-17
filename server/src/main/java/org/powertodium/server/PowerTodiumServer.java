@@ -184,13 +184,13 @@ public final class PowerTodiumServer {
                                 result.add(new RhinoBedrockScriptRuntime.Entity(player.id().toString(),"minecraft:player",pos.x(),pos.y(),pos.z(),player.health(),20,true));
                             }
                             for(var actor:entityRuntime.entities())
-                                result.add(new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false));
+                                result.add(new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,actor.instance().families()));
                             return result;
                         }
                         @Override public RhinoBedrockScriptRuntime.Entity spawnEntity(String dimension,String typeId,double x,double y,double z) {
                             if(!"minecraft:overworld".equals(dimension)) return null;
                             var actor=entityRuntime.spawn(typeId,x,y,z,entityWorld);
-                            return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false);
+                            return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),actor.instance().health(),false,actor.instance().families());
                         }
                         @Override public boolean damageEntity(String id,double amount,String cause) {
                             try {
