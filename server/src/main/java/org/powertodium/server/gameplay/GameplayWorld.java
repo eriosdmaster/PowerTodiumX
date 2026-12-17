@@ -38,7 +38,8 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     public Object dynamicProperty(String identifier){return dynamicProperties.get(identifier);}
     public Set<String> dynamicPropertyIds(){return Set.copyOf(dynamicProperties.keySet());}
     public synchronized boolean setDynamicProperty(String identifier,Object value){
-        if(identifier==null||identifier.isBlank()||identifier.length()>128)return false;
+        if(identifier==null||identifier.isBlank()||identifier.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>65535)return false;
+        if(!dynamicProperties.containsKey(identifier)&&dynamicProperties.size()>=10000)return false;
         if(value==null){dynamicProperties.remove(identifier);return true;}
         Object stored=value;
         if(value instanceof Number number){
@@ -50,7 +51,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
             if(!Double.isFinite(vx)||!Double.isFinite(vy)||!Double.isFinite(vz))return false;
             stored=Map.of("x",vx,"y",vy,"z",vz);
         }else if(!(value instanceof String||value instanceof Boolean))return false;
-        if(stored instanceof String text&&text.length()>32767)return false;
+        if(stored instanceof String text&&text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>65535)return false;
         dynamicProperties.put(identifier,stored);return true;
     }
     public synchronized void clearDynamicProperties(){dynamicProperties.clear();}
