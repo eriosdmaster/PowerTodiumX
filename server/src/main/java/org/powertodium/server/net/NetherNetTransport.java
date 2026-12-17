@@ -114,11 +114,22 @@ public final class NetherNetTransport implements AutoCloseable {
 
     public NetherNetTransport(BedrockRuntimeRegistries registries,GameplayRuntime gameplay,
                               GameplayWorld world,PhpPluginManager plugins,GameplayServices services,GameplayEntityWorldAccess entityWorld)throws Exception{
-        this.worldBootstrap=new BedrockWorldBootstrap(registries,world);
+        this.worldBootstrap=new BedrockWorldBootstrap(registries,world,plugins.customItems(),plugins.customBlocks());
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
         this.playerReplicator=new BedrockPlayerReplicator(this::sendPlayerPacket);
         this.virtualContainers=new BedrockVirtualContainerManager(this::sendPlayerPacket,worldBootstrap::itemDataFor,services::clearVirtualContainer);
         for(NbtMap state:registries.blockPalette())blockRuntimeIds.putIfAbsent(state.getString("name"),BedrockFlatChunkGenerator.hashBlockState(state));
+        for(var definition:plugins.customBlocks().all()){
+            NbtMap states=NbtMap.EMPTY;
+            if(!definition.states().isEmpty()){
+                var builder=NbtMap.builder();
+                definition.states().forEach(builder::putString);
+                states=builder.build();
+            }
+            NbtMap state=NbtMap.builder().putString("name",definition.identifier()).putCompound("states",states)
+                    .putInt("version",registries.blockPalette().get(0).getInt("version")).build();
+            blockRuntimeIds.put(definition.identifier(),BedrockFlatChunkGenerator.hashBlockState(state));
+        }
         this.services.setVirtualContainerSink(new GameplayServices.VirtualContainerSink(){
             @Override public void open(UUID playerId,int windowId,String title,GameplayServices.Container container){virtualContainers.open(playerId,windowId,title,container);}
             @Override public void close(UUID playerId,int windowId){virtualContainers.close(playerId,windowId);}
