@@ -569,7 +569,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             for(String component:ids){Object value=getter.call(Context.getCurrentContext(),scope,wrapped,new Object[]{component});if(value!=null&&value!=Undefined.instance)a.put(i++,a,value);}
             return a;
         }));
-        put(wrapped,"getProperty",function(args -> args.length==0?null:toScriptValue(entity.properties().containsKey(Context.toString(args[0]))?entity.properties().get(Context.toString(args[0])):host.entityProperty(entity.id(),Context.toString(args[0])))));
+        put(wrapped,"getProperty",function(args -> {
+            if(args.length==0)return null;String propertyId=Context.toString(args[0]);Object current=host.entityProperty(entity.id(),propertyId);
+            return toScriptValue(current!=null?current:entity.properties().get(propertyId));
+        }));
         put(wrapped,"setProperty",function(args -> args.length<2?false:host.setEntityProperty(entity.id(),Context.toString(args[0]),toJavaValue(args[1]))));
         put(wrapped,"getPropertyIds",function(args -> stringArray(host.entityPropertyIds(entity.id()).isEmpty()?entity.properties().keySet():host.entityPropertyIds(entity.id()))));
         put(wrapped,"getComponentGroups",function(args -> stringArray(entity.componentGroups())));
