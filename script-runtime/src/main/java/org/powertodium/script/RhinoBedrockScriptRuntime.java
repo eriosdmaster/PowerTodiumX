@@ -453,7 +453,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
     private void persistClock(ClockState state){host.saveWorldClockState(state.name,state.time,state.paused);}
     private void setClockTime(ClockState state,long time,boolean emit) {
-        if(time<0)throw new IllegalArgumentException("World clock time cannot be negative");
+        if(time<0||time>Integer.MAX_VALUE)throw new IllegalArgumentException("World clock time must be between 0 and 2147483647");
         long previous=state.time;state.time=time;persistClock(state);
         // World time is independent from the server scheduler tick.
         if(emit&&previous!=time){
@@ -471,12 +471,32 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             for(Function listener:List.copyOf(listeners))try{listener.call(cx,scope,scope,new Object[]{event});}catch(Exception e){log("ERROR",key+" subscriber failed: "+e.getMessage());}
         }finally{if(entered)Context.exit();}
     }
-    private void advanceWorldClocks() {
-        for(ClockState state:worldClocks.values()){
-            if(state.name.equals("minecraft:overworld")||state.paused||state.time==Long.MAX_VALUE)continue;
-            long previous=state.time;state.time++;persistClock(state);
-            emitReachedClockMarkers(state,previous,state.time);
+    private record ClockRestartResult(boolean cancelled,long newTime) {}
+    private ClockRestartResult emitClockRestart(ClockState state) {
+        List<Function> listeners=eventListeners.get("beforeEvents.worldClockOnRestart");
+        if(listeners==null||listeners.isEmpty())return new ClockRestartResult(false,0);
+        Context cx=Context.getCurrentContext();boolean entered=false;
+        if(cx==null){cx=Context.enter();entered=true;}
+        try{
+            Scriptable event=object();put(event,"clock",wrapClock(state));put(event,"cancel",false);put(event,"newTime",0);
+            for(Function listener:List.copyOf(listeners))try{listener.call(cx,scope,scope,new Object[]{event});}
+            catch(Exception e){log("ERROR","worldClockOnRestart subscriber failed: "+e.getMessage());}
+            return new ClockRestartResult(Context.toBoolean(ScriptableObject.getProperty(event,"cancel")),
+                    (long)Context.toNumber(ScriptableObject.getProperty(event,"newTime")));
+        }finally{if(entered)Context.exit();}
+    }
+    private void advanceClock(ClockState state) {
+        if(state.paused)return;
+        if(state.time<Integer.MAX_VALUE){
+            long previous=state.time;state.time++;persistClock(state);emitReachedClockMarkers(state,previous,state.time);return;
         }
+        ClockRestartResult restart=emitClockRestart(state);
+        if(restart.cancelled()){persistClock(state);return;}
+        if(restart.newTime()<0||restart.newTime()>Integer.MAX_VALUE)throw new IllegalArgumentException("World clock restart newTime is out of range");
+        long previous=state.time;state.time=restart.newTime();persistClock(state);emitReachedClockMarkers(state,previous,state.time);
+    }
+    private void advanceWorldClocks() {
+        for(ClockState state:worldClocks.values())if(!state.name.equals("minecraft:overworld"))advanceClock(state);
     }
     private void emitReachedClockMarkers(ClockState state,long previous,long current) {
         for(ClockMarker marker:state.markers.values()){
@@ -1108,9 +1128,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         ensureOpen();
         tick = tickNumber;
         ClockState overworld=worldClocks.get("minecraft:overworld");
-        if(overworld!=null&&!overworld.paused&&overworld.time<Long.MAX_VALUE){
-            long previous=overworld.time;overworld.time++;persistClock(overworld);emitReachedClockMarkers(overworld,previous,overworld.time);
-        }
+        if(overworld!=null)advanceClock(overworld);
         put((Scriptable) ScriptableObject.getProperty(scope, "system"), "currentTick", tickNumber);
         advanceWorldClocks();
         int budget = 1024;
