@@ -48,6 +48,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         if(value instanceof Number number){
             double normalized=number.doubleValue();if(!Double.isFinite(normalized))return false;stored=normalized;
         }else if(value instanceof Map<?,?> map){
+            if(map.size()!=3)return false;
             Object x=map.get("x"),y=map.get("y"),z=map.get("z");
             if(!(x instanceof Number)||!(y instanceof Number)||!(z instanceof Number))return false;
             double vx=((Number)x).doubleValue(),vy=((Number)y).doubleValue(),vz=((Number)z).doubleValue();
@@ -198,7 +199,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                 if(value instanceof String text){out.writeByte(1);out.writeUTF(text);}
                 else if(value instanceof Number number){out.writeByte(2);out.writeDouble(number.doubleValue());}
                 else if(value instanceof Boolean bool){out.writeByte(3);out.writeBoolean(bool);}
-                else if(value instanceof Map<?,?> vector){out.writeByte(4);out.writeDouble(((Number)vector.get("x")).doubleValue());out.writeDouble(((Number)vector.get("y")).doubleValue());out.writeDouble(((Number)vector.get("z")).doubleValue());}
+                else if(value instanceof Map<?,?> vector&&vector.size()==3){out.writeByte(4);out.writeDouble(((Number)vector.get("x")).doubleValue());out.writeDouble(((Number)vector.get("y")).doubleValue());out.writeDouble(((Number)vector.get("z")).doubleValue());}
                 else throw new IOException("Unsupported world dynamic property type for "+id);
             }
             List<String> clockNames=worldClockStates.keySet().stream().sorted().toList();
@@ -224,8 +225,14 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     }
     private static Object readDynamicPropertyValue(DataInputStream in)throws IOException{
         return switch(in.readUnsignedByte()){
-            case 1 -> in.readUTF();case 2 -> in.readDouble();case 3 -> in.readBoolean();
-            case 4 -> Map.of("x",in.readDouble(),"y",in.readDouble(),"z",in.readDouble());
+            case 1 -> in.readUTF();
+            case 2 -> {double value=in.readDouble();if(!Double.isFinite(value))throw new IOException("Non-finite dynamic property number");yield value;}
+            case 3 -> in.readBoolean();
+            case 4 -> {
+                double x=in.readDouble(),y=in.readDouble(),z=in.readDouble();
+                if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))throw new IOException("Non-finite dynamic property vector");
+                yield Map.of("x",x,"y",y,"z",z);
+            }
             default -> throw new IOException("Unknown scoped dynamic property type");
         };
     }
@@ -262,13 +269,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                 if(magic==MAGIC_V4||magic==MAGIC_V5){
                     int propertyCount=in.readInt();if(propertyCount<0||propertyCount>10000)throw new IOException("Invalid world dynamic property count");
                     for(int i=0;i<propertyCount;i++){
-                        String id=in.readUTF();int type=in.readUnsignedByte();Object value=switch(type){
-                            case 1 -> in.readUTF();
-                            case 2 -> in.readDouble();
-                            case 3 -> in.readBoolean();
-                            case 4 -> Map.of("x",in.readDouble(),"y",in.readDouble(),"z",in.readDouble());
-                            default -> throw new IOException("Unknown world dynamic property type "+type);
-                        };
+                        String id=in.readUTF();Object value=readDynamicPropertyValue(in);
                         if(id.isBlank()||dynamicProperties.putIfAbsent(id,value)!=null)throw new IOException("Invalid or duplicate world dynamic property "+id);
                     }
                 }
