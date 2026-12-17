@@ -29,6 +29,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private final Queue<Task> tasks = new ConcurrentLinkedQueue<>();
     private final AtomicLong ids = new AtomicLong();
     private final List<String> modules = new ArrayList<>();
+    private final Map<String,List<Function>> eventListeners = new HashMap<>();
     private Context context;
     private Scriptable scope;
     private long tick;
@@ -127,11 +128,11 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return array;
     }
 
-    private Scriptable signal() {
+    private Scriptable signal(String key) {
         Scriptable signal = object();
-        List<Function> listeners = new ArrayList<>();
+        List<Function> listeners = eventListeners.computeIfAbsent(key, ignored -> new ArrayList<>());
         put(signal, "subscribe", function(args -> {
-            if (args.length > 0 && args[0] instanceof Function f) listeners.add(f);
+            if (args.length > 0 && args[0] instanceof Function f && !listeners.contains(f)) listeners.add(f);
             return listeners.size();
         }));
         put(signal, "unsubscribe", function(args -> {
@@ -170,6 +171,23 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         } finally { Context.exit(); }
     }
 
+    public void emitPlayerSpawn(String playerId) {
+        Player found = host.players().stream().filter(player -> player.id().equals(playerId)).findFirst().orElse(null);
+        if (found == null) return;
+        Context cx = Context.enter();
+        try {
+            Scriptable player = object();
+            put(player, "name", found.name()); put(player, "id", found.id()); put(player, "typeId", "minecraft:player");
+            put(player, "sendMessage", function(args -> { found.sendMessage(args.length == 0 ? "" : Context.toString(args[0])); return Undefined.instance; }));
+            Scriptable event = object();
+            put(event, "player", player); put(event, "initialSpawn", true);
+            for (Function listener : List.copyOf(eventListeners.getOrDefault("afterEvents.playerSpawn", List.of()))) {
+                try { listener.call(cx, scope, scope, new Object[]{event}); }
+                catch (Exception e) { log("ERROR", "playerSpawn subscriber failed: " + e.getMessage()); }
+            }
+        } finally { Context.exit(); }
+    }
+
     @Override public void emitStartup() { log("INFO", "JavaScript behavior runtime started (" + modules.size() + " modules)"); }
 
     @Override public void tick(long tickNumber) throws Exception {
@@ -196,6 +214,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         closed = true;
         tasks.clear();
         modules.clear();
+        eventListeners.clear();
         if (context != null) { Context.exit(); context = null; }
     }
 
