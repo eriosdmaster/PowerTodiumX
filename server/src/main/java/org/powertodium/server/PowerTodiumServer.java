@@ -186,6 +186,7 @@ public final class PowerTodiumServer {
             try(packCdn; NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld,resourcePackManager)){
                 transport.setBehaviorCommands(behaviorCommands);
                 transport.setScriptRuntime(scriptRuntime);
+                transport.setBehaviorRecipes(behaviorRuntime.recipes());
                 transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
                 final var activeTransport=transport;
                 try(ServerConsole console=new ServerConsole(line->{
