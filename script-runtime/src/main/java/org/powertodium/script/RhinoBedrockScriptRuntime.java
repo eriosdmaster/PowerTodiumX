@@ -123,7 +123,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             return Undefined.instance;
         }));
         put(world, "getDynamicPropertyIds", function(args -> {
-            Scriptable ids = context.newArray(scope, dynamicProperties.size()); int i = 0;
+            Scriptable ids = Context.getCurrentContext().newArray(scope, dynamicProperties.size()); int i = 0;
             for (String key : dynamicProperties.keySet()) ids.put(i++, ids, key);
             return ids;
         }));
@@ -165,7 +165,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         String name = stringOption(options, "name");
         String type = stringOption(options, "type");
         int limit = (int) numberOption(options, "limit", Integer.MAX_VALUE);
-        Scriptable filtered = context.newArray(scope, 0);
+        Scriptable filtered = Context.getCurrentContext().newArray(scope, 0);
         int index = 0;
         for (Object value : source.getIds()) {
             Object candidate = ScriptableObject.getProperty(source, String.valueOf(value));
@@ -189,7 +189,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
 
     private Scriptable players() {
-        Scriptable array = context.newArray(scope, 0);
+        Scriptable array = Context.getCurrentContext().newArray(scope, 0);
         int index = 0;
         for (Player player : host.players()) {
             Scriptable wrapped = object();
