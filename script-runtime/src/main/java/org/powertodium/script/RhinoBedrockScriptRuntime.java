@@ -418,19 +418,38 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
 
     private Scriptable filterPlayers(Scriptable source, Object optionsValue) {
         if (!(optionsValue instanceof Scriptable options)) return source;
-        String name = stringOption(options, "name");
-        String type = stringOption(options, "type");
-        int limit = (int) numberOption(options, "limit", Integer.MAX_VALUE);
-        Scriptable filtered = Context.getCurrentContext().newArray(scope, 0);
-        int index = 0;
-        for (Object value : source.getIds()) {
-            Object candidate = ScriptableObject.getProperty(source, String.valueOf(value));
-            if (!(candidate instanceof Scriptable player)) continue;
-            if (!name.isEmpty() && !name.equals(Context.toString(ScriptableObject.getProperty(player, "name")))) continue;
-            if (!type.isEmpty() && !"minecraft:player".equals(type)) continue;
-            if (index >= limit) break;
-            filtered.put(index++, filtered, player);
+        String name=stringOption(options,"name"),type=stringOption(options,"type");
+        int limit=(int)numberOption(options,"limit",Integer.MAX_VALUE);
+        double maxDistance=numberOption(options,"maxDistance",Double.POSITIVE_INFINITY),minDistance=numberOption(options,"minDistance",0);
+        Scriptable origin=ScriptableObject.getProperty(options,"location") instanceof Scriptable value?value:null;
+        Set<String> requiredTags=new HashSet<>(),excludedTags=new HashSet<>();
+        readStringSet(options,"tags",requiredTags);readStringSet(options,"excludeTags",excludedTags);
+        List<Scriptable> matches=new ArrayList<>();
+        for(Object value:source.getIds()){
+            Object candidate=ScriptableObject.getProperty(source,String.valueOf(value));
+            if(!(candidate instanceof Scriptable player))continue;
+            String playerName=Context.toString(ScriptableObject.getProperty(player,"name"));
+            String playerType=Context.toString(ScriptableObject.getProperty(player,"typeId"));
+            String id=Context.toString(ScriptableObject.getProperty(player,"id"));
+            if(!name.isEmpty()&&!name.equals(playerName))continue;
+            if(!type.isEmpty()&&!type.equals(playerType))continue;
+            Set<String> playerTags=new HashSet<>(host.entityTags(id));
+            if(!playerTags.containsAll(requiredTags)||!Collections.disjoint(playerTags,excludedTags))continue;
+            if(origin!=null){
+                Scriptable loc=(Scriptable)ScriptableObject.getProperty(player,"location");
+                double distance=Math.sqrt(Math.pow(coord(loc,"x")-coord(origin,"x"),2)+Math.pow(coord(loc,"y")-coord(origin,"y"),2)+Math.pow(coord(loc,"z")-coord(origin,"z"),2));
+                if(distance>maxDistance||distance<minDistance)continue;
+            }
+            matches.add(player);
         }
+        if(origin!=null&&(numberOption(options,"closest",0)>0||numberOption(options,"farthest",0)>0)){
+            matches.sort(Comparator.comparingDouble(player->{Scriptable loc=(Scriptable)ScriptableObject.getProperty(player,"location");return Math.pow(coord(loc,"x")-coord(origin,"x"),2)+Math.pow(coord(loc,"y")-coord(origin,"y"),2)+Math.pow(coord(loc,"z")-coord(origin,"z"),2);}));
+            if(numberOption(options,"farthest",0)>0)Collections.reverse(matches);
+        }
+        int closest=(int)numberOption(options,"closest",0),farthest=(int)numberOption(options,"farthest",0);
+        int count=Math.min(matches.size(),Math.max(0,Math.min(limit,closest>0?closest:farthest>0?farthest:limit)));
+        Scriptable filtered=Context.getCurrentContext().newArray(scope,count);
+        for(int i=0;i<count;i++)filtered.put(i,filtered,matches.get(i));
         return filtered;
     }
 
