@@ -261,7 +261,7 @@ public final class EntityInstance {
             }
             case "is_variant" -> actualNode=builtInValues.get("minecraft:variant");
             case "is_mark_variant" -> actualNode=builtInValues.get("minecraft:mark_variant");
-            default -> { return true; }
+            default -> { return false; }
         }
         if(actualNode==null||actualNode.isNull())return false;
         String actual=actualNode.asText(),wanted=expected.asText();
