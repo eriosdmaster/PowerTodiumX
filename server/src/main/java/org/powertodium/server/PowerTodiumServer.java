@@ -185,6 +185,7 @@ public final class PowerTodiumServer {
                     ? new ResourcePackCdnServer(resourcePackManager,resourcePackManager.cdnBind(),resourcePackManager.cdnPort()) : null;
             try(packCdn; NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld,resourcePackManager)){
                 transport.setBehaviorCommands(behaviorCommands);
+                transport.setScriptRuntime(scriptRuntime);
                 transport.bind(new InetSocketAddress("0.0.0.0",port),name,maxPlayers,identity);
                 final var activeTransport=transport;
                 try(ServerConsole console=new ServerConsole(line->{
