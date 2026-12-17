@@ -229,27 +229,27 @@ public final class EntityInstance {
         else if(not.isObject()&&!not.isMissingNode()&&matchesFilters(not))return false;
         String test=filters.path("test").asText("");
         if(test.isBlank())return true;
-        String actual;
         JsonNode expected=filters.path("value");
+        if(test.equals("has_component"))return activeComponents.containsKey(expected.asText());
+        if(test.equals("is_family"))return families.contains(expected.asText());
+        if(test.equals("has_property"))return properties.containsKey(expected.asText());
+        if(test.equals("random_chance"))return randomChance(expected.asDouble(0));
+        JsonNode actualNode;
         switch(test){
-            case "has_component" -> actual=Boolean.toString(activeComponents.containsKey(expected.asText()));
-            case "is_family" -> actual=Boolean.toString(families.contains(expected.asText()));
-            case "has_property" -> actual=Boolean.toString(properties.containsKey(expected.asText()));
             case "bool_property","int_property","float_property","enum_property" -> {
-                String id=filters.path("subject").asText("");
-                JsonNode property=properties.get(id);
-                actual=property==null?"":property.asText();
+                String propertyId=filters.path("domain").asText(filters.path("property").asText(""));
+                actualNode=properties.get(propertyId);
             }
-            case "is_variant" -> actual=builtInValues.getOrDefault("minecraft:variant",NullNode.getInstance()).asText();
-            case "is_mark_variant" -> actual=builtInValues.getOrDefault("minecraft:mark_variant",NullNode.getInstance()).asText();
-            case "random_chance" -> actual=Boolean.toString(randomChance(expected.asDouble(0)));
+            case "is_variant" -> actualNode=builtInValues.get("minecraft:variant");
+            case "is_mark_variant" -> actualNode=builtInValues.get("minecraft:mark_variant");
             default -> { return true; }
         }
-        String operator=filters.path("operator").asText("==");
-        String wanted=expected.isTextual()?expected.asText():expected.asText();
+        if(actualNode==null||actualNode.isNull())return false;
+        String actual=actualNode.asText(),wanted=expected.asText();
         int compare;
         try{compare=Double.compare(Double.parseDouble(actual),Double.parseDouble(wanted));}
         catch(Exception ignored){compare=actual.compareToIgnoreCase(wanted);}
+        String operator=filters.path("operator").asText("==");
         return switch(operator){case "!="->compare!=0;case ">"->compare>0;case ">="->compare>=0;case "<"->compare<0;case "<="->compare<=0;case "equals","=="->compare==0;default->compare==0;};
     }
     private static boolean randomChance(double chance){return chance>=1||(chance>0&&Math.random()<chance);}
