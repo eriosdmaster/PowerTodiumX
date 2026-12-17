@@ -9,6 +9,7 @@ public final class EntityActor {
     private final EntityInstance instance;
     private double x, y, z, health;
     private UUID target;
+    private final java.util.Set<String> tags = new java.util.LinkedHashSet<>();
     private List<EntityNavigator.Node> path = List.of();
     private int pathIndex;
     private long nextPathTick;
@@ -26,6 +27,10 @@ public final class EntityActor {
     public double health(){return health;}
     public boolean alive(){return health>0;}
     public UUID target(){return target;}
+    public java.util.Set<String> tags(){return java.util.Set.copyOf(tags);}
+    public boolean addTag(String tag){return tag!=null&&!tag.isBlank()&&tags.add(tag);}
+    public boolean removeTag(String tag){return tags.remove(tag);}
+    public boolean hasTag(String tag){return tags.contains(tag);}
     void position(double x,double y,double z){this.x=x;this.y=y;this.z=z;}
     void damage(double amount){health=Math.max(0,health-Math.max(0,amount));}
     void target(UUID target){this.target=target;}
