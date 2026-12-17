@@ -158,7 +158,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(scope,"WeatherType",enumObject("Clear","Rain","Thunder"));
         put(scope,"MoonPhase",enumObject("NewMoon","WaningCrescent","FirstQuarter","WaningGibbous","FullMoon","WaxingGibbous","LastQuarter","WaxingCrescent"));
         put(scope,"EquipmentSlot",enumObject("Head","Chest","Legs","Feet","Mainhand","Offhand"));
-        put(scope,"EntityDamageCause",enumObject("none","contact","entityAttack","projectile","suffocation","fall","fire","fireTick","lava","drowning","blockExplosion","entityExplosion","void","suicide","magic","wither","starvation","anvil","fallingBlock","thorns","freeze","lightning","sonicBoom","maceSmash","override"));
+        put(scope,"EntityDamageCause",enumObject("anvil","blockExplosion","campfire","charging","contact","drowning","entityAttack","entityExplosion","fall","fallingBlock","fire","fireTick","fireworks","flyIntoWall","freezing","lava","lightning","maceSmash","magic","magma","none","override","piston","projectile","ramAttack","selfDestruct","sonicBoom","soulCampfire","stalactite","stalagmite","starve","suffocation","temperature","thorns","void","wither"));
         put(scope,"EntityHealCause",enumPairs("Heal","Heal","Regeneration","Regeneration","SelfHeal","SelfHeal","TotemOfUndying","TotemOfUndying"));
         put(scope,"ItemLockMode",enumObject("none","inventory","slot"));
         put(scope,"InputPermissionCategory",enumObject("Camera","Movement","Jump","Sneak","Mount","Dismount"));
