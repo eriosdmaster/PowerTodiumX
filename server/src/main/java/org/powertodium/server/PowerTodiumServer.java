@@ -194,6 +194,7 @@ public final class PowerTodiumServer {
                 LOG.info("Behavior Pack recipes connected to transactional crafting: "+behaviorRecipes);
                 entityRuntime.setLootTables(behaviorRuntime.lootTables());
             }
+            java.util.Map<java.util.UUID,java.util.Map<String,Object>> playerDynamicProperties=new java.util.concurrent.ConcurrentHashMap<>();
             final RhinoBedrockScriptRuntime scriptRuntime = behaviorPacks == null ? null : new RhinoBedrockScriptRuntime(
                     new RhinoBedrockScriptRuntime.Host() {
                         @Override public java.util.Collection<RhinoBedrockScriptRuntime.Player> players() {
@@ -301,6 +302,39 @@ public final class PowerTodiumServer {
                         @Override public boolean triggerEntityEvent(String id,String event) {
                             try { return entityRuntime.triggerEvent(java.util.UUID.fromString(id),event,entityWorld); }
                             catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public Object entityDynamicProperty(String id,String propertyId) {
+                            try {
+                                var uuid=java.util.UUID.fromString(id);var actor=entityRuntime.entity(uuid);
+                                if(actor!=null)return actor.dynamicProperty(propertyId);
+                                if(gameplay.player(uuid)!=null)return playerDynamicProperties.computeIfAbsent(uuid,key->new java.util.concurrent.ConcurrentHashMap<>()).get(propertyId);
+                                return null;
+                            } catch(IllegalArgumentException ignored) { return null; }
+                        }
+                        @Override public boolean setEntityDynamicProperty(String id,String propertyId,Object value) {
+                            try {
+                                var uuid=java.util.UUID.fromString(id);var actor=entityRuntime.entity(uuid);
+                                if(actor!=null){actor.setDynamicProperty(propertyId,value);return true;}
+                                if(gameplay.player(uuid)!=null){
+                                    var values=playerDynamicProperties.computeIfAbsent(uuid,key->new java.util.concurrent.ConcurrentHashMap<>());
+                                    if(value==null)values.remove(propertyId);else values.put(propertyId,value);return true;
+                                }
+                                return false;
+                            } catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public java.util.List<String> entityDynamicPropertyIds(String id) {
+                            try {
+                                var uuid=java.util.UUID.fromString(id);var actor=entityRuntime.entity(uuid);
+                                if(actor!=null)return new java.util.ArrayList<>(actor.dynamicPropertyIds());
+                                return new java.util.ArrayList<>(playerDynamicProperties.getOrDefault(uuid,java.util.Map.of()).keySet());
+                            } catch(IllegalArgumentException ignored) { return java.util.List.of(); }
+                        }
+                        @Override public void clearEntityDynamicProperties(String id) {
+                            try {
+                                var uuid=java.util.UUID.fromString(id);var actor=entityRuntime.entity(uuid);
+                                if(actor!=null)actor.clearDynamicProperties();
+                                var values=playerDynamicProperties.get(uuid);if(values!=null)values.clear();
+                            } catch(IllegalArgumentException ignored) {}
                         }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
                             try {
