@@ -70,6 +70,7 @@ import org.powertodium.protocol.LoginPacketDecoder;
 import org.powertodium.server.auth.BedrockEncryptionSession;
 import org.powertodium.server.auth.BedrockLegacyChainAuthenticator;
 import org.powertodium.server.gameplay.BedrockGameplayPacketAdapter;
+import org.powertodium.server.behavior.BehaviorCommandDispatcher;
 import org.powertodium.server.gameplay.BedrockItemStackRequestHandler;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
@@ -116,6 +117,7 @@ public final class NetherNetTransport implements AutoCloseable {
     private final PhpPluginManager plugins;
     private final GameplayServices services;
     private final GameplayEntityWorldAccess entityWorld;
+    private volatile BehaviorCommandDispatcher behaviorCommands;
     private final BedrockPlayerReplicator playerReplicator;
     private final BedrockVirtualContainerManager virtualContainers;
     private final DataDrivenUiManager dataDrivenUi;
@@ -128,8 +130,8 @@ public final class NetherNetTransport implements AutoCloseable {
                               ResourcePackManager resourcePacks)throws Exception{
         this.resourcePacks=resourcePacks;
         this.worldBootstrap=new BedrockWorldBootstrap(registries,world,plugins.customItems(),plugins.customBlocks(),resourcePacks);
-        this.entityWorld.setItemDataFactory(stack->this.worldBootstrap.itemDataFor(stack,0));
         this.gameplay=gameplay;this.world=world;this.plugins=plugins;this.services=services;this.entityWorld=entityWorld;
+        this.entityWorld.setItemDataFactory(stack->this.worldBootstrap.itemDataFor(stack,0));
         this.playerReplicator=new BedrockPlayerReplicator(this::sendPlayerPacket);
         this.virtualContainers=new BedrockVirtualContainerManager(this::sendPlayerPacket,worldBootstrap::itemDataFor,services::clearVirtualContainer);
         this.dataDrivenUi=new DataDrivenUiManager(this::sendPlayerPacket);
@@ -413,6 +415,8 @@ public final class NetherNetTransport implements AutoCloseable {
                                         gameplay,services,sessionId,response->sendPlayerPacket(sessionId,response));
                                 gameplayPackets=new BedrockGameplayPacketAdapter(gameplay,sessionId,(name,command)->{
                                     try{
+                                        BehaviorCommandDispatcher builtins=behaviorCommands;
+                                        if(builtins!=null&&builtins.canHandle(command)){builtins.execute(command,name);return;}
                                         String[] parts=command.replaceFirst("^/","").split("\\s+");
                                         if(parts.length>0)plugins.dispatchCommand(parts[0],java.util.Map.of("name",name,"type","player","op",false),java.util.Arrays.asList(parts).subList(1,parts.length));
                                     }catch(Exception e){LOG.log(Level.WARNING,"Command dispatch failed",e);}
