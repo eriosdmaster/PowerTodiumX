@@ -22,6 +22,7 @@ import org.powertodium.server.console.ServerConsole;
 import org.powertodium.server.behavior.BehaviorPackCatalog;
 import org.powertodium.server.behavior.BehaviorPackRuntime;
 import org.powertodium.server.behavior.BehaviorCommandDispatcher;
+import org.powertodium.server.behavior.VillagerTradeRuntime;
 import org.powertodium.server.resourcepack.ResourcePackManager;
 import org.powertodium.server.resourcepack.ResourcePackCdnServer;
 import java.net.InetSocketAddress;
@@ -144,6 +145,8 @@ public final class PowerTodiumServer {
                 behaviorLoaded.warnings().forEach(w->LOG.warning("Behavior Pack runtime: "+w));
                 entityRuntime.setLootTables(behaviorRuntime.lootTables());
             }
+            VillagerTradeRuntime villagerTrades=new VillagerTradeRuntime(gameplay,behaviorRuntime.tradeTables());
+            pluginManager.attachVillagerTrades(villagerTrades);
             pluginManager.customItems().all().forEach(item->gameplay.registerCustomItem(item.identifier(),item.maxStackSize()));
             pluginManager.customBlocks().all().forEach(block->world.registerCustomBlock(block.identifier(),block.solid()));
             pluginManager.dispatchEvent("pocketmine\\event\\server\\ServerStartedEvent",Map.of());

@@ -52,6 +52,7 @@ public final class PhpPluginManager implements AutoCloseable {
     private ResourcePackManager resourcePackManager;
     private org.powertodium.server.entity.EntityRuntime entityRuntime;
     private org.powertodium.server.entity.GameplayEntityWorldAccess entityWorld;
+    private org.powertodium.server.behavior.VillagerTradeRuntime villagerTrades;
     private long tick;
     private final CustomItemRegistry customItems = new CustomItemRegistry();
     private final CustomBlockRegistry customBlocks = new CustomBlockRegistry();
@@ -61,6 +62,7 @@ public final class PhpPluginManager implements AutoCloseable {
     public CustomBlockRegistry customBlocks(){return customBlocks;}
     public void attachGameplay(GameplayRuntime gameplay,org.powertodium.server.gameplay.GameplayServices services){this.gameplay=gameplay;this.services=services;}
     public void attachEntities(org.powertodium.server.entity.EntityRuntime runtime,org.powertodium.server.entity.GameplayEntityWorldAccess world){this.entityRuntime=runtime;this.entityWorld=world;}
+    public void attachVillagerTrades(org.powertodium.server.behavior.VillagerTradeRuntime runtime){this.villagerTrades=runtime;}
     public void attachDataDrivenUi(DataDrivenUiManager manager){this.dataDrivenUi=manager;}
     public void attachResourcePacks(ResourcePackManager manager){this.resourcePackManager=manager;}
     public void setMessageSender(java.util.function.BiConsumer<String,String> sender){this.messageSender=sender==null?(name,message)->{}:sender;}
@@ -165,6 +167,10 @@ public final class PhpPluginManager implements AutoCloseable {
             case "resourcepacks.reload"->reloadResourcePacks();
             case "resourcepacks.list"->resourcePackList();
             case "crafting.craft"->JSON.getNodeFactory().booleanNode(services!=null&&services.craft(playerId(args),args.path("recipe").asText()));
+            case "villager.trade.open"->openVillagerTrade(args);
+            case "villager.trade.offers"->villagerTradeOffers(args);
+            case "villager.trade.execute"->JSON.getNodeFactory().booleanNode(villagerTrades!=null&&safeTradeExecute(args));
+            case "villager.trade.close"->{if(villagerTrades!=null)villagerTrades.close(playerId(args));yield NullNode.getInstance();}
             case "scoreboard.set"->{if(services!=null)services.setScore(args.path("objective").asText(),args.path("entry").asText(),args.path("score").asInt());yield NullNode.getInstance();}
             case "scoreboard.display"->{if(services!=null)services.displayObjective(playerId(args),args.path("objective").asText());yield NullNode.getInstance();}
             case "scoreboard.remove"->{if(services!=null)services.removeScore(args.path("objective").asText(),args.path("entry").asText());yield NullNode.getInstance();}
@@ -191,6 +197,28 @@ public final class PhpPluginManager implements AutoCloseable {
             default->throw new IllegalArgumentException("Unsupported PHP host API call: "+method);
         };
     }
+
+    private boolean openVillagerTrade(JsonNode args){
+        if(villagerTrades==null||gameplay==null)return false;
+        GameplayRuntime.PlayerSession player=gameplay.player(args.path("player").asText(args.path("name").asText()));
+        if(player==null)return false;
+        try{villagerTrades.open(player.id(),UUID.fromString(args.path("villagerId").asText()),args.path("table").asText(),args.path("tier").asInt(0));return true;}
+        catch(RuntimeException failure){LOG.warning("Could not open villager trade session: "+failure.getMessage());return false;}
+    }
+    private ArrayNode villagerTradeOffers(JsonNode args){
+        ArrayNode result=JSON.createArrayNode();if(villagerTrades==null||gameplay==null)return result;
+        GameplayRuntime.PlayerSession player=gameplay.player(args.path("player").asText(args.path("name").asText()));if(player==null)return result;
+        try{for(var offer:villagerTrades.offers(player.id())){ObjectNode node=result.addObject();node.put("index",offer.index());node.put("maxUses",offer.maxUses());node.put("uses",offer.uses());node.put("traderExperience",offer.traderExperience());
+            ArrayNode costs=node.putArray("costs");for(var item:offer.costs()){ObjectNode entry=costs.addObject();entry.put("item",item.identifier());entry.put("count",item.count());}
+            ArrayNode rewards=node.putArray("rewards");for(var item:offer.rewards()){ObjectNode entry=rewards.addObject();entry.put("item",item.identifier());entry.put("count",item.count());}}
+        }catch(RuntimeException failure){LOG.warning("Could not read villager offers: "+failure.getMessage());}return result;
+    }
+    private boolean safeTradeExecute(JsonNode args){
+        if(gameplay==null)return false;GameplayRuntime.PlayerSession player=gameplay.player(args.path("player").asText(args.path("name").asText()));if(player==null)return false;
+        try{return villagerTrades.execute(player.id(),UUID.fromString(args.path("villagerId").asText()),args.path("offer").asInt(-1));}
+        catch(RuntimeException failure){LOG.warning("Villager trade rejected: "+failure.getMessage());return false;}
+    }
+
     private boolean senderHasPermission(JsonNode args){
         if(args.path("name").asText().equalsIgnoreCase("Console")||args.path("op").asBoolean(false))return true;
         GameplayRuntime.PlayerSession p=gameplay==null?null:gameplay.player(args.path("name").asText());
