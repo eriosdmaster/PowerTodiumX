@@ -12,9 +12,9 @@ public interface EntityWorldAccess {
     default boolean isPassable(EntityInstance entity,int x,int y,int z){
         if(entity==null)return isPassable(x,y,z);
         if(!entity.hasCollision())return true;
-        int rx=Math.max(0,(int)Math.floor(entity.collisionWidth()/2.0));
+        int rx=Math.max(0,(int)Math.ceil((entity.collisionWidth()-1.0)/2.0));
         int height=Math.max(1,(int)Math.ceil(entity.collisionHeight()));
-        for(int dx=-rx;dx<=rx;dx++)for(int dy=0;dy<height;dy++)if(!isPassable(x+dx,y+dy,z))return false;
+        for(int dx=-rx;dx<=rx;dx++)for(int dz=-rx;dz<=rx;dz++)for(int dy=0;dy<height;dy++)if(!isPassable(x+dx,y+dy,z+dz))return false;
         return true;
     }
     List<LivingTarget> livingTargets(double x, double y, double z, double radius);
