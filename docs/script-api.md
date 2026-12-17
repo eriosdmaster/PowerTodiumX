@@ -19,7 +19,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - Player health, teleport, inventory reads/writes, add/remove item and tag operations are connected to the live player session.
 - `Vector3` math helpers, `Direction`, `GameMode`, and `EquipmentSlot` constants are exposed.
 - Entity queries support type, name, family, tag, excluded family/tag/type, location, distance, closest/farthest and result limit filters.
-- World dynamic properties currently live only for the lifetime of the script runtime; they are not persisted to world storage.
+- World dynamic properties are stored in the authoritative world metadata and survive server restarts; supported values are strings, finite numbers, booleans and Vector3 values.
 
 ## World clocks (2.11.0)
 
@@ -55,7 +55,7 @@ This is the explicit remaining work, not an implied claim of support:
 - Complete component class parity and mutable component operations; current behavior-entity components are snapshots from the active Behavior Pack component data. Effects, full attribute mutation, equipment, navigation and full damage source parity remain outstanding.
 - Block components, block inventories, permutation state serialization, ray casts, block utilities, structure APIs, particles, explosions, weather, biome and height APIs.
 - Nether and End world adapters; current live world storage is the Overworld only.
-- Persistent typed dynamic properties; world and entity/player dynamic properties currently live in runtime memory and reset when the server or script runtime restarts. Entity dynamic properties are not yet serialized into world/entity save data.
+- Persistent typed dynamic properties for entities and players; those remain runtime-memory only. World-level typed dynamic properties are now persisted in world metadata v4.
 - Container semantics still need complete Bedrock slot rules, item metadata/NBT, item components and inventory transaction validation.
 - Complete world/system events, cancellable before-events and correct event payload object wrappers. Entity data-driven event dispatch is connected, but the full official event catalog and every payload class are not yet implemented.
 - Persistent, typed dynamic properties and property definitions.
