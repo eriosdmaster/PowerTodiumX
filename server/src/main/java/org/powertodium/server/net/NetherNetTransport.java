@@ -75,6 +75,7 @@ import org.powertodium.server.net.handler.ChatPacketHandler;
 import org.powertodium.server.net.handler.ItemStackRequestPacketHandler;
 import org.powertodium.server.net.handler.RequestChunkRadiusPacketHandler;
 import org.powertodium.server.net.handler.ModalFormResponsePacketHandler;
+import org.powertodium.server.net.handler.BedrockGameplayPacketHandlers;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -276,7 +277,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                             if(itemStackRequests!=null)itemStackRequests.handle(request);
                                             return;
                                         }
-                                        if(gameplayPackets!=null&&gameplayPackets.handle(packet))return;
+                                        if(gameplayPackets!=null&&new BedrockGameplayPacketHandlers(gameplayPackets).dispatch(packet))return;
                                         LOG.fine("Decoded protocol-2259 packet without native gameplay handler: "+packet.getClass().getName());
                                     }, packet -> LOG.warning("Decoded packet class is absent from protocol-2259 registry: "+packet.getClass().getName()));
 
