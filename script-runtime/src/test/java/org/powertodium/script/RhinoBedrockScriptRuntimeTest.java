@@ -235,6 +235,10 @@ final class RhinoBedrockScriptRuntimeTest {
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
             @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) { return List.of(entity); }
+            @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z) {
+                return x==4&&y==64&&z==-2?new RhinoBedrockScriptRuntime.Block("minecraft:stone",1,true,false)
+                        :new RhinoBedrockScriptRuntime.Block("minecraft:air",0,false,true);
+            }
             @Override public Object entityProperty(String id,String propertyId) { return entityProperties.get(propertyId); }
             @Override public boolean setEntityProperty(String id,String propertyId,Object value) { entityProperties.put(propertyId,value);return true; }
             @Override public Object resetEntityProperty(String id,String propertyId) { Object value=Map.of("todium:level",5).get(propertyId);if(value!=null)entityProperties.put(propertyId,value);return value; }
@@ -261,6 +265,10 @@ final class RhinoBedrockScriptRuntimeTest {
                 if (zombie.getComponentGroups().length !== 2 || zombie.getComponentGroups()[1] !== "todium:elite") throw new Error("Component groups missing");
                 if (zombie.getComponent("scale").value !== 1.5) throw new Error("Scale component missing");
                 if (zombie.getComponents().length < 5) throw new Error("Component enumeration incomplete");
+                const standing = zombie.getBlockStandingOn();
+                if (!standing || standing.typeId !== "minecraft:stone") throw new Error("Entity standing block lookup failed");
+                const standingBlocks = zombie.getAllBlocksStandingOn();
+                if (standingBlocks.length !== 1 || standingBlocks[0].typeId !== "minecraft:stone") throw new Error("Entity standing block enumeration failed");
                 const aabb = zombie.getAABB();
                 if (aabb.center.x !== 4 || aabb.center.y !== 66.05 || aabb.extent.x !== 0.4 || aabb.extent.y !== 1.05) throw new Error("Entity AABB geometry failed");
                 if (!zombie.matches({ type: "minecraft:zombie", families: ["undead"], maxDistance: 1 })) throw new Error("Entity query matching failed");
