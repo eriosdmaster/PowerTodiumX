@@ -27,6 +27,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default Collection<Entity> entities(String dimension){return List.of();}
         default Entity spawnEntity(String dimension,String typeId,double x,double y,double z){return null;}
         default boolean damageEntity(String id,double amount,String cause){return false;}
+        default Double entityHealth(String id){return null;}
+        default boolean setEntityHealth(String id,double value){return false;}
         default boolean removeEntity(String id){return false;}
         default boolean teleportPlayer(Player player,double x,double y,double z){return false;}
         default boolean setPlayerHealth(Player player,double health){return false;}
@@ -1306,16 +1308,19 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(args.length==0)return null;String component=Context.toString(args[0]);
             if(!component.contains(":"))component="minecraft:"+component;
             if(component.equals("minecraft:health")){
-                Scriptable health=object();put(health,"currentValue",entity.health());put(health,"effectiveMax",entity.maxHealth());put(health,"defaultValue",entity.maxHealth());
+                Scriptable health=object();Double current=host.entityHealth(entity.id());
+                put(health,"currentValue",current==null?entity.health():current);put(health,"effectiveMax",entity.maxHealth());put(health,"defaultValue",entity.maxHealth());
                 put(health,"setCurrentValue",function(values -> {
-                    if(values.length==0)return false;
+                    if(values.length==0)return false;double target=Context.toNumber(values[0]);
                     if(entity.player()){
                         Player player=host.players().stream().filter(value->value.id().equals(entity.id())).findFirst().orElse(null);
-                        return player!=null&&host.setPlayerHealth(player,Context.toNumber(values[0]));
+                        return player!=null&&host.setPlayerHealth(player,target);
                     }
-                    double target=Context.toNumber(values[0]);
-                    return target<=entity.health()&&host.damageEntity(entity.id(),entity.health()-target,"script");
+                    return host.setEntityHealth(entity.id(),target);
                 }));
+                put(health,"resetToDefaultValue",function(values -> entity.player()
+                    ?host.players().stream().filter(value->value.id().equals(entity.id())).findFirst().map(player->host.setPlayerHealth(player,entity.maxHealth())).orElse(false)
+                    :host.setEntityHealth(entity.id(),entity.maxHealth())));
                 return health;
             }
             if(component.equals("minecraft:inventory")&&entity.player()){Player p=host.players().stream().filter(value->value.id().equals(entity.id())).findFirst().orElse(null);return p==null?null:inventoryComponent(p);}
