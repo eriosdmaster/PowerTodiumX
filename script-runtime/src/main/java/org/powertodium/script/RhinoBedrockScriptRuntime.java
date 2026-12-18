@@ -565,6 +565,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(result, "getTopmostBlock", function(args -> {
             if(args.length==0||!(args[0] instanceof Scriptable location))throw new IllegalArgumentException("getTopmostBlock requires a VectorXZ location");
             int x=(int)Math.floor(coord(location,"x")),z=(int)Math.floor(coord(location,"z"));
+            if(!host.isChunkLoaded(dimensionId,Math.floorDiv(x,16),Math.floorDiv(z,16)))return Undefined.instance;
             int startY=args.length>1?(int)Context.toNumber(args[1]):maxY-1;startY=Math.min(maxY-1,startY);
             for(int y=startY;y>=minY;y--){Block candidate=host.blockAt(dimensionId,x,y,z);if(candidate!=null&&!candidate.air())return block(dimensionId,vector(x,y,z));}
             return Undefined.instance;
@@ -611,6 +612,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private Object searchVerticalBlock(String dimension,Object[] args,int direction) {
         Scriptable location=requireVector(args,0);
         int x=(int)Math.floor(coord(location,"x")),z=(int)Math.floor(coord(location,"z")),start=(int)Math.floor(coord(location,"y"));
+        if(!host.isChunkLoaded(dimension,Math.floorDiv(x,16),Math.floorDiv(z,16)))return Undefined.instance;
         Scriptable options=args.length>1&&args[1] instanceof Scriptable value?value:null;
         int maxDistance=options==null?64:(int)numberOption(options,"maxDistance",64);
         if(maxDistance<0)throw new IllegalArgumentException("maxDistance cannot be negative");
@@ -934,6 +936,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }));
         put(wrapped,"getBlockStandingOn",function(args -> {
             int y=(int)Math.floor(entity.y()-0.01);
+            if(!host.isChunkLoaded("minecraft:overworld",Math.floorDiv((int)Math.floor(entity.x()),16),Math.floorDiv((int)Math.floor(entity.z()),16)))return Undefined.instance;
             int minX=(int)Math.floor(entity.x()-entity.collisionWidth()/2.0),maxX=(int)Math.floor(entity.x()+entity.collisionWidth()/2.0);
             int minZ=(int)Math.floor(entity.z()-entity.collisionWidth()/2.0),maxZ=(int)Math.floor(entity.z()+entity.collisionWidth()/2.0);
             GameplayBlockCandidate best=null;
