@@ -796,7 +796,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private static void readStringSet(Scriptable options,String key,Set<String> target) {
         Object value=ScriptableObject.getProperty(options,key);
         if(value instanceof Scriptable array){
-            for(Object id:array.getIds())target.add(Context.toString(ScriptableObject.getProperty(array,String.valueOf(id))));
+            for(Object id:array.getIds()){Object item=id instanceof Number n?ScriptableObject.getProperty(array,n.intValue()):ScriptableObject.getProperty(array,String.valueOf(id));target.add(Context.toString(item));}
         } else if(value!=Scriptable.NOT_FOUND&&value!=null) target.add(Context.toString(value));
     }
 
