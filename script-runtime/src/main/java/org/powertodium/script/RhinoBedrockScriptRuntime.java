@@ -49,6 +49,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean setWorldDynamicProperty(String propertyId,Object value){return false;}
         default List<String> worldDynamicPropertyIds(){return List.of();}
         default void clearWorldDynamicProperties(){}
+        default boolean openForm(String playerId,int formId,String json){return false;}
         default WorldClockSnapshot worldClockState(String name){return null;}
         default boolean saveWorldClockState(String name,long time,boolean paused){return false;}
         default void retainWorldClockStates(Set<String> names){}
@@ -107,6 +108,17 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private final Map<String,Object> dynamicProperties = new HashMap<>();
     private final Map<String,Scriptable> dimensions = new HashMap<>();
     private final Map<String,ClockState> worldClocks = new LinkedHashMap<>();
+    private enum FormKind { ACTION, MESSAGE, CUSTOM }
+    private static final class FormBuilder {
+        final FormKind kind;String title="",body="",button1="Yes",button2="No";
+        final List<String> buttons=new ArrayList<>();
+        final List<String> controls=new ArrayList<>();
+        FormBuilder(FormKind kind){this.kind=kind;}
+    }
+    private record PendingForm(Function resolve,Function reject,FormKind kind) {}
+    private final Map<Scriptable,FormBuilder> formBuilders=new IdentityHashMap<>();
+    private final Map<String,PendingForm> pendingForms=new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicInteger nextFormId=new java.util.concurrent.atomic.AtomicInteger(1000);
     private static final class ClockMarker {
         final String name; final long time; final long period;
         ClockMarker(String name,long time,long period){this.name=name;this.time=time;this.period=period;}
@@ -152,7 +164,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(scope, "require", function(args -> {
             String module = args.length == 0 ? "" : Context.toString(args[0]);
             if ("@minecraft/server".equals(module)) return scope;
-            if ("@minecraft/server-ui".equals(module)) throw new IllegalArgumentException("@minecraft/server-ui requires the UI host bridge");
+            if ("@minecraft/server-ui".equals(module)) return scope;
             throw new IllegalArgumentException("Unsupported behavior-pack module: " + module);
         }));
         put(scope, "TicksPerSecond", 20);
@@ -161,6 +173,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(scope, "HudElementsCount", 13);
         put(scope, "HudVisibilityCount", 2);
         installValueTypes();
+        installServerUiModule();
         Context.exit();
         context = null;
     }
