@@ -20,7 +20,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - `Vector3` math helpers, `Direction`, `GameMode`, and `EquipmentSlot` constants are exposed.
 - Entity queries support type, name, family, tag, excluded family/tag/type/name, namespace, location, distance, cuboid volume, closest/farthest, result limit, behavior-property comparisons and scoreboard score ranges.
 - World and player dynamic properties are stored in authoritative world metadata v6 and survive server restarts; supported values are strings, finite numbers, booleans and Vector3 values.
-- Scoreboard objectives, participant identities, scores and display-slot assignments are stored in authoritative world metadata v7 and survive server restarts.
+- Scoreboard objectives, participant identities, scores and display-slot assignments are stored in authoritative world metadata v7. Typed entity dynamic properties are stored by entity UUID in world metadata v8; live entity actor persistence and restoration remain a separate unfinished subsystem.
 
 ## World clocks (2.11.0)
 
@@ -56,7 +56,7 @@ This is the explicit remaining work, not an implied claim of support:
 - Complete component class parity and mutable component operations; current behavior-entity components are snapshots from the active Behavior Pack component data. Effects, full attribute mutation, equipment, navigation and full damage source parity remain outstanding.
 - Block components, block inventories, permutation state serialization, ray casts, block utilities, structure APIs, particles, explosions, weather, biome and height APIs.
 - Nether and End world adapters; current live world storage is the Overworld only.
-- Entity dynamic properties currently remain attached to live entity actors and are not yet serialized across server restarts; world and player dynamic properties are persisted in world metadata v6.
+- Entity dynamic properties are serialized by UUID in world metadata v8; entity actor identity restoration is not yet implemented, so a respawned actor with a newly generated UUID will not automatically inherit an earlier actor’s properties. World and player dynamic properties are persisted as well.
 - Container semantics still need complete Bedrock slot rules, item metadata/NBT, item components and inventory transaction validation.
 - Complete world/system events, cancellable before-events and correct event payload object wrappers. Entity data-driven event dispatch is connected, but the full official event catalog and every payload class are not yet implemented.
 - Persistent, typed dynamic properties and property definitions.
