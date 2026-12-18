@@ -294,6 +294,13 @@ public final class PowerTodiumServer {
                             try { var actor=entityRuntime.entity(java.util.UUID.fromString(id));if(actor==null)return false;actor.instance().setProperty(propertyId,SCRIPT_JSON.valueToTree(value));return true; }
                             catch(IllegalArgumentException ignored) { return false; }
                         }
+                        @Override public Object resetEntityProperty(String id,String propertyId) {
+                            try {
+                                var actor=entityRuntime.entity(java.util.UUID.fromString(id));
+                                if(actor==null)return null;
+                                return scriptJsonValue(actor.instance().resetProperty(propertyId));
+                            } catch(IllegalArgumentException ignored) { return null; }
+                        }
                         @Override public java.util.List<String> entityPropertyIds(String id) {
                             try { var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor==null?java.util.List.of():new java.util.ArrayList<>(actor.instance().properties().keySet()); }
                             catch(IllegalArgumentException ignored) { return java.util.List.of(); }
