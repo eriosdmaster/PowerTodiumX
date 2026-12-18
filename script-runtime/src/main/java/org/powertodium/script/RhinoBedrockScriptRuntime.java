@@ -777,6 +777,29 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             }
             return Undefined.instance;
         }));
+        put(wrapped,"getAABB",function(args -> {
+            Scriptable bounds=object();
+            double halfWidth=entity.collisionWidth()/2.0,halfHeight=entity.collisionHeight()/2.0;
+            put(bounds,"center",vector(entity.x(),entity.y()+halfHeight,entity.z()));
+            put(bounds,"extent",vector(halfWidth,halfHeight,halfWidth));
+            return bounds;
+        }));
+        put(wrapped,"matches",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable supplied))throw new IllegalArgumentException("matches requires EntityQueryOptions");
+            Scriptable options=object();
+            for(Object key:supplied.getIds()){
+                Object value=key instanceof Number n?ScriptableObject.getProperty(supplied,n.intValue()):ScriptableObject.getProperty(supplied,String.valueOf(key));
+                put(options,String.valueOf(key),value);
+            }
+            Object location=ScriptableObject.getProperty(options,"location");
+            if(location==Scriptable.NOT_FOUND||location==null)put(options,"location",vector(entity.x(),entity.y(),entity.z()));
+            Scriptable matches=queryEntities("minecraft:overworld",options);
+            for(Object key:matches.getIds()){
+                Object candidate=key instanceof Number n?ScriptableObject.getProperty(matches,n.intValue()):ScriptableObject.getProperty(matches,String.valueOf(key));
+                if(candidate instanceof Scriptable value&&entity.id().equals(Context.toString(ScriptableObject.getProperty(value,"id"))))return true;
+            }
+            return false;
+        }));
         put(wrapped,"getDynamicPropertyTotalByteCount",function(args -> {
             int total=0;
             for(String identifier:host.entityDynamicPropertyIds(entity.id())){
