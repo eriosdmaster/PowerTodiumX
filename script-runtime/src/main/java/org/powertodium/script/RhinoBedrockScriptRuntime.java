@@ -29,6 +29,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean damageEntity(String id,double amount,String cause){return false;}
         default Double entityHealth(String id){return null;}
         default boolean setEntityHealth(String id,double value){return false;}
+        default Object entityComponentValue(String id,String componentId,String propertyId){return null;}
+        default boolean setEntityComponentValue(String id,String componentId,String propertyId,Object value){return false;}
         default boolean removeEntity(String id){return false;}
         default boolean teleportPlayer(Player player,double x,double y,double z){return false;}
         default boolean setPlayerHealth(Player player,double health){return false;}
@@ -1329,6 +1331,14 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 Scriptable componentObject=object();put(componentObject,"typeId",component);put(componentObject,"isValid",true);
                 for(Map.Entry<String,Object> entry:values.entrySet())put(componentObject,entry.getKey(),toScriptValue(entry.getValue()));
                 if(component.equals("minecraft:type_family"))put(componentObject,"getTypeFamilies",function(ignored -> stringArray(entity.families())));
+                if(component.equals("minecraft:movement")){
+                    Object defaultValue=values.get("value");
+                    ((ScriptableObject)componentObject).defineProperty("currentValue",()->{
+                        Object currentValue=host.entityComponentValue(entity.id(),component,"value");
+                        return currentValue==null?defaultValue:currentValue;
+                    },null,ScriptableObject.EMPTY);
+                    put(componentObject,"setCurrentValue",function(valuesToSet -> valuesToSet.length>0&&host.setEntityComponentValue(entity.id(),component,"value",Context.toNumber(valuesToSet[0]))));
+                }
                 if(component.equals("minecraft:scale"))put(componentObject,"value",entity.scale());
                 if(component.equals("minecraft:collision_box")){put(componentObject,"width",entity.collisionWidth());put(componentObject,"height",entity.collisionHeight());}
                 return componentObject;
