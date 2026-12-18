@@ -119,6 +119,10 @@ final class RhinoBedrockScriptRuntimeTest {
                 variables.setVector3("variable.offset",{x:1,y:2,z:3});
                 variables.setColorRGB("variable.color",{red:1,green:0.5,blue:0});
                 if(variables.getFloat("variable.speed")!==1.5)throw new Error("Molang getFloat failed");
+                variables.setSpeed("variable.motion_speed",2.5);
+                if(variables.getSpeed("variable.motion_speed")!==2.5)throw new Error("Molang getSpeed failed");
+                const color=variables.getColorRGB("variable.color");
+                if(color.red!==1||color.green!==0.5||color.blue!==0)throw new Error("Molang getColorRGB failed");
                 world.getDimension("overworld").spawnParticle("minecraft:colored_flame_particle",{x:10,y:70,z:-4},variables);
                 """);
             runtime.loadModule(script);
