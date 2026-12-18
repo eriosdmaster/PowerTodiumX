@@ -29,6 +29,19 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private final Path chunkDirectory;
     private final ChunkLightEngine lightEngine=new ChunkLightEngine();
     public record ParticleEvent(String dimension,float x,float y,float z,String effectName,String molangJson) {}
+    public record SoundEvent(String dimension,String soundId,float x,float y,float z,float volume,float pitch,boolean stopAll) {}
+    private volatile java.util.function.Consumer<SoundEvent> soundSink=event->{};
+    public void setSoundSink(java.util.function.Consumer<SoundEvent> sink){soundSink=sink==null?event->{}:sink;}
+    public void playSound(String dimension,String soundId,double x,double y,double z,double volume,double pitch){
+        if(dimension==null||soundId==null||soundId.isBlank()||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||!Double.isFinite(volume)||!Double.isFinite(pitch)||volume<0||pitch<=0)throw new IllegalArgumentException("Invalid sound event");
+        soundSink.accept(new SoundEvent(dimension,soundId,(float)x,(float)y,(float)z,(float)volume,(float)pitch,false));
+    }
+    public void stopSound(String soundId){
+        soundSink.accept(new SoundEvent("minecraft:overworld",soundId==null?"":soundId,0,0,0,0,0,false));
+    }
+    public void stopAllSounds(){
+        soundSink.accept(new SoundEvent("minecraft:overworld","",0,0,0,0,0,true));
+    }
     private volatile java.util.function.Consumer<ParticleEvent> particleSink=event->{};
     public void setParticleSink(java.util.function.Consumer<ParticleEvent> sink){particleSink=sink==null?event->{}:sink;}
     public void spawnParticle(String dimension,double x,double y,double z,String effectName,String molangJson){
