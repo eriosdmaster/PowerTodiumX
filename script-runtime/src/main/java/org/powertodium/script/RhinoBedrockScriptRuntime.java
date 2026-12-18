@@ -643,7 +643,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         String type="",name=""; double maxDistance=Double.POSITIVE_INFINITY,minDistance=0;
         int limit=Integer.MAX_VALUE,closest=0,farthest=0;
         Scriptable origin=null,volume=null,propertyOptions=null;
-        Set<String> families=new HashSet<>(),excludeFamilies=new HashSet<>(),tags=new HashSet<>(),excludeTags=new HashSet<>(),excludeTypes=new HashSet<>(),excludeNames=new HashSet<>(),namespaces=new HashSet<>();
+        Set<String> families=new HashSet<>(),excludeFamilies=new HashSet<>(),tags=new HashSet<>(),excludeTags=new HashSet<>(),excludeTypes=new HashSet<>(),excludeNames=new HashSet<>(),namespaces=new HashSet<>(),excludeNamespaces=new HashSet<>();
         if(optionsValue instanceof Scriptable options){
             type=stringOption(options,"type");name=stringOption(options,"name");
             maxDistance=numberOption(options,"maxDistance",Double.POSITIVE_INFINITY);minDistance=numberOption(options,"minDistance",0);
@@ -653,7 +653,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             Object propertyValue=ScriptableObject.getProperty(options,"propertyOptions");if(propertyValue instanceof Scriptable value)propertyOptions=value;
             readStringSet(options,"families",families);readStringSet(options,"excludeFamilies",excludeFamilies);
             readStringSet(options,"tags",tags);readStringSet(options,"excludeTags",excludeTags);readStringSet(options,"excludeTypes",excludeTypes);
-            readStringSet(options,"excludeNames",excludeNames);readStringSet(options,"namespaces",namespaces);
+            readStringSet(options,"excludeNames",excludeNames);readStringSet(options,"namespaces",namespaces);readStringSet(options,"excludeNamespaces",excludeNamespaces);
         }
         List<Entity> candidates=new ArrayList<>();
         for(Entity entity:host.entities(dimension)){
@@ -664,6 +664,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(!namespaces.isEmpty()){
                 int separator=entity.typeId().indexOf(':');String namespace=separator<0?"minecraft":entity.typeId().substring(0,separator);
                 if(!namespaces.contains(namespace))continue;
+            }
+            if(!excludeNamespaces.isEmpty()){
+                int separator=entity.typeId().indexOf(':');String namespace=separator<0?"minecraft":entity.typeId().substring(0,separator);
+                if(excludeNamespaces.contains(namespace))continue;
             }
             if(!families.isEmpty()&&!entity.families().containsAll(families))continue;
             if(!excludeFamilies.isEmpty()&&!Collections.disjoint(excludeFamilies,entity.families()))continue;
