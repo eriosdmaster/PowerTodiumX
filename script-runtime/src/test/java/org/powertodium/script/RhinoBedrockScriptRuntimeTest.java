@@ -100,6 +100,30 @@ final class RhinoBedrockScriptRuntimeTest {
         }finally{runtime.close();}
     }
 
+    @Test void spawnsExperienceOrbsThroughDimensionApi() throws Exception {
+        java.util.List<String> spawned=new java.util.ArrayList<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public boolean spawnXp(String dimension,double x,double y,double z,int amount){
+                spawned.add(dimension+"|"+x+","+y+","+z+"|"+amount);return true;
+            }
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("spawn-xp.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                world.getDimension("overworld").spawnXp({x:10,y:70,z:-4},7);
+                """);
+            runtime.loadModule(script);
+            assertEquals(List.of("minecraft:overworld|10.0,70.0,-4.0|7"),spawned);
+            Path invalid=temp.resolve("spawn-xp-invalid.js");
+            Files.writeString(invalid,"import { world } from '@minecraft/server'; world.getDimension('overworld').spawnXp({x:0,y:0,z:0},0);");
+            assertThrows(IllegalArgumentException.class,()->runtime.loadModule(invalid));
+        }finally{runtime.close();}
+    }
+
     @Test void spawnsParticlesWithTypedMolangVariableMaps() throws Exception {
         java.util.List<String> emitted=new java.util.ArrayList<>();
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
