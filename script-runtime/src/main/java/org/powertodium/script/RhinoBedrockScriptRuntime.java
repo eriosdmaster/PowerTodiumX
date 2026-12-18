@@ -674,7 +674,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private record RayEntityHit(Entity entity,double distance) {}
     private record GameplayBlockCandidate(int x,int y,int z,double distance) {}
 
-    private Scriptable block(String dimension, Scriptable location) {
+    private Object block(String dimension, Scriptable location) {
         int x=(int)Math.floor(coord(location,"x")), y=(int)Math.floor(coord(location,"y")), z=(int)Math.floor(coord(location,"z"));
         if(!host.isChunkLoaded(dimension,Math.floorDiv(x,16),Math.floorDiv(z,16)))return Undefined.instance;
         Block data=host.blockAt(dimension,x,y,z); if(data==null)return Undefined.instance;
