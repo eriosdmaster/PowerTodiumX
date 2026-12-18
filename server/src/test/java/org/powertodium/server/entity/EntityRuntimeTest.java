@@ -75,6 +75,31 @@ class EntityRuntimeTest {
         assertFalse(entity.hasCollision());
     }
 
+    @Test void appliesAndExpiresTimedEntityEffects() throws Exception {
+        EntityDefinition definition=EntityDefinition.fromJson(JSON.readTree("""
+            {"minecraft:entity":{"description":{"identifier":"demo:effect_mob"},
+             "components":{"minecraft:health":{"value":20,"max":20}}}}
+            """));
+        EntityRegistry registry=new EntityRegistry(new EntityComponentRegistry(),new EntitySpawnRuleRegistry());registry.register(definition);
+        EntityRuntime runtime=new EntityRuntime(registry,RandomGenerator.getDefault());
+        List<EntityActor.EffectState> added=new ArrayList<>(),removed=new ArrayList<>();
+        EntityWorldAccess world=new EntityWorldAccess(){
+            @Override public boolean isPassable(int x,int y,int z){return true;}
+            @Override public List<LivingTarget> livingTargets(double x,double y,double z,double radius){return List.of();}
+            @Override public void applyDamage(String targetId,double amount,java.util.UUID sourceEntity){}
+            @Override public void applyEffect(EntityActor actor,EntityActor.EffectState effect){added.add(effect);}
+            @Override public void removeEffect(EntityActor actor,EntityActor.EffectState effect){removed.add(effect);}
+        };
+        EntityActor actor=runtime.spawn("demo:effect_mob",0,64,0,world);
+        assertTrue(runtime.addEffect(actor.id(),"speed",2,1,true,false,world));
+        assertEquals(1,added.size());assertEquals("minecraft:speed",added.get(0).typeId());
+        assertEquals(1,runtime.effect(actor.id(),"minecraft:speed").amplifier());
+        assertEquals(1,runtime.effects(actor.id()).size());
+        runtime.tick(world);assertEquals(1,runtime.effect(actor.id(),"speed").durationTicks());
+        runtime.tick(world);assertNull(runtime.effect(actor.id(),"speed"));assertEquals(1,removed.size());
+        assertFalse(runtime.addEffect(actor.id(),"not_an_effect",20,0,false,true,world));
+    }
+
     @Test void rejectsDuplicateEntityIdentifiers() throws Exception {
         EntityDefinition definition = EntityDefinition.fromJson(JSON.readTree("""
             {"minecraft:entity":{"description":{"identifier":"demo:duplicate"}}}
