@@ -169,7 +169,9 @@ final class RhinoBedrockScriptRuntimeTest {
                 objective.setScore(alex,100);
                 objective.addScore(alex,25);
                 if(objective.getScore(alex)!==125||!objective.hasParticipant(alex))throw new Error("Scoreboard score API failed");
-                if(objective.getParticipants().length!==1||objective.getParticipants()[0].displayName!=="Alex")throw new Error("Scoreboard participants failed");
+                const objectiveParticipants=objective.getParticipants();
+                if(objectiveParticipants.length!==1)throw new Error("Scoreboard participant count failed: "+objectiveParticipants.length);
+                if(objectiveParticipants[0].displayName!=="Alex")throw new Error("Scoreboard participant display name failed: "+objectiveParticipants[0].displayName);
                 if(world.scoreboard.getObjectives().length!==1||world.scoreboard.getParticipants().length!==1)throw new Error("Scoreboard registry failed");
                 world.scoreboard.setObjectiveAtDisplaySlot(DisplaySlotId.Sidebar,{objective,sortOrder:ObjectiveSortOrder.Descending});
                 const display=world.scoreboard.getObjectiveAtDisplaySlot(DisplaySlotId.Sidebar);
