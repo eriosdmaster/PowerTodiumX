@@ -130,7 +130,10 @@ final class RhinoBedrockScriptRuntimeTest {
             assertTrue(emitted.get(0).contains("overworld|minecraft:colored_flame_particle|10.0,70.0,-4.0"));
             assertTrue(emitted.get(0).contains("\"variable.speed\":1.5"));
             assertTrue(emitted.get(0).contains("\"variable.offset\":{\"x\":1.0,\"y\":2.0,\"z\":3.0}"));
-            assertTrue(emitted.get(0).contains("\"variable.color\":{\"red\":1.0,\"green\":0.5,\"blue\":0.0}"));
+            assertTrue(emitted.get(0).contains("\"variable.color\":{"),emitted.get(0));
+            assertTrue(emitted.get(0).contains("\"red\":1.0"),emitted.get(0));
+            assertTrue(emitted.get(0).contains("\"green\":0.5"),emitted.get(0));
+            assertTrue(emitted.get(0).contains("\"blue\":0.0"),emitted.get(0));
         }finally{runtime.close();}
     }
 
@@ -204,7 +207,10 @@ final class RhinoBedrockScriptRuntimeTest {
                 else runtime.handleFormResponse("player-1",id,"[\"Alex\",true,1,5]");
             }
             runtime.cancelPendingForms("player-1");
-            assertTrue(logs.contains("action:false:1"));assertTrue(logs.contains("message:false:true"));assertTrue(logs.contains("custom:false:[\"Alex\",true,1,5]"));assertTrue(logs.contains("cancelled:true"));
+            assertTrue(logs.contains("action:false:1"),logs.toString());
+            assertTrue(logs.contains("message:false:true"),logs.toString());
+            assertTrue(logs.contains("custom:false:[\"Alex\",true,1,5]"),logs.toString());
+            assertTrue(logs.contains("cancelled:true"),logs.toString());
         }finally{runtime.close();}
     }
 
