@@ -141,7 +141,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 else if(json.contains("\"type\":\"modal\""))runtime.handleFormResponse("player-1",id,"true");
                 else runtime.handleFormResponse("player-1",id,"[\"Alex\",true,1,5]");
             }
-            runtime.loadModule(temp.resolve("server-ui-assert.js"),"if(actionResult!=='1'||messageResult!=='true'||customResult!=='[\"Alex\",true,1,5]')throw new Error('server-ui Promise response resolution failed');");
+            Path assertion=temp.resolve("server-ui-assert.js");Files.writeString(assertion,"if(actionResult!=='1'||messageResult!=='true'||customResult!=='[\\\"Alex\\\",true,1,5]')throw new Error('server-ui Promise response resolution failed');");runtime.loadModule(assertion);
         }finally{runtime.close();}
     }
 
