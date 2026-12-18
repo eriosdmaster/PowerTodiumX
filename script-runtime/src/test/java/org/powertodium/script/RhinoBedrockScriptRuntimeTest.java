@@ -103,6 +103,52 @@ final class RhinoBedrockScriptRuntimeTest {
         }finally{runtime.close();}
     }
 
+    @Test void exposesPersistentScoreboardApiAndObjectiveDisplaySlots() throws Exception {
+        Map<String,String> participantNames=new java.util.LinkedHashMap<>();
+        Map<String,Map<String,Integer>> scores=new java.util.LinkedHashMap<>();
+        Map<String,String> displayObjectives=new java.util.LinkedHashMap<>(),displayOrders=new java.util.LinkedHashMap<>();
+        Map<String,String> objectiveNames=new java.util.LinkedHashMap<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public boolean addScoreboardObjective(String id,String displayName){if(objectiveNames.putIfAbsent(id,displayName)!=null)return false;scores.put(id,new java.util.LinkedHashMap<>());return true;}
+            @Override public boolean removeScoreboardObjective(String id){objectiveNames.remove(id);scores.remove(id);displayObjectives.values().removeIf(value->value.equals(id));return true;}
+            @Override public List<RhinoBedrockScriptRuntime.ScoreboardObjectiveSnapshot> scoreboardObjectives(){return objectiveNames.entrySet().stream().map(e->new RhinoBedrockScriptRuntime.ScoreboardObjectiveSnapshot(e.getKey(),e.getValue(),scores.get(e.getKey()))).toList();}
+            @Override public RhinoBedrockScriptRuntime.ScoreboardObjectiveSnapshot scoreboardObjective(String id){return objectiveNames.containsKey(id)?new RhinoBedrockScriptRuntime.ScoreboardObjectiveSnapshot(id,objectiveNames.get(id),scores.get(id)):null;}
+            @Override public boolean registerScoreboardParticipant(String id,String name){participantNames.put(id,name);return true;}
+            @Override public String scoreboardParticipantName(String id){return participantNames.get(id);}
+            @Override public Set<String> scoreboardParticipantIds(){return participantNames.keySet();}
+            @Override public Integer scoreboardScore(String objectiveId,String participantId){return scores.getOrDefault(objectiveId,Map.of()).get(participantId);}
+            @Override public boolean setScoreboardScore(String objectiveId,String participantId,int score){if(!scores.containsKey(objectiveId)||!participantNames.containsKey(participantId))return false;scores.get(objectiveId).put(participantId,score);return true;}
+            @Override public boolean removeScoreboardParticipant(String objectiveId,String participantId){return scores.getOrDefault(objectiveId,Map.of()).remove(participantId)!=null;}
+            @Override public boolean removeScoreboardIdentity(String participantId){participantNames.remove(participantId);scores.values().forEach(values->values.remove(participantId));return true;}
+            @Override public String scoreboardDisplayObjective(String slot){return displayObjectives.get(slot);}
+            @Override public String scoreboardDisplaySortOrder(String slot){return displayOrders.get(slot);}
+            @Override public String setScoreboardDisplayObjective(String slot,String objectiveId,String sortOrder){if(!objectiveNames.containsKey(objectiveId))return null;String old=displayObjectives.put(slot,objectiveId);displayOrders.put(slot,sortOrder);return old;}
+            @Override public String clearScoreboardDisplayObjective(String slot){displayOrders.remove(slot);return displayObjectives.remove(slot);}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("scoreboard.js");
+            Files.writeString(script,"""
+                import { world, DisplaySlotId, ObjectiveSortOrder } from "@minecraft/server";
+                const objective=world.scoreboard.addObjective("coins","Coins");
+                const alex={id:"player:alex",displayName:"Alex"};
+                objective.setScore(alex,100);
+                objective.addScore(alex,25);
+                if(objective.getScore(alex)!==125||!objective.hasParticipant(alex))throw new Error("Scoreboard score API failed");
+                if(objective.getParticipants().length!==1||objective.getParticipants()[0].displayName!=="Alex")throw new Error("Scoreboard participants failed");
+                if(world.scoreboard.getObjectives().length!==1||world.scoreboard.getParticipants().length!==1)throw new Error("Scoreboard registry failed");
+                world.scoreboard.setObjectiveAtDisplaySlot(DisplaySlotId.Sidebar,{objective,sortOrder:ObjectiveSortOrder.Descending});
+                const display=world.scoreboard.getObjectiveAtDisplaySlot(DisplaySlotId.Sidebar);
+                if(display.objective.id!=="coins"||display.sortOrder!=="descending")throw new Error("Scoreboard display slot failed");
+                if(world.scoreboard.clearObjectiveAtDisplaySlot(DisplaySlotId.Sidebar).id!=="coins")throw new Error("Scoreboard display clear failed");
+                if(!world.scoreboard.removeObjective(objective)||world.scoreboard.getObjective("coins")!==undefined)throw new Error("Scoreboard objective removal failed");
+                """);
+            runtime.loadModule(script);
+        }finally{runtime.close();}
+    }
+
     @Test void exposesDimensionSearchChunkAndLightingApis() throws Exception {
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
@@ -320,6 +366,7 @@ final class RhinoBedrockScriptRuntimeTest {
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
             @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) { return List.of(entity); }
+            @Override public Integer scoreboardScore(String objectiveId,String participantId) { return objectiveId.equals("todium:coins")&&participantId.equals("entity-1")?8:null; }
             @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z) {
                 return x==4&&y==64&&z==-2?new RhinoBedrockScriptRuntime.Block("minecraft:stone",1,true,false)
                         :new RhinoBedrockScriptRuntime.Block("minecraft:air",0,false,true);
@@ -370,6 +417,9 @@ final class RhinoBedrockScriptRuntimeTest {
                 });
                 if (excluded.length !== 0) throw new Error("Entity property exclusion failed");
                 if (world.getDimension("overworld").getEntities({ excludeNamespaces: ["minecraft"] }).length !== 0) throw new Error("Entity excluded namespace filter failed");
+                const scoreFiltered=world.getDimension("overworld").getEntities({scoreOptions:[{objective:"todium:coins",minScore:5,maxScore:10}]});
+                if(scoreFiltered.length!==1||!zombie.matches({scoreOptions:[{objective:"todium:coins",minScore:5,maxScore:10}]}))throw new Error("Entity scoreboard query filter failed");
+                if(world.getDimension("overworld").getEntities({scoreOptions:[{objective:"todium:coins",minScore:5,maxScore:10,exclude:true}]}).length!==0)throw new Error("Entity scoreboard exclusion failed");
                 if (zombie.getProperty("todium:level") !== 5) throw new Error("Entity property read failed");
                 if (!zombie.setProperty("todium:level", 8) || zombie.getProperty("todium:level") !== 8) throw new Error("Entity property write failed");
                 if (zombie.resetProperty("todium:level") !== 5 || zombie.getProperty("todium:level") !== 5) throw new Error("Entity property reset failed");
