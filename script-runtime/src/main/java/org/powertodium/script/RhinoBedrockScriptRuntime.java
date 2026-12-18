@@ -933,6 +933,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private Scriptable createDimension(String dimensionId) {
         Scriptable result = object();
         put(result, "id", dimensionId);
+        Scriptable heightRange=object();put(heightRange,"min",minY);put(heightRange,"max",maxY);put(result,"heightRange",heightRange);
+        put(result,"getHeightRange",function(args -> heightRange));
         Scriptable height=object();
         int minY=dimensionId.equals("minecraft:nether")?0:dimensionId.equals("minecraft:the_end")?0:-64;
         int maxY=dimensionId.equals("minecraft:nether")?128:dimensionId.equals("minecraft:the_end")?256:320;
