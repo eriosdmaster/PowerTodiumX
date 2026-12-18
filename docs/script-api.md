@@ -34,7 +34,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 |---|---|
 | `world` | Player enumeration, broadcast, dimension lookup, runtime-local dynamic properties, absolute/day/time counters, before/after event signal containers |
 | `Dimension` | Identifier, player/entity queries, block reads, entity spawning, command execution |
-| `Block` | Type, location, air/solid flags, permutation view, type/permutation mutation |
+| `Block` | Type, location, air/solid flags, permutation view, identifier matching, type/permutation mutation |
 | `Entity` | Identifier, type, location, health and supported data-driven components, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, AABB geometry, query matching, damage, kill, tag operations |
 | `Player` | Identifier, name, location, message/command, health, teleport, inventory and tag operations |
 | `Container` | 36-slot player inventory reads, writes, add/remove and contains operations |
