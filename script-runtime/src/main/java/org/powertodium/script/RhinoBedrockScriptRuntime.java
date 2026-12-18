@@ -35,6 +35,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean removeEntityTag(String id,String tag){return false;}
         default Object entityProperty(String id,String propertyId){return null;}
         default boolean setEntityProperty(String id,String propertyId,Object value){return false;}
+        default Object resetEntityProperty(String id,String propertyId){return null;}
         default List<String> entityPropertyIds(String id){return List.of();}
         default boolean triggerEntityEvent(String id,String event){return false;}
         default Object entityDynamicProperty(String id,String propertyId){return null;}
@@ -761,6 +762,33 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             return toScriptValue(current!=null?current:entity.properties().get(propertyId));
         }));
         put(wrapped,"setProperty",function(args -> args.length<2?false:host.setEntityProperty(entity.id(),Context.toString(args[0]),toJavaValue(args[1]))));
+        put(wrapped,"resetProperty",function(args -> {
+            if(args.length==0)throw new IllegalArgumentException("resetProperty requires a property identifier");
+            Object value=host.resetEntityProperty(entity.id(),Context.toString(args[0]));
+            return value==null?Undefined.instance:toScriptValue(value);
+        }));
+        put(wrapped,"setDynamicProperties",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable values))throw new IllegalArgumentException("setDynamicProperties requires a record");
+            for(Object key:values.getIds()){
+                String identifier=String.valueOf(key);
+                Object raw=key instanceof Number n?ScriptableObject.getProperty(values,n.intValue()):ScriptableObject.getProperty(values,identifier);
+                if(!host.setEntityDynamicProperty(entity.id(),identifier,toJavaValue(raw)))
+                    throw new IllegalArgumentException("Could not set entity dynamic property: "+identifier);
+            }
+            return Undefined.instance;
+        }));
+        put(wrapped,"getDynamicPropertyTotalByteCount",function(args -> {
+            int total=0;
+            for(String identifier:host.entityDynamicPropertyIds(entity.id())){
+                Object value=host.entityDynamicProperty(entity.id(),identifier);
+                total+=identifier.getBytes(java.nio.charset.StandardCharsets.UTF_8).length+1;
+                if(value instanceof String text)total+=text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                else if(value instanceof Boolean)total+=1;
+                else if(value instanceof Number)total+=8;
+                else if(value instanceof Map<?,?>)total+=24;
+            }
+            return total;
+        }));
         put(wrapped,"getPropertyIds",function(args -> stringArray(host.entityPropertyIds(entity.id()).isEmpty()?entity.properties().keySet():host.entityPropertyIds(entity.id()))));
         put(wrapped,"getComponentGroups",function(args -> stringArray(entity.componentGroups())));
         put(wrapped,"hasComponent",function(args -> {
