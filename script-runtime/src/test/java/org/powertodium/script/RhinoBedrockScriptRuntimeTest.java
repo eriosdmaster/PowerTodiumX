@@ -52,6 +52,33 @@ final class RhinoBedrockScriptRuntimeTest {
             runtime.close();
         }
     }
+    @Test void dispatchesGameplayAfterEventsIntoScriptSubscriptions() throws Exception {
+        java.util.List<String> received=new java.util.ArrayList<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public void log(String level,String message){received.add(message);}
+        });
+        try{
+            Path script=temp.resolve("gameplay-events.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                world.afterEvents.playerJoin.subscribe(e => console.log("join:" + e.player.name));
+                world.afterEvents.playerLeave.subscribe(e => console.log("leave:" + e.player.name));
+                world.afterEvents.playerBreakBlock.subscribe(e => console.log("break:" + e.player));
+                world.afterEvents.playerPlaceBlock.subscribe(e => console.log("place:" + e.player));
+                world.afterEvents.entityHurt.subscribe(e => console.log("hurt:" + e.damage));
+                """);
+            runtime.loadModule(script);
+            runtime.emitEvent("player.join",Map.of("player",Map.of("name","Alex")));
+            runtime.emitEvent("player.quit",Map.of("player",Map.of("name","Alex")));
+            runtime.emitEvent("block.break",Map.of("player","Alex"));
+            runtime.emitEvent("block.place",Map.of("player","Alex"));
+            runtime.emitEvent("entity.damage",Map.of("damage",3));
+            assertEquals(List.of("join:Alex","leave:Alex","break:Alex","place:Alex","hurt:3"),received);
+        }finally{runtime.close();}
+    }
+
     @Test void exposesDimensionSearchChunkAndLightingApis() throws Exception {
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
