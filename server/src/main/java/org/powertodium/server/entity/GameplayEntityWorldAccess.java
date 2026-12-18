@@ -10,6 +10,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MoveActorAbsolutePacket;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveActorPacket;
+import org.cloudburstmc.protocol.bedrock.packet.MobEffectPacket;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
 import java.util.*;
@@ -190,6 +191,21 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
     @Override public void entityHurt(EntityActor actor,double damage,String cause){
         eventSink.accept("entity.hurt",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier()),
                 "damage",damage,"cause",cause));
+    }
+    @Override public void applyEffect(EntityActor actor,EntityActor.EffectState effect){
+        MobEffectPacket packet=new MobEffectPacket();packet.setTargetRuntimeID(actor.id().getMostSignificantBits()&Long.MAX_VALUE);
+        packet.setEvent(MobEffectPacket.Event.ADD);packet.setEffectID(effect.effectId());packet.setEffectAmplifier(effect.amplifier());
+        packet.setEffectDurationTicks(effect.durationTicks());packet.setAmbient(effect.ambient());packet.setShowParticles(effect.showParticles());
+        packetSink.accept(packet);
+        eventSink.accept("entity.effect_add",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier()),
+                "effect",effect.typeId(),"amplifier",effect.amplifier(),"duration",effect.durationTicks()));
+    }
+    @Override public void removeEffect(EntityActor actor,EntityActor.EffectState effect){
+        MobEffectPacket packet=new MobEffectPacket();packet.setTargetRuntimeID(actor.id().getMostSignificantBits()&Long.MAX_VALUE);
+        packet.setEvent(MobEffectPacket.Event.REMOVE);packet.setEffectID(effect.effectId());packet.setEffectAmplifier(effect.amplifier());
+        packet.setEffectDurationTicks(0);packet.setAmbient(effect.ambient());packet.setShowParticles(effect.showParticles());
+        packetSink.accept(packet);
+        eventSink.accept("entity.effect_remove",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier()),"effect",effect.typeId()));
     }
     @Override public void entityDespawned(EntityActor actor){
         Long runtimeId=actorRuntimeIds.remove(actor.id());
