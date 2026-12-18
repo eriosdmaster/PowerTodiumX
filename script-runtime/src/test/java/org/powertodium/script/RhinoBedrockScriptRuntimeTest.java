@@ -199,7 +199,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 """);
             runtime.loadModule(script);
             assertEquals(4,forms.size());
-            assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"form\"")&&json.contains("Second")));
+            assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"form\"")&&json.contains("Second")&&json.contains("Options")&&json.contains("Pick a server")&&json.contains("────────────────────")));
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"data\":\"textures/items/diamond\"")));
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"modal\"")&&json.contains("Continue?")));
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"custom_form\"")&&json.contains("dropdown")&&json.contains("submitButton")&&json.contains("Player name")&&json.contains("\"default\":5.0")));
