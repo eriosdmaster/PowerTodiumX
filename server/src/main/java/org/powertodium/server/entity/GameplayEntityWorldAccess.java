@@ -42,12 +42,14 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
     }
     private volatile Consumer<BedrockPacket> packetSink=packet->{};
     private volatile java.util.function.BiConsumer<String,Map<String,Object>> eventSink=(event,data)->{};
+    private volatile java.util.function.BiPredicate<String,Map<String,Object>> cancellableEventSink=(event,data)->false;
     private volatile Consumer<String> commandSink=command->{};
     public GameplayEntityWorldAccess(GameplayWorld world,GameplayRuntime gameplay,EntityRuntime entities){
         this.world=Objects.requireNonNull(world);this.gameplay=Objects.requireNonNull(gameplay);this.entities=Objects.requireNonNull(entities);
     }
     public void setPacketSink(Consumer<BedrockPacket> sink){packetSink=sink==null?packet->{}:sink;}
     public void setEventSink(java.util.function.BiConsumer<String,Map<String,Object>> sink){eventSink=sink==null?(event,data)->{}:sink;}
+    public void setCancellableEventSink(java.util.function.BiPredicate<String,Map<String,Object>> sink){cancellableEventSink=sink==null?(event,data)->false:sink;}
     public void setCommandSink(java.util.function.Consumer<String> sink){commandSink=sink==null?command->{}:sink;}
     public void setItemDataFactory(Function<GameplayRuntime.ItemStack,ItemData> factory){itemDataFactory=factory;}
     public synchronized int spawnItemStack(GameplayRuntime.ItemStack stack,double x,double y,double z){
@@ -187,6 +189,11 @@ public final class GameplayEntityWorldAccess implements EntityWorldAccess {
         RemoveActorPacket packet=new RemoveActorPacket();packet.setTargetActorID(actor.id().getMostSignificantBits()&Long.MAX_VALUE);
         packetSink.accept(packet);
         eventSink.accept("entity.death",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier(),"x",actor.x(),"y",actor.y(),"z",actor.z(),"health",actor.health())));
+    }
+    @Override public boolean cancelDamage(EntityActor actor,double damage,String cause){
+        return cancellableEventSink.test("entity.damage",Map.of(
+                "entity",Map.of("id",actor.id().toString(),"type",actor.identifier(),"health",actor.health()),
+                "damage",damage,"attacker","","cause",cause==null?"none":cause));
     }
     @Override public void entityHurt(EntityActor actor,double damage,String cause){
         eventSink.accept("entity.hurt",Map.of("entity",Map.of("id",actor.id().toString(),"type",actor.identifier()),
