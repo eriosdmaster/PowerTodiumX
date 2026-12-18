@@ -44,6 +44,7 @@ public final class EntityActor {
     public synchronized void clearDynamicProperties(){dynamicProperties.clear();}
     void position(double x,double y,double z){this.x=x;this.y=y;this.z=z;}
     void damage(double amount){health=Math.max(0,health-Math.max(0,amount));}
+    void setHealth(double value){health=Math.max(0,Math.min(instance.health(),value));}
     void target(UUID target){this.target=target;}
     List<EntityNavigator.Node> path(){return path;}
     int pathIndex(){return pathIndex;}
