@@ -1617,17 +1617,17 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private String preprocessModule(String source) {
         // Bedrock packs use ES module imports. Bind named and namespace imports to host exports.
         java.util.regex.Pattern namespaceImport = java.util.regex.Pattern.compile(
-                "(?m)^\\s*import\\s+\\*\\s+as\\s+([A-Za-z_$][\\w$]*)\\s+from\\s+['\"]@minecraft/server['\"];?\\s*$");
+                "(?m)^\\s*import\\s+\\*\\s+as\\s+([A-Za-z_$][\\w$]*)\\s+from\\s+['\"](@minecraft/server(?:-ui)?)['\"];?\\s*$");
         java.util.regex.Matcher namespaceMatcher = namespaceImport.matcher(source);
         StringBuffer rewritten = new StringBuffer();
         while (namespaceMatcher.find()) {
-            namespaceMatcher.appendReplacement(rewritten, "const " + namespaceMatcher.group(1) + " = require('@minecraft/server');");
+            namespaceMatcher.appendReplacement(rewritten, "const " + namespaceMatcher.group(1) + " = require('" + namespaceMatcher.group(2) + "');");
         }
         namespaceMatcher.appendTail(rewritten);
         source = rewritten.toString();
 
         java.util.regex.Pattern namedImport = java.util.regex.Pattern.compile(
-                "(?m)^\\s*import\\s*\\{([^}]+)}\\s*from\\s*['\"]@minecraft/server['\"];?\\s*$");
+                "(?m)^\\s*import\\s*\\{([^}]+)}\\s*from\\s*['\"](@minecraft/server(?:-ui)?)['\"];?\\s*$");
         java.util.regex.Matcher namedMatcher = namedImport.matcher(source);
         rewritten = new StringBuffer();
         while (namedMatcher.find()) {
@@ -1644,7 +1644,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }
         namedMatcher.appendTail(rewritten);
         source = rewritten.toString();
-        source = source.replaceAll("(?m)^\\s*import\\s*['\"]@minecraft/server['\"];?\\s*$", "");
+        source = source.replaceAll("(?m)^\\s*import\\s*['\"]@minecraft/server(?:-ui)?['\"];?\\s*$", "");
         source = source.replaceAll("(?m)^\\s*export\\s+(?=(const|let|var|function|class)\\b)", "");
         source = source.replaceAll("(?m)^\\s*export\\s+default\\s+", "");
         source = source.replaceAll("(?m)^\\s*export\\s*\\{[^}]*}\\s*;?\\s*$", "");
