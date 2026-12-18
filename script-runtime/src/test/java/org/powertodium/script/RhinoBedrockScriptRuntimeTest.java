@@ -202,7 +202,7 @@ final class RhinoBedrockScriptRuntimeTest {
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"form\"")&&json.contains("Second")));
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"data\":\"textures/items/diamond\"")));
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"modal\"")&&json.contains("Continue?")));
-            assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"custom_form\"")&&json.contains("dropdown")));
+            assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"custom_form\"")&&json.contains("dropdown")&&json.contains("submitButton")&&json.contains("Player name")&&json.contains("\"default\":5.0")));
             for(Integer id:forms.keySet()){
                 String json=forms.get(id);
                 if(json.contains("Wait"))continue;
