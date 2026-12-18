@@ -16,6 +16,18 @@ public final class EntityRuntime {
     private final Map<UUID,EntityActor> entities=new LinkedHashMap<>();
     private final RandomGenerator random;
     private long tick;
+    private static final Map<String,Integer> EFFECT_IDS=Map.ofEntries(
+            Map.entry("minecraft:speed",1),Map.entry("minecraft:slowness",2),Map.entry("minecraft:haste",3),
+            Map.entry("minecraft:mining_fatigue",4),Map.entry("minecraft:strength",5),Map.entry("minecraft:instant_health",6),
+            Map.entry("minecraft:instant_damage",7),Map.entry("minecraft:jump_boost",8),Map.entry("minecraft:nausea",9),
+            Map.entry("minecraft:regeneration",10),Map.entry("minecraft:resistance",11),Map.entry("minecraft:fire_resistance",12),
+            Map.entry("minecraft:water_breathing",13),Map.entry("minecraft:invisibility",14),Map.entry("minecraft:blindness",15),
+            Map.entry("minecraft:night_vision",16),Map.entry("minecraft:hunger",17),Map.entry("minecraft:weakness",18),
+            Map.entry("minecraft:poison",19),Map.entry("minecraft:wither",20),Map.entry("minecraft:health_boost",21),
+            Map.entry("minecraft:absorption",22),Map.entry("minecraft:saturation",23),Map.entry("minecraft:levitation",24),
+            Map.entry("minecraft:fatal_poison",25),Map.entry("minecraft:conduit_power",26),Map.entry("minecraft:slow_falling",27),
+            Map.entry("minecraft:bad_omen",28),Map.entry("minecraft:village_hero",29),Map.entry("minecraft:darkness",30)
+    );
     private LootTableRegistry lootTables;
 
     public EntityRuntime(EntityRegistry registry,RandomGenerator random){this.registry=registry;this.random=random;}
@@ -34,6 +46,23 @@ public final class EntityRuntime {
     }
     public boolean stopNavigation(UUID id){
         EntityActor actor=entities.get(id);if(actor==null)return false;actor.path(List.of());actor.target(null);return true;
+    }
+    public boolean addEffect(UUID id,String typeId,int durationTicks,int amplifier,boolean ambient,boolean showParticles,EntityWorldAccess world){
+        EntityActor actor=entities.get(id);if(actor==null||durationTicks<1||durationTicks>20*60*60*24||amplifier<0||amplifier>255)return false;
+        String normalized=typeId==null?"":(typeId.contains(":")?typeId:"minecraft:"+typeId);
+        Integer effectId=EFFECT_IDS.get(normalized);if(effectId==null)return false;
+        EntityActor.EffectState effect=new EntityActor.EffectState(normalized,effectId,amplifier,durationTicks,ambient,showParticles);
+        actor.addEffect(effect);world.applyEffect(actor,effect);return true;
+    }
+    public EntityActor.EffectState effect(UUID id,String typeId){
+        EntityActor actor=entities.get(id);if(actor==null)return null;String normalized=typeId.contains(":")?typeId:"minecraft:"+typeId;return actor.effect(normalized);
+    }
+    public List<EntityActor.EffectState> effects(UUID id){
+        EntityActor actor=entities.get(id);return actor==null?List.of():actor.effects();
+    }
+    public boolean removeEffect(UUID id,String typeId,EntityWorldAccess world){
+        EntityActor actor=entities.get(id);if(actor==null)return false;String normalized=typeId.contains(":")?typeId:"minecraft:"+typeId;
+        EntityActor.EffectState effect=actor.removeEffect(normalized);if(effect==null)return false;world.removeEffect(actor,effect);return true;
     }
     public boolean isNavigating(UUID id){
         EntityActor actor=entities.get(id);return actor!=null&&actor.pathIndex()<actor.path().size();
@@ -85,7 +114,7 @@ public final class EntityRuntime {
 
     public void tick(EntityWorldAccess world){
         tick++;List<EntityActor> dead=new ArrayList<>();
-        for(EntityActor actor:entities.values()){if(!actor.alive()){dead.add(actor);continue;}tickActor(actor,world);if(!actor.alive())dead.add(actor);}
+        for(EntityActor actor:entities.values()){if(!actor.alive()){dead.add(actor);continue;}for(EntityActor.EffectState expired:actor.tickEffects())world.removeEffect(actor,expired);tickActor(actor,world);if(!actor.alive())dead.add(actor);}
         for(EntityActor actor:dead){trigger(actor,"minecraft:entity_die",world);dropLoot(actor,world);remove(actor.id(),world);}
     }
     private void tickActor(EntityActor actor,EntityWorldAccess world){
