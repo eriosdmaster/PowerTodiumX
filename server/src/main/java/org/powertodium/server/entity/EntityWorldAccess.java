@@ -23,6 +23,8 @@ public interface EntityWorldAccess {
     default void entityRemoved(EntityActor entity) {}
     default void entityDespawned(EntityActor entity) { entityRemoved(entity); }
     default void entityHurt(EntityActor entity,double damage,String cause) {}
+    default void applyEffect(EntityActor entity,EntityActor.EffectState effect) {}
+    default void removeEffect(EntityActor entity,EntityActor.EffectState effect) {}
     default boolean shouldDespawn(EntityActor entity) { return false; }
     default void entityLootDropped(EntityActor entity, List<org.powertodium.server.behavior.LootTableRegistry.ItemDrop> drops) {}
     default void executeAction(EntityActor entity, EntityInstance.Action action) {}
