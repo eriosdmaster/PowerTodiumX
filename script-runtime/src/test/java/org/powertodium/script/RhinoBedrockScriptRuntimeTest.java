@@ -322,6 +322,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 if(!dimension.isChunkLoaded({x:4,y:65,z:-2}))throw new Error("isChunkLoaded failed");
                 if(dimension.getSkyLightLevel({x:4,y:65,z:-2})!==12||dimension.getLightLevel({x:4,y:65,z:-2})!==12)throw new Error("Dimension light query failed");
                 if(dimension.getTopmostBlock({x:4,z:-2},75).location.y!==70)throw new Error("getTopmostBlock minHeight failed");
+                if(dimension.heightRange.min>=dimension.heightRange.max||dimension.getHeightRange().min!==dimension.heightRange.min)throw new Error("Dimension height range failed");
                 """);
             runtime.loadModule(script);
         }finally{runtime.close();}
