@@ -232,6 +232,24 @@ public final class NetherNetTransport implements AutoCloseable {
                 encoded.release();
             }catch(Exception e){LOG.log(Level.WARNING,"Could not broadcast block update",e);}
         });
+        this.world.setParticleSink(event->{
+            int dimensionIndex=switch(event.dimension()){
+                case "minecraft:overworld","overworld"->0;
+                case "minecraft:nether","nether"->1;
+                case "minecraft:the_end","the_end","end"->2;
+                default->throw new IllegalArgumentException("Unsupported particle dimension "+event.dimension());
+            };
+            SpawnParticleEffectPacket packet=new SpawnParticleEffectPacket();
+            packet.setDimensionId(org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType.values()[dimensionIndex]);
+            packet.setPosition(org.cloudburstmc.math.vector.Vector3f.from(event.x(),event.y(),event.z()));
+            packet.setEffectName(event.effectName());
+            if(event.molangJson()!=null&&!event.molangJson().isBlank())packet.setMolangVariables(java.util.Optional.of(event.molangJson()));
+            try{
+                ByteBuf encoded=BedrockCodecPacketEncoder.encode(packet);
+                for(var ctx:playerChannels.values())if(ctx.channel().isActive())ctx.channel().writeAndFlush(encoded.retainedDuplicate());
+                encoded.release();
+            }catch(Exception e){LOG.log(Level.WARNING,"Could not broadcast particle "+event.effectName(),e);}
+        });
         this.plugins.setMessageSender((name,message)->{
             java.util.Collection<GameplayRuntime.PlayerSession> recipients=name.equals("*")?this.gameplay.onlinePlayers():
                     java.util.Optional.ofNullable(this.gameplay.player(name)).map(java.util.List::of).orElse(java.util.List.of());
