@@ -53,6 +53,13 @@ class GameplayRuntimeTest {
         UUID id=UUID.randomUUID();assertTrue(game.spawnEntity("minecraft:pig",id,new GameplayRuntime.Position(0,64,0,0,0),10));
         assertTrue(game.damageEntity(id,10,null));assertNull(game.entity(id));
     }
+    @Test void cancellablePlayerLeaveKeepsSessionConnected(){
+        World world=new World();GameplayRuntime game=new GameplayRuntime(world,new GameplayRuntime.Events(){
+            @Override public boolean cancel(String event,Map<String,Object> payload){return event.equals("player.quit");}
+        },null);
+        UUID id=UUID.randomUUID();var player=game.join(id,"xuid","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        assertNotNull(player);assertFalse(game.quit(id,"blocked"));assertSame(player,game.player(id));assertTrue(player.connected());
+    }
     @Test void forwardsPlayerJoinLeaveAndHotbarEventsToScriptBridge(){
         World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
         List<String> events=new ArrayList<>();game.setScriptEventSink((event,payload)->events.add(event));
