@@ -500,6 +500,7 @@ public final class PowerTodiumServer {
                     });
             if(scriptRuntime!=null){
                 scriptRuntimeRef.set(scriptRuntime);
+                entityWorld.setCancellableEventSink((event,payload)->scriptRuntime.emitCancellableEvent(event,payload));
                 gameplay.setScriptEventSink((event,payload)->{
                     scriptRuntime.emitEvent(event,payload);
                     if("player.join".equals(event)){
