@@ -147,6 +147,22 @@ public final class NetherNetTransport implements AutoCloseable {
     private final java.util.Map<UUID,io.netty.channel.ChannelHandlerContext> playerChannels=new ConcurrentHashMap<>();
     private Channel server;
 
+    private static org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType resolveDimensionType(int id) {
+        Class<?> type=org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType.class;
+        for(var method:type.getMethods()){
+            if(!java.lang.reflect.Modifier.isStatic(method.getModifiers())||method.getReturnType()!=type||method.getParameterCount()!=1)continue;
+            Class<?> parameter=method.getParameterTypes()[0];
+            try{
+                if(parameter==int.class||parameter==Integer.class)return (org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType)method.invoke(null,id);
+            }catch(ReflectiveOperationException ignored){}
+        }
+        String[] names=switch(id){case 0->new String[]{"OVERWORLD","OVER_WORLD"};case 1->new String[]{"NETHER"};case 2->new String[]{"THE_END","END"};default->new String[0];};
+        for(String name:names)try{
+            var field=type.getField(name);if(java.lang.reflect.Modifier.isStatic(field.getModifiers()))return (org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType)field.get(null);
+        }catch(ReflectiveOperationException ignored){}
+        throw new IllegalStateException("Cloudburst DimensionType does not expose a mapping for id "+id);
+    }
+
     public NetherNetTransport(BedrockRuntimeRegistries registries,GameplayRuntime gameplay,
                               GameplayWorld world,PhpPluginManager plugins,GameplayServices services,GameplayEntityWorldAccess entityWorld,
                               ResourcePackManager resourcePacks)throws Exception{
@@ -241,7 +257,7 @@ public final class NetherNetTransport implements AutoCloseable {
                 default->throw new IllegalArgumentException("Unsupported particle dimension "+event.dimension());
             };
             SpawnParticleEffectPacket packet=new SpawnParticleEffectPacket();
-            packet.setDimensionId(org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType.values()[dimensionIndex]);
+            packet.setDimensionId(resolveDimensionType(dimensionIndex));
             packet.setPosition(org.cloudburstmc.math.vector.Vector3f.from(event.x(),event.y(),event.z()));
             packet.setEffectName(event.effectName());
             if(event.molangJson()!=null&&!event.molangJson().isBlank())packet.setMolangVariables(java.util.Optional.of(event.molangJson()));
