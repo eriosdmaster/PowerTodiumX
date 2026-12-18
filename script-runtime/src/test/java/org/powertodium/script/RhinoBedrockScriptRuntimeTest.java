@@ -511,10 +511,13 @@ final class RhinoBedrockScriptRuntimeTest {
                 Map.of("minecraft:health",20.0),List.of("minecraft:adult","todium:elite"),1.5,0.8,2.1,Map.of("todium:level",5));
         Map<String,Object> entityProperties=new java.util.LinkedHashMap<>(entity.properties());
         Map<String,Object> dynamicProperties=new java.util.LinkedHashMap<>();
+        double[] currentHealth={12};
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
             @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) { return List.of(entity); }
             @Override public Integer scoreboardScore(String objectiveId,String participantId) { return objectiveId.equals("todium:coins")&&participantId.equals("entity-1")?8:null; }
+            @Override public Double entityHealth(String id){return currentHealth[0];}
+            @Override public boolean setEntityHealth(String id,double value){if(value<0||value>20)return false;currentHealth[0]=value;return true;}
             @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z) {
                 return x==4&&y==64&&z==-2?new RhinoBedrockScriptRuntime.Block("minecraft:stone",1,true,false)
                         :new RhinoBedrockScriptRuntime.Block("minecraft:air",0,false,true);
@@ -536,6 +539,10 @@ final class RhinoBedrockScriptRuntimeTest {
             Files.writeString(script, """
                 import { world } from "@minecraft/server";
                 const zombie = world.getDimension("overworld").getEntities()[0];
+                const health = zombie.getComponent("minecraft:health");
+                if(health.currentValue!==12||!health.setCurrentValue(18)||health.currentValue!==18)throw new Error("Entity health increase failed");
+                if(!health.setCurrentValue(5)||health.currentValue!==5)throw new Error("Entity health decrease failed");
+                if(!health.resetToDefaultValue()||health.currentValue!==20)throw new Error("Entity health reset failed");
                 const movement = zombie.getComponent("minecraft:movement");
                 const box = zombie.getComponent("minecraft:collision_box");
                 const families = zombie.getComponent("minecraft:type_family").getTypeFamilies();
