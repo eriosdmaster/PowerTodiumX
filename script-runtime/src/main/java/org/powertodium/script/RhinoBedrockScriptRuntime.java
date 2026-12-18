@@ -539,7 +539,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             Object objectiveValue=ScriptableObject.getProperty(options,"objective");
             if(!(objectiveValue instanceof Scriptable objective))throw new IllegalArgumentException("Scoreboard display options require an objective");
             String slot=Context.toString(args[0]),id=stringOption(objective,"id");
-            String order=stringOption(options,"sortOrder");
+            String order=stringOption(options,"sortOrder");if(order.isBlank())order="ascending";
             String previous=host.setScoreboardDisplayObjective(slot,id,order);
             return previous==null?Undefined.instance:scoreboardObjective(previous);
         }));
