@@ -705,7 +705,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             Object expected=ScriptableObject.getProperty(option,"value");
             boolean matched=matchesPropertyValue(actual,expected);
             Object exclude=ScriptableObject.getProperty(option,"exclude");
-            if(Context.toBoolean(exclude)==matched)return false;
+            boolean isExcluded=exclude!=Scriptable.NOT_FOUND&&Context.toBoolean(exclude);
+            if(isExcluded?matched:!matched)return false;
         }
         return true;
     }
