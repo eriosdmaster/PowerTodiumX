@@ -83,14 +83,18 @@ class EntityRuntimeTest {
         EntityRegistry registry=new EntityRegistry(new EntityComponentRegistry(),new EntitySpawnRuleRegistry());registry.register(definition);
         EntityRuntime runtime=new EntityRuntime(registry,RandomGenerator.getDefault());
         List<EntityActor.EffectState> added=new ArrayList<>(),removed=new ArrayList<>();
+        boolean[] cancelled={true};
         EntityWorldAccess world=new EntityWorldAccess(){
             @Override public boolean isPassable(int x,int y,int z){return true;}
             @Override public List<LivingTarget> livingTargets(double x,double y,double z,double radius){return List.of();}
             @Override public void applyDamage(String targetId,double amount,java.util.UUID sourceEntity){}
+            @Override public boolean cancelDamage(EntityActor actor,double damage,String cause){return cancelled[0];}
             @Override public void applyEffect(EntityActor actor,EntityActor.EffectState effect){added.add(effect);}
             @Override public void removeEffect(EntityActor actor,EntityActor.EffectState effect){removed.add(effect);}
         };
         EntityActor actor=runtime.spawn("demo:effect_mob",0,64,0,world);
+        assertFalse(runtime.damage(actor.id(),5,world,"script"));assertEquals(20,actor.health());
+        cancelled[0]=false;assertTrue(runtime.damage(actor.id(),5,world,"script"));assertEquals(15,actor.health());
         assertTrue(runtime.addEffect(actor.id(),"speed",2,1,true,false,world));
         assertEquals(1,added.size());assertEquals("minecraft:speed",added.get(0).typeId());
         assertEquals(1,runtime.effect(actor.id(),"minecraft:speed").amplifier());
