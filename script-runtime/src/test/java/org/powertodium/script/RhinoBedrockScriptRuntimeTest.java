@@ -210,7 +210,8 @@ final class RhinoBedrockScriptRuntimeTest {
             Path script=temp.resolve("server-ui.js");
             Files.writeString(script,"""
                 import { world } from "@minecraft/server";
-                import { ActionFormData, MessageFormData, ModalFormData } from "@minecraft/server-ui";
+                import { ActionFormData, MessageFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
+                if(FormCancelationReason.UserClosed!=="UserClosed"||FormCancelationReason.UserBusy!=="UserBusy")throw new Error("FormCancelationReason enum failed");
                 const player=world.getPlayers()[0];
 
                 new ActionFormData().title("Choose").body("Pick one").header("Options").label("Pick a server").divider().button("First").button("Second","textures/items/diamond")
@@ -222,7 +223,7 @@ final class RhinoBedrockScriptRuntimeTest {
                     .submitButton("Save profile")
                     .show(player).then(response=>{console.log("custom:"+response.canceled+":"+JSON.stringify(response.formValues));});
                 new ActionFormData().title("Wait").button("Close").show(player)
-                    .then(response=>{console.log("cancelled:"+response.canceled);});
+                    .then(response=>{console.log("cancelled:"+response.canceled+":"+response.cancelationReason);});
                 """);
             runtime.loadModule(script);
             assertEquals(4,forms.size());
