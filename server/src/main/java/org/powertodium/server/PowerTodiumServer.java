@@ -162,6 +162,13 @@ public final class PowerTodiumServer {
                 }
             },null);
             GameplayServices services=new GameplayServices(gameplay);
+            for(var objective:world.scoreboardObjectives()){
+                try{services.createObjective(objective.id());}catch(IllegalStateException ignored){}
+                for(var score:objective.scores().entrySet()){
+                    String displayName=world.scoreboardParticipantName(score.getKey());
+                    services.setScore(objective.id(),displayName==null?score.getKey():displayName,score.getValue());
+                }
+            }
             int recipesLoaded=services.loadRecipes(registries.get("recipes"));
             LOG.info("Gameplay recipes loaded: "+recipesLoaded);
             pluginManager.attachGameplay(gameplay,services);
@@ -430,7 +437,20 @@ public final class PowerTodiumServer {
                                     "[Behavior JS] " + message);
                         }
                     });
-            if(scriptRuntime!=null){scriptRuntimeRef.set(scriptRuntime);gameplay.setScriptEventSink(scriptRuntime::emitEvent);}
+            if(scriptRuntime!=null){
+                scriptRuntimeRef.set(scriptRuntime);
+                gameplay.setScriptEventSink((event,payload)->{
+                    scriptRuntime.emitEvent(event,payload);
+                    if("player.join".equals(event)){
+                        Object playerValue=payload.get("player");
+                        if(playerValue instanceof java.util.Map<?,?> playerData){
+                            Object uuidValue=playerData.get("uuid");String objective=world.scoreboardDisplayObjective("sidebar");
+                            if(uuidValue!=null&&objective!=null)try{services.displayObjective(java.util.UUID.fromString(uuidValue.toString()),objective);}
+                            catch(IllegalArgumentException ignored){}
+                        }
+                    }
+                });
+            }
             if(scriptRuntime!=null) {
                 for(var module:behaviorRuntime.scripts().modules()) {
                     if(!module.language().equalsIgnoreCase("javascript")) continue;
