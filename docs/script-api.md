@@ -40,7 +40,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 | `Container` | 36-slot player inventory reads, writes, add/remove and contains operations |
 | `Vector3` | create, add, subtract, scale, floor, ceil, round, magnitude, distance and normalize |
 | `system` | Tick counter and bounded scheduled callbacks |
-| World after-events | Player spawn, entity spawn/death/removal/hurt, item drop/pickup event subscriptions |
+| World after-events | Player join/leave, player block break/place, player spawn, entity spawn/death/removal/hurt/damage, item drop/pickup event subscriptions; gameplay events are forwarded from the authoritative gameplay runtime |
 | World before-events | Chat-send signal registration; live chat interception is not wired yet |
 | `TicksPerSecond`, `TicksPerDay`, `MoonPhaseCount`, HUD count constants | Exported constants |
 
