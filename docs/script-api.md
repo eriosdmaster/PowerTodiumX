@@ -18,8 +18,9 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - Behavior-entity component snapshots, active component groups, declared properties (including reset-to-definition-default), declared entity-event dispatch, and entity/player dynamic properties are connected to `EntityInstance` / `EntityRuntime` / live player sessions. Entity dynamic properties support bulk writes and byte-count inspection.
 - Player health, teleport, inventory reads/writes, add/remove item and tag operations are connected to the live player session.
 - `Vector3` math helpers, `Direction`, `GameMode`, and `EquipmentSlot` constants are exposed.
-- Entity queries support type, name, family, tag, excluded family/tag/type/name, namespace, location, distance, cuboid volume, closest/farthest, result limit and behavior-property comparisons. Scoreboard and player-specific filters still require the corresponding server subsystems.
+- Entity queries support type, name, family, tag, excluded family/tag/type/name, namespace, location, distance, cuboid volume, closest/farthest, result limit, behavior-property comparisons and scoreboard score ranges.
 - World and player dynamic properties are stored in authoritative world metadata v6 and survive server restarts; supported values are strings, finite numbers, booleans and Vector3 values.
+- Scoreboard objectives, participant identities, scores and display-slot assignments are stored in authoritative world metadata v7 and survive server restarts.
 
 ## World clocks (2.11.0)
 
