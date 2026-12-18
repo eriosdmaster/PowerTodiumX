@@ -103,6 +103,38 @@ final class RhinoBedrockScriptRuntimeTest {
         }finally{runtime.close();}
     }
 
+    @Test void exposesPlayerDynamicPropertyMethods() throws Exception {
+        Map<String,Object> properties=new java.util.LinkedHashMap<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of(new RhinoBedrockScriptRuntime.Player(){
+                @Override public String name(){return "Alex";}
+                @Override public String id(){return "player-id";}
+                @Override public void sendMessage(String message){}
+            });}
+            @Override public Object entityDynamicProperty(String id,String propertyId){return properties.get(propertyId);}
+            @Override public boolean setEntityDynamicProperty(String id,String propertyId,Object value){if(value==null)properties.remove(propertyId);else properties.put(propertyId,value);return true;}
+            @Override public List<String> entityDynamicPropertyIds(String id){return new java.util.ArrayList<>(properties.keySet());}
+            @Override public void clearEntityDynamicProperties(String id){properties.clear();}
+            @Override public void runCommand(String command){}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("player-dynamic-properties.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const player=world.getPlayers()[0];
+                player.setDynamicProperties({ "test:coins": 42, "test:vip": true, "test:home": {x:1,y:70,z:2} });
+                if(player.getDynamicProperty("test:coins")!==42||player.getDynamicProperty("test:vip")!==true)throw new Error("Player dynamic property read/write failed");
+                if(player.getDynamicPropertyIds().length!==3||player.getDynamicPropertyTotalByteCount()<=0)throw new Error("Player dynamic property metadata failed");
+                player.setDynamicProperty("test:vip",undefined);
+                if(player.getDynamicPropertyIds().includes("test:vip"))throw new Error("Player dynamic property delete failed");
+                player.clearDynamicProperties();
+                if(player.getDynamicPropertyIds().length!==0||player.getDynamicPropertyTotalByteCount()!==0)throw new Error("Player dynamic property clear failed");
+                """);
+            runtime.loadModule(script);
+        }finally{runtime.close();}
+    }
+
     @Test void exposesPersistentScoreboardApiAndObjectiveDisplaySlots() throws Exception {
         Map<String,String> participantNames=new java.util.LinkedHashMap<>();
         Map<String,Map<String,Integer>> scores=new java.util.LinkedHashMap<>();
