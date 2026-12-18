@@ -365,6 +365,12 @@ public final class PowerTodiumServer {
                         @Override public boolean setWorldDynamicProperty(String propertyId,Object value) { return world.setDynamicProperty(propertyId,value); }
                         @Override public java.util.List<String> worldDynamicPropertyIds() { return new java.util.ArrayList<>(world.dynamicPropertyIds()); }
                         @Override public void clearWorldDynamicProperties() { world.clearDynamicProperties(); }
+                        @Override public boolean playSound(String dimension,String soundId,double x,double y,double z,double volume,double pitch) {
+                            try{world.playSound(dimension,soundId,x,y,z,volume,pitch);return true;}
+                            catch(IllegalArgumentException invalid){return false;}
+                        }
+                        @Override public void stopSound(String soundId) { world.stopSound(soundId); }
+                        @Override public void stopAllSounds() { world.stopAllSounds(); }
                         @Override public boolean spawnParticle(String dimension,String effectName,double x,double y,double z,String molangJson) {
                             try{world.spawnParticle(dimension,x,y,z,effectName,molangJson);return true;}
                             catch(IllegalArgumentException invalid){return false;}
