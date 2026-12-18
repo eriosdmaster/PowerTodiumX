@@ -20,7 +20,10 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - `Vector3` math helpers, `Direction`, `GameMode`, and `EquipmentSlot` constants are exposed.
 - Entity queries support type, name, family, tag, excluded family/tag/type/name, namespace, location, distance, cuboid volume, closest/farthest, result limit, behavior-property comparisons and scoreboard score ranges.
 - World, player and entity dynamic-property values are stored in authoritative world metadata v8 and survive world-file reloads; supported values are strings, finite numbers, booleans and Vector3 values. Entity actors themselves are not yet restored from persistent entity records.
-- `@minecraft/server-ui` now provides action, message and custom form builders (`ActionFormData`, `MessageFormData`, `ModalFormData`) with Promise-based responses routed through Bedrock modal-form packets.
+- `@minecraft/server-ui` now provides action, message and custom form builders (`ActionFormData`, `MessageFormData`, `ModalFormData`) with Promise-based responses routed through Bedrock modal-form packets.  - `ActionFormData` supports title/body, buttons with resource-pack icon paths or image descriptors, headers, labels and dividers.
+  - `MessageFormData` supports title/body and both button captions.
+  - `ModalFormData` supports text fields, toggles, dropdowns, sliders, headers, labels, dividers and submit-button text. Stable option objects (`defaultValue`, `defaultValueIndex`, `valueStep`, `tooltip`) are parsed for controls; legacy positional values remain accepted for compatibility.
+  - Form results resolve `show(player)` Promises from the matching Bedrock response packet; cancellation resolves with `canceled: true`.
 - `Dimension.spawnParticle` broadcasts protocol-2259 particle packets. `MolangVariableMap` supports typed float, vector and RGB/RGBA color values. `Dimension.playSound`, `stopSound` and `stopAllSounds` broadcast protocol sound packets.
 - Scoreboard objectives, participant identities, scores and display-slot assignments are stored in authoritative world metadata v7. Typed entity dynamic properties are stored by entity UUID in world metadata v8; live entity actor persistence and restoration remain a separate unfinished subsystem.
 
