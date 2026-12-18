@@ -375,6 +375,7 @@ public final class PowerTodiumServer {
                                     "[Behavior JS] " + message);
                         }
                     });
+            if(scriptRuntime!=null)gameplay.setScriptEventSink(scriptRuntime::emitEvent);
             if(scriptRuntime!=null) {
                 for(var module:behaviorRuntime.scripts().modules()) {
                     if(!module.language().equalsIgnoreCase("javascript")) continue;
