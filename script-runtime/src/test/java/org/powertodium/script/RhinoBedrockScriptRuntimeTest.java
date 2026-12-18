@@ -82,6 +82,9 @@ final class RhinoBedrockScriptRuntimeTest {
                 if (world.getTimeOfDay() !== 1200) throw new Error("World time of day failed");
                 world.setDynamicProperties({ "test:count": 7, "test:enabled": true });
                 if (world.getDynamicProperty("test:count") !== 7 || world.getDynamicProperty("test:enabled") !== true) throw new Error("Bulk dynamic properties failed");
+                if (world.getDynamicPropertyTotalByteCount() <= 0) throw new Error("World dynamic property byte count failed");
+                world.setDynamicProperties({ "test:count": undefined });
+                if (world.getDynamicProperty("test:count") !== undefined || world.getDynamicPropertyIds().includes("test:count")) throw new Error("Undefined dynamic property removal failed");
                 """);
             runtime.loadModule(script);
         } finally {
