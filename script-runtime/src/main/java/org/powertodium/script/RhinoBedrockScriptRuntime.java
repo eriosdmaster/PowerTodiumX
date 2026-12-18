@@ -279,6 +279,19 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(variables,"getFloat",function(args -> {
             if(args.length==0)return Undefined.instance;Object value=values.get(Context.toString(args[0]));return value instanceof Number?value:Undefined.instance;
         }));
+        put(variables,"getSpeed",function(args -> {
+            if(args.length==0)return Undefined.instance;Object value=values.get(Context.toString(args[0]));return value instanceof Number?value:Undefined.instance;
+        }));
+        put(variables,"getColorRGB",function(args -> {
+            if(args.length==0)return Undefined.instance;Object value=values.get(Context.toString(args[0]));
+            if(!(value instanceof Map<?,?> map)||!map.containsKey("red"))return Undefined.instance;
+            Scriptable color=object();put(color,"red",map.get("red"));put(color,"green",map.get("green"));put(color,"blue",map.get("blue"));return color;
+        }));
+        put(variables,"getColorRGBA",function(args -> {
+            if(args.length==0)return Undefined.instance;Object value=values.get(Context.toString(args[0]));
+            if(!(value instanceof Map<?,?> map)||!map.containsKey("alpha"))return Undefined.instance;
+            Scriptable color=object();put(color,"red",map.get("red"));put(color,"green",map.get("green"));put(color,"blue",map.get("blue"));put(color,"alpha",map.get("alpha"));return color;
+        }));
         put(variables,"getVector3",function(args -> {
             if(args.length==0)return Undefined.instance;Object value=values.get(Context.toString(args[0]));
             if(!(value instanceof Map<?,?> map))return Undefined.instance;
