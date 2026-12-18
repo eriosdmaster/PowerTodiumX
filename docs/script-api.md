@@ -24,7 +24,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
   - `MessageFormData` supports title/body and both button captions.
   - `ModalFormData` supports text fields, toggles, dropdowns, sliders, headers, labels, dividers and submit-button text. Stable option objects (`defaultValue`, `defaultValueIndex`, `valueStep`, `tooltip`) are parsed for controls; legacy positional values remain accepted for compatibility.
   - Form results resolve `show(player)` Promises from the matching Bedrock response packet; cancellation resolves with `canceled: true`.
-- `Dimension.spawnParticle` broadcasts protocol-2259 particle packets. `MolangVariableMap` supports typed float, vector and RGB/RGBA color values. `Dimension.playSound`, `stopSound` and `stopAllSounds` broadcast protocol sound packets.
+- `Dimension.spawnParticle` broadcasts protocol-2259 particle packets. `MolangVariableMap` supports typed float, vector and RGB/RGBA color values. `Dimension.spawnXp` emits a protocol experience-orb packet with a validated integer amount. `Dimension.playSound`, `stopSound` and `stopAllSounds` broadcast protocol sound packets.
 - Scoreboard objectives, participant identities, scores and display-slot assignments are stored in authoritative world metadata v7. Typed entity dynamic properties are stored by entity UUID in world metadata v8; live entity actor persistence and restoration remain a separate unfinished subsystem.
 
 ## World clocks (2.11.0)
