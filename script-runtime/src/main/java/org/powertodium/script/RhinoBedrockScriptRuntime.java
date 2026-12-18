@@ -190,7 +190,15 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         if(kind==FormKind.ACTION||kind==FormKind.MESSAGE)put(builder,"body",function(args -> {state.body=args.length==0?"":Context.toString(args[0]);return builder;}));
         if(kind==FormKind.ACTION)put(builder,"button",function(args -> {
             if(args.length==0)throw new IllegalArgumentException("button requires text");
-            state.buttons.add(Context.toString(args[0]));return builder;
+            StringBuilder button=new StringBuilder("{\"text\":").append(jsonQuote(Context.toString(args[0])));
+            if(args.length>1&&args[1]!=null&&args[1]!=Undefined.instance){
+                if(args[1] instanceof Scriptable image){
+                    String type=stringOption(image,"type"),data=stringOption(image,"data");
+                    if(type.isBlank())type="path";
+                    button.append(",\"image\":{\"type\":").append(jsonQuote(type)).append(",\"data\":").append(jsonQuote(data)).append('}');
+                }else button.append(",\"image\":{\"type\":\"path\",\"data\":").append(jsonQuote(Context.toString(args[1]))).append('}');
+            }
+            button.append('}');state.buttons.add(button.toString());return builder;
         }));
         if(kind==FormKind.MESSAGE){
             put(builder,"button1",function(args -> {state.button1=args.length==0?"":Context.toString(args[0]);return builder;}));
@@ -329,7 +337,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         StringBuilder json=new StringBuilder();
         if(state.kind==FormKind.ACTION){
             json.append("{\"type\":\"form\",\"title\":").append(jsonQuote(state.title)).append(",\"content\":").append(jsonQuote(state.body)).append(",\"buttons\":[");
-            for(int i=0;i<state.buttons.size();i++){if(i>0)json.append(',');json.append("{\"text\":").append(jsonQuote(state.buttons.get(i))).append('}');}
+            for(int i=0;i<state.buttons.size();i++){if(i>0)json.append(',');json.append(state.buttons.get(i));}
             return json.append("]}").toString();
         }
         if(state.kind==FormKind.MESSAGE)return "{\"type\":\"modal\",\"title\":"+jsonQuote(state.title)+",\"content\":"+jsonQuote(state.body)+",\"button1\":"+jsonQuote(state.button1)+",\"button2\":"+jsonQuote(state.button2)+"}";
