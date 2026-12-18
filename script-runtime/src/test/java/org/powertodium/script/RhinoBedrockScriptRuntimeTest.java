@@ -512,11 +512,14 @@ final class RhinoBedrockScriptRuntimeTest {
         Map<String,Object> entityProperties=new java.util.LinkedHashMap<>(entity.properties());
         Map<String,Object> dynamicProperties=new java.util.LinkedHashMap<>();
         double[] currentHealth={12};
+        double[] movementValue={0.25};
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
             @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) { return List.of(entity); }
             @Override public Integer scoreboardScore(String objectiveId,String participantId) { return objectiveId.equals("todium:coins")&&participantId.equals("entity-1")?8:null; }
             @Override public Double entityHealth(String id){return currentHealth[0];}
+            @Override public Object entityComponentValue(String id,String component,String property){return component.equals("minecraft:movement")?movementValue[0]:null;}
+            @Override public boolean setEntityComponentValue(String id,String component,String property,Object value){if(!component.equals("minecraft:movement"))return false;movementValue[0]=((Number)value).doubleValue();return true;}
             @Override public boolean setEntityHealth(String id,double value){if(value<0||value>20)return false;currentHealth[0]=value;return true;}
             @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z) {
                 return x==4&&y==64&&z==-2?new RhinoBedrockScriptRuntime.Block("minecraft:stone",1,true,false)
@@ -547,6 +550,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 const box = zombie.getComponent("minecraft:collision_box");
                 const families = zombie.getComponent("minecraft:type_family").getTypeFamilies();
                 if (movement.value !== 0.25) throw new Error("Movement component data missing");
+                if(movement.currentValue!==0.25||!movement.setCurrentValue(0.5)||movement.currentValue!==0.5)throw new Error("Mutable movement component failed");
                 if (box.width !== 0.8 || box.height !== 2.1) throw new Error("Collision box component data missing");
                 if (!families.includes("undead") || !zombie.hasComponent("fire_immune")) throw new Error("Entity component registry failed");
                 if (zombie.getComponentGroups().length !== 2 || zombie.getComponentGroups()[1] !== "todium:elite") throw new Error("Component groups missing");
