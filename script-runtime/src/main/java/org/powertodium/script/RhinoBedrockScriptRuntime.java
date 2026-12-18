@@ -831,7 +831,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable array=Context.getCurrentContext().newArray(scope,0); int index=0;
         String type="",name=""; double maxDistance=Double.POSITIVE_INFINITY,minDistance=0;
         int limit=Integer.MAX_VALUE,closest=0,farthest=0;
-        Scriptable origin=null,volume=null,propertyOptions=null;
+        Scriptable origin=null,volume=null,propertyOptions=null,scoreOptions=null;
         Set<String> families=new HashSet<>(),excludeFamilies=new HashSet<>(),tags=new HashSet<>(),excludeTags=new HashSet<>(),excludeTypes=new HashSet<>(),excludeNames=new HashSet<>(),namespaces=new HashSet<>(),excludeNamespaces=new HashSet<>();
         if(optionsValue instanceof Scriptable options){
             type=stringOption(options,"type");name=stringOption(options,"name");
@@ -840,6 +840,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             Object loc=ScriptableObject.getProperty(options,"location");if(loc instanceof Scriptable value)origin=value;
             Object volumeValue=ScriptableObject.getProperty(options,"volume");if(volumeValue instanceof Scriptable value)volume=value;
             Object propertyValue=ScriptableObject.getProperty(options,"propertyOptions");if(propertyValue instanceof Scriptable value)propertyOptions=value;
+            Object scoreValue=ScriptableObject.getProperty(options,"scoreOptions");if(scoreValue instanceof Scriptable value)scoreOptions=value;
             readStringSet(options,"families",families);readStringSet(options,"excludeFamilies",excludeFamilies);
             readStringSet(options,"tags",tags);readStringSet(options,"excludeTags",excludeTags);readStringSet(options,"excludeTypes",excludeTypes);
             readStringSet(options,"excludeNames",excludeNames);readStringSet(options,"namespaces",namespaces);readStringSet(options,"excludeNamespaces",excludeNamespaces);
@@ -861,6 +862,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(!families.isEmpty()&&!entity.families().containsAll(families))continue;
             if(!excludeFamilies.isEmpty()&&!Collections.disjoint(excludeFamilies,entity.families()))continue;
             if(propertyOptions!=null&&!matchesPropertyOptions(entity,propertyOptions))continue;
+            if(scoreOptions!=null&&!matchesScoreOptions(entity.id(),scoreOptions))continue;
             if(volume!=null){
                 if(origin==null)throw new IllegalArgumentException("Entity query volume requires location");
                 double vx=coord(volume,"x"),vy=coord(volume,"y"),vz=coord(volume,"z");
@@ -908,6 +910,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         values.clear();readStringSet(options,"excludeTags",values);if(!Collections.disjoint(values,entity.tags()))return false;
         Object propertyValue=ScriptableObject.getProperty(options,"propertyOptions");
         if(propertyValue instanceof Scriptable propertyOptions&&!matchesPropertyOptions(entity,propertyOptions))return false;
+        Object scoreValue=ScriptableObject.getProperty(options,"scoreOptions");
+        if(scoreValue instanceof Scriptable scoreOptions&&!matchesScoreOptions(entity.id(),scoreOptions))return false;
         Object locationValue=ScriptableObject.getProperty(options,"location");
         Scriptable origin=locationValue instanceof Scriptable value?value:vector(entity.x(),entity.y(),entity.z());
         double dx=entity.x()-coord(origin,"x"),dy=entity.y()-coord(origin,"y"),dz=entity.z()-coord(origin,"z");
@@ -921,6 +925,21 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(entity.x()<coord(origin,"x")||entity.x()>=coord(origin,"x")+vx
                     ||entity.y()<coord(origin,"y")||entity.y()>=coord(origin,"y")+vy
                     ||entity.z()<coord(origin,"z")||entity.z()>=coord(origin,"z")+vz)return false;
+        }
+        return true;
+    }
+
+    private boolean matchesScoreOptions(String participantId,Scriptable options) {
+        for(Object key:options.getIds()){
+            Object raw=key instanceof Number n?ScriptableObject.getProperty(options,n.intValue()):ScriptableObject.getProperty(options,String.valueOf(key));
+            if(!(raw instanceof Scriptable option))continue;
+            String objective=stringOption(option,"objective");if(objective.isBlank())return false;
+            Integer score=host.scoreboardScore(objective,participantId);
+            int min=(int)numberOption(option,"minScore",Integer.MIN_VALUE),max=(int)numberOption(option,"maxScore",Integer.MAX_VALUE);
+            boolean inRange=score!=null&&score>=min&&score<=max;
+            Object exclude=ScriptableObject.getProperty(option,"exclude");
+            boolean isExcluded=exclude!=Scriptable.NOT_FOUND&&Context.toBoolean(exclude);
+            if(isExcluded?inRange:!inRange)return false;
         }
         return true;
     }
