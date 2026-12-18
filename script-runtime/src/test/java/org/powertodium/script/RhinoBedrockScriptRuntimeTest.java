@@ -190,8 +190,9 @@ final class RhinoBedrockScriptRuntimeTest {
                     .show(player).then(response=>{console.log("action:"+response.canceled+":"+response.selection);});
                 new MessageFormData().title("Confirm").body("Continue?").button1("Yes").button2("No")
                     .show(player).then(response=>{console.log("message:"+response.canceled+":"+response.selection);});
-                new ModalFormData().title("Profile").textField("Name","Your name","Alex").toggle("VIP",true)
-                    .dropdown("Class",["Warrior","Mage"],1).slider("Level",1,10,1,5)
+                new ModalFormData().title("Profile").textField("Name","Your name",{defaultValue:"Alex",tooltip:"Player name"}).toggle("VIP",{defaultValue:true,tooltip:"VIP status"})
+                    .dropdown("Class",["Warrior","Mage"],{defaultValueIndex:1,tooltip:"Choose a class"}).slider("Level",1,10,{valueStep:1,defaultValue:5,tooltip:"Player level"})
+                    .submitButton("Save profile")
                     .show(player).then(response=>{console.log("custom:"+response.canceled+":"+JSON.stringify(response.formValues));});
                 new ActionFormData().title("Wait").button("Close").show(player)
                     .then(response=>{console.log("cancelled:"+response.canceled);});
