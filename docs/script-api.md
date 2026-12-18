@@ -19,7 +19,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - Player health, teleport, inventory reads/writes, add/remove item and tag operations are connected to the live player session.
 - `Vector3` math helpers, `Direction`, `GameMode`, and `EquipmentSlot` constants are exposed.
 - Entity queries support type, name, family, tag, excluded family/tag/type/name, namespace, location, distance, cuboid volume, closest/farthest, result limit, behavior-property comparisons and scoreboard score ranges.
-- World and player dynamic properties are stored in authoritative world metadata v6 and survive server restarts; supported values are strings, finite numbers, booleans and Vector3 values.
+- World, player and entity dynamic-property values are stored in authoritative world metadata v8 and survive world-file reloads; supported values are strings, finite numbers, booleans and Vector3 values. Entity actors themselves are not yet restored from persistent entity records.
 - `@minecraft/server-ui` now provides action, message and custom form builders (`ActionFormData`, `MessageFormData`, `ModalFormData`) with Promise-based responses routed through Bedrock modal-form packets.
 - `Dimension.spawnParticle` broadcasts protocol-2259 particle packets. `MolangVariableMap` supports typed float, vector and RGB/RGBA color values.
 - Scoreboard objectives, participant identities, scores and display-slot assignments are stored in authoritative world metadata v7. Typed entity dynamic properties are stored by entity UUID in world metadata v8; live entity actor persistence and restoration remain a separate unfinished subsystem.
@@ -35,10 +35,10 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 
 | API | Current behavior |
 |---|---|
-| `world` | Player enumeration, broadcast, dimension lookup, runtime-local dynamic properties, absolute/day/time counters, before/after event signal containers |
+| `world` | Player enumeration, broadcast, dimension lookup, persistent typed dynamic properties and byte count, scoreboard, world clocks, absolute/day/time counters, before/after event signal containers |
 | `Dimension` | Identifier, player/entity queries, block reads and vertical searches (`getBlockAbove`, `getBlockBelow`, `getTopmostBlock`), loaded-chunk checks, sky/total light queries, entity spawning, command execution |
 | `Block` | Type, location, air/solid flags, permutation view, identifier matching, type/permutation mutation |
-| `Entity` | Identifier, type, location, health and supported data-driven components, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, AABB geometry, query matching, damage, kill, tag operations |
+| `Entity` | Identifier, type, location, health and supported data-driven components, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, scoreboard identity, AABB geometry, standing-block queries, query matching, damage, kill, tag operations |
 | `Player` | Identifier, name, location, message/command, health, teleport, inventory and tag operations |
 | `Container` | 36-slot player inventory reads, writes, add/remove and contains operations |
 | `Vector3` | create, add, subtract, scale, floor, ceil, round, magnitude, distance and normalize |
@@ -61,8 +61,8 @@ This is the explicit remaining work, not an implied claim of support:
 - Entity dynamic properties are serialized by UUID in world metadata v8; entity actor identity restoration is not yet implemented, so a respawned actor with a newly generated UUID will not automatically inherit an earlier actor’s properties. World and player dynamic properties are persisted as well.
 - Container semantics still need complete Bedrock slot rules, item metadata/NBT, item components and inventory transaction validation.
 - Complete world/system events, cancellable before-events and correct event payload object wrappers. Entity data-driven event dispatch is connected, but the full official event catalog and every payload class are not yet implemented.
-- Persistent, typed dynamic properties and property definitions.
-- `@minecraft/server-ui`, `@minecraft/server-admin`, `@minecraft/server-net`, `@minecraft/server-gametest`, `@minecraft/server-editor`, and peer modules.
+- Full persistence/restoration of entity actors and their UUID associations; the current v8 file stores entity dynamic properties by UUID, but the entity actor save/restore subsystem remains outstanding.
+- `@minecraft/server-admin`, `@minecraft/server-net`, `@minecraft/server-gametest`, `@minecraft/server-editor`, and peer modules.
 - Full ECMAScript module resolution, multi-file imports/exports and source-map support.
 - Official API conformance tests against the exact 1.26.70 type definitions and behavior pack fixtures.
 
