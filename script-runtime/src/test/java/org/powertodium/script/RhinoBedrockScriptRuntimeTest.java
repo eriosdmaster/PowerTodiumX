@@ -261,6 +261,10 @@ final class RhinoBedrockScriptRuntimeTest {
                 if (zombie.getComponentGroups().length !== 2 || zombie.getComponentGroups()[1] !== "todium:elite") throw new Error("Component groups missing");
                 if (zombie.getComponent("scale").value !== 1.5) throw new Error("Scale component missing");
                 if (zombie.getComponents().length < 5) throw new Error("Component enumeration incomplete");
+                const aabb = zombie.getAABB();
+                if (aabb.center.x !== 4 || aabb.center.y !== 66.05 || aabb.extent.x !== 0.4 || aabb.extent.y !== 1.05) throw new Error("Entity AABB geometry failed");
+                if (!zombie.matches({ type: "minecraft:zombie", families: ["undead"], maxDistance: 1 })) throw new Error("Entity query matching failed");
+                if (zombie.matches({ type: "minecraft:skeleton" })) throw new Error("Entity query matching false positive");
                 if (zombie.getProperty("todium:level") !== 5) throw new Error("Entity property read failed");
                 if (!zombie.setProperty("todium:level", 8) || zombie.getProperty("todium:level") !== 8) throw new Error("Entity property write failed");
                 if (zombie.resetProperty("todium:level") !== 5 || zombie.getProperty("todium:level") !== 5) throw new Error("Entity property reset failed");
