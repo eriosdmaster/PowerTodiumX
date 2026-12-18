@@ -257,6 +257,18 @@ public final class PowerTodiumServer {
                             try{var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor==null?null:actor.componentValue(componentId,propertyId);}
                             catch(IllegalArgumentException ignored){return null;}
                         }
+                        @Override public boolean navigateEntityTo(String id,int x,int y,int z,int maxDistance) {
+                            try{return entityRuntime.navigateTo(java.util.UUID.fromString(id),x,y,z,maxDistance,entityWorld);}
+                            catch(IllegalArgumentException ignored){return false;}
+                        }
+                        @Override public boolean stopEntityNavigation(String id) {
+                            try{return entityRuntime.stopNavigation(java.util.UUID.fromString(id));}
+                            catch(IllegalArgumentException ignored){return false;}
+                        }
+                        @Override public boolean entityIsNavigating(String id) {
+                            try{return entityRuntime.isNavigating(java.util.UUID.fromString(id));}
+                            catch(IllegalArgumentException ignored){return false;}
+                        }
                         @Override public boolean setEntityComponentValue(String id,String componentId,String propertyId,Object value) {
                             try{var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor!=null&&actor.setComponentValue(componentId,propertyId,value);}
                             catch(IllegalArgumentException ignored){return false;}
