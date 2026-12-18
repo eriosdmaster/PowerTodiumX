@@ -1337,12 +1337,13 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 for(Map.Entry<String,Object> entry:values.entrySet())put(componentObject,entry.getKey(),toScriptValue(entry.getValue()));
                 if(component.equals("minecraft:type_family"))put(componentObject,"getTypeFamilies",function(ignored -> stringArray(entity.families())));
                 if(component.equals("minecraft:movement")){
+                    final String componentId=component;
                     Object defaultValue=values.get("value");
                     ((ScriptableObject)componentObject).defineProperty("currentValue",()->{
-                        Object currentValue=host.entityComponentValue(entity.id(),component,"value");
+                        Object currentValue=host.entityComponentValue(entity.id(),componentId,"value");
                         return currentValue==null?defaultValue:currentValue;
                     },null,ScriptableObject.EMPTY);
-                    put(componentObject,"setCurrentValue",function(valuesToSet -> valuesToSet.length>0&&host.setEntityComponentValue(entity.id(),component,"value",Context.toNumber(valuesToSet[0]))));
+                    put(componentObject,"setCurrentValue",function(valuesToSet -> valuesToSet.length>0&&host.setEntityComponentValue(entity.id(),componentId,"value",Context.toNumber(valuesToSet[0]))));
                 }
                 if(component.equals("minecraft:scale"))put(componentObject,"value",entity.scale());
                 if(component.equals("minecraft:collision_box")){put(componentObject,"width",entity.collisionWidth());put(componentObject,"height",entity.collisionHeight());}
