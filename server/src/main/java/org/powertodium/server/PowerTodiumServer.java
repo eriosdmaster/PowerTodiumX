@@ -365,6 +365,10 @@ public final class PowerTodiumServer {
                         @Override public boolean setWorldDynamicProperty(String propertyId,Object value) { return world.setDynamicProperty(propertyId,value); }
                         @Override public java.util.List<String> worldDynamicPropertyIds() { return new java.util.ArrayList<>(world.dynamicPropertyIds()); }
                         @Override public void clearWorldDynamicProperties() { world.clearDynamicProperties(); }
+                        @Override public boolean openForm(String playerId,int formId,String json) {
+                            try{services.openForm(java.util.UUID.fromString(playerId),formId,json);return true;}
+                            catch(IllegalArgumentException ignored){return false;}
+                        }
                         @Override public RhinoBedrockScriptRuntime.WorldClockSnapshot worldClockState(String name) {
                             var state=world.worldClockState(name);return state==null?null:new RhinoBedrockScriptRuntime.WorldClockSnapshot(state.time(),state.paused());
                         }
