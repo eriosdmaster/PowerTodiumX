@@ -123,7 +123,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 import { world } from "@minecraft/server";
                 world.getDimension("overworld").spawnXp({x:0,y:0,z:0},0);
                 """);
-            assertThrows(org.mozilla.javascript.EvaluatorException.class,()->runtime.loadModule(invalid));
+            assertThrows(IllegalArgumentException.class,()->runtime.loadModule(invalid));
         }finally{runtime.close();}
     }
 
