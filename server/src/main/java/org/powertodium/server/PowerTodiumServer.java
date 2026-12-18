@@ -418,6 +418,14 @@ public final class PowerTodiumServer {
                         }
                         @Override public void stopSound(String soundId) { world.stopSound(soundId); }
                         @Override public void stopAllSounds() { world.stopAllSounds(); }
+                        @Override public boolean spawnXp(String dimension,double x,double y,double z,int amount) {
+                            if(!"minecraft:overworld".equals(dimension)&&!"overworld".equals(dimension))return false;
+                            try{
+                                var packet=new org.cloudburstmc.protocol.bedrock.packet.SpawnExperienceOrbPacket();
+                                packet.setPosition(org.cloudburstmc.math.vector.Vector3f.from(x,y,z));packet.setXpValue(amount);
+                                world.broadcastEntityPacket(packet);return true;
+                            }catch(RuntimeException error){return false;}
+                        }
                         @Override public boolean spawnParticle(String dimension,String effectName,double x,double y,double z,String molangJson) {
                             try{world.spawnParticle(dimension,x,y,z,effectName,molangJson);return true;}
                             catch(IllegalArgumentException invalid){return false;}
