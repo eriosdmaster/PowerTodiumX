@@ -237,6 +237,7 @@ final class RhinoBedrockScriptRuntimeTest {
             @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) { return List.of(entity); }
             @Override public Object entityProperty(String id,String propertyId) { return entityProperties.get(propertyId); }
             @Override public boolean setEntityProperty(String id,String propertyId,Object value) { entityProperties.put(propertyId,value);return true; }
+            @Override public Object resetEntityProperty(String id,String propertyId) { Object value=Map.of("todium:level",5).get(propertyId);if(value!=null)entityProperties.put(propertyId,value);return value; }
             @Override public List<String> entityPropertyIds(String id) { return new java.util.ArrayList<>(entityProperties.keySet()); }
             @Override public boolean triggerEntityEvent(String id,String event) { return event.equals("todium:elite_spawn"); }
             @Override public Object entityDynamicProperty(String id,String propertyId) { return dynamicProperties.get(propertyId); }
@@ -262,11 +263,13 @@ final class RhinoBedrockScriptRuntimeTest {
                 if (zombie.getComponents().length < 5) throw new Error("Component enumeration incomplete");
                 if (zombie.getProperty("todium:level") !== 5) throw new Error("Entity property read failed");
                 if (!zombie.setProperty("todium:level", 8) || zombie.getProperty("todium:level") !== 8) throw new Error("Entity property write failed");
+                if (zombie.resetProperty("todium:level") !== 5 || zombie.getProperty("todium:level") !== 5) throw new Error("Entity property reset failed");
                 if (!zombie.triggerEvent("todium:elite_spawn")) throw new Error("Entity behavior event dispatch failed");
-                zombie.setDynamicProperty("todium:rage", true);
+                zombie.setDynamicProperties({ "todium:rage": true, "todium:score": 42, "todium:title": "Boss" });
                 if (zombie.getDynamicProperty("todium:rage") !== true || !zombie.getDynamicPropertyIds().includes("todium:rage")) throw new Error("Entity dynamic property failed");
+                if (zombie.getDynamicPropertyTotalByteCount() <= 0) throw new Error("Entity dynamic property byte count failed");
                 zombie.clearDynamicProperties();
-                if (zombie.getDynamicPropertyIds().length !== 0) throw new Error("Entity dynamic property clearing failed");
+                if (zombie.getDynamicPropertyIds().length !== 0 || zombie.getDynamicPropertyTotalByteCount() !== 0) throw new Error("Entity dynamic property clearing failed");
                 """);
             runtime.loadModule(script);
         } finally {
