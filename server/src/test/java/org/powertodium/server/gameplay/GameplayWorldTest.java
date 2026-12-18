@@ -106,6 +106,26 @@ class GameplayWorldTest {
             assertTrue(loaded.playerDynamicPropertyIds(playerId).isEmpty());
         }
     }
+    @Test void entityDynamicPropertiesPersistByEntityUuidAcrossRestart()throws Exception{
+        var file=Files.createTempDirectory("powertodium-entity-properties").resolve("world.dat");
+        var entityId=java.util.UUID.fromString("123e4567-e89b-12d3-a456-426614174001");
+        try(var world=new GameplayWorld(file)){
+            assertTrue(world.setEntityDynamicProperty(entityId,"test:rage",true));
+            assertTrue(world.setEntityDynamicProperty(entityId,"test:damage",12.5));
+            assertTrue(world.setEntityDynamicProperty(entityId,"test:home",java.util.Map.of("x",1.0,"y",70.0,"z",2.0)));
+            world.save();
+        }
+        try(var loaded=new GameplayWorld(file)){
+            assertEquals(true,loaded.entityDynamicProperty(entityId,"test:rage"));
+            assertEquals(12.5,loaded.entityDynamicProperty(entityId,"test:damage"));
+            assertEquals(java.util.Map.of("x",1.0,"y",70.0,"z",2.0),loaded.entityDynamicProperty(entityId,"test:home"));
+            assertEquals(3,loaded.entityDynamicPropertyIds(entityId).size());
+            assertTrue(loaded.setEntityDynamicProperty(entityId,"test:rage",null));
+            assertFalse(loaded.entityDynamicPropertyIds(entityId).contains("test:rage"));
+            loaded.clearEntityDynamicProperties(entityId);
+            assertTrue(loaded.entityDynamicPropertyIds(entityId).isEmpty());
+        }
+    }
     @Test void scoreboardObjectivesParticipantsScoresAndDisplaySlotsPersistAcrossRestart()throws Exception{
         var file=Files.createTempDirectory("powertodium-scoreboard").resolve("world.dat");
         try(var world=new GameplayWorld(file)){
