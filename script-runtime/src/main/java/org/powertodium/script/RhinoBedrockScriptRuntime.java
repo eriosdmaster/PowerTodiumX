@@ -641,23 +641,40 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable array=Context.getCurrentContext().newArray(scope,0); int index=0;
         String type="",name=""; double maxDistance=Double.POSITIVE_INFINITY,minDistance=0;
         int limit=Integer.MAX_VALUE,closest=0,farthest=0;
-        Scriptable origin=null;
-        Set<String> families=new HashSet<>(),excludeFamilies=new HashSet<>(),tags=new HashSet<>(),excludeTags=new HashSet<>(),excludeTypes=new HashSet<>();
+        Scriptable origin=null,volume=null,propertyOptions=null;
+        Set<String> families=new HashSet<>(),excludeFamilies=new HashSet<>(),tags=new HashSet<>(),excludeTags=new HashSet<>(),excludeTypes=new HashSet<>(),excludeNames=new HashSet<>(),namespaces=new HashSet<>();
         if(optionsValue instanceof Scriptable options){
             type=stringOption(options,"type");name=stringOption(options,"name");
             maxDistance=numberOption(options,"maxDistance",Double.POSITIVE_INFINITY);minDistance=numberOption(options,"minDistance",0);
             limit=(int)numberOption(options,"limit",Integer.MAX_VALUE);closest=(int)numberOption(options,"closest",0);farthest=(int)numberOption(options,"farthest",0);
-            Object loc=ScriptableObject.getProperty(options,"location");if(loc instanceof Scriptable s)origin=s;
+            Object loc=ScriptableObject.getProperty(options,"location");if(loc instanceof Scriptable value)origin=value;
+            Object volumeValue=ScriptableObject.getProperty(options,"volume");if(volumeValue instanceof Scriptable value)volume=value;
+            Object propertyValue=ScriptableObject.getProperty(options,"propertyOptions");if(propertyValue instanceof Scriptable value)propertyOptions=value;
             readStringSet(options,"families",families);readStringSet(options,"excludeFamilies",excludeFamilies);
             readStringSet(options,"tags",tags);readStringSet(options,"excludeTags",excludeTags);readStringSet(options,"excludeTypes",excludeTypes);
+            readStringSet(options,"excludeNames",excludeNames);readStringSet(options,"namespaces",namespaces);
         }
         List<Entity> candidates=new ArrayList<>();
         for(Entity entity:host.entities(dimension)){
             if(!type.isEmpty()&&!type.equals(entity.typeId()))continue;
-            if(!name.isEmpty()&&!name.equals(entity.id()))continue;
-            if(excludeTypes.contains(entity.typeId()))continue;
-            if(!families.isEmpty()&&Collections.disjoint(families,entity.families()))continue;
+            String entityName=entity.player()?host.players().stream().filter(player->player.id().equals(entity.id())).map(Player::name).findFirst().orElse("Player"):entity.typeId();
+            if(!name.isEmpty()&&!name.equals(entityName))continue;
+            if(excludeNames.contains(entityName)||excludeTypes.contains(entity.typeId()))continue;
+            if(!namespaces.isEmpty()){
+                int separator=entity.typeId().indexOf(':');String namespace=separator<0?"minecraft":entity.typeId().substring(0,separator);
+                if(!namespaces.contains(namespace))continue;
+            }
+            if(!families.isEmpty()&&!entity.families().containsAll(families))continue;
             if(!excludeFamilies.isEmpty()&&!Collections.disjoint(excludeFamilies,entity.families()))continue;
+            if(propertyOptions!=null&&!matchesPropertyOptions(entity,propertyOptions))continue;
+            if(volume!=null){
+                if(origin==null)throw new IllegalArgumentException("Entity query volume requires location");
+                double vx=coord(volume,"x"),vy=coord(volume,"y"),vz=coord(volume,"z");
+                if(vx<0||vy<0||vz<0)throw new IllegalArgumentException("Entity query volume cannot be negative");
+                if(entity.x()<coord(origin,"x")||entity.x()>=coord(origin,"x")+vx
+                        ||entity.y()<coord(origin,"y")||entity.y()>=coord(origin,"y")+vy
+                        ||entity.z()<coord(origin,"z")||entity.z()>=coord(origin,"z")+vz)continue;
+            }
             if(Double.isFinite(maxDistance)||minDistance>0){
                 // The official query uses a location origin; without one no distance filter can be applied.
                 if(origin!=null){
@@ -677,6 +694,45 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         int count=Math.min(candidates.size(),Math.max(0,Math.min(limit,closest>0?closest:farthest>0?farthest:limit)));
         for(int i=0;i<count;i++)array.put(index++,array,wrapEntity(candidates.get(i)));
         return array;
+    }
+
+    private boolean matchesPropertyOptions(Entity entity,Scriptable options) {
+        for(Object key:options.getIds()){
+            Object raw=key instanceof Number n?ScriptableObject.getProperty(options,n.intValue()):ScriptableObject.getProperty(options,String.valueOf(key));
+            if(!(raw instanceof Scriptable option))continue;
+            String propertyId=stringOption(option,"propertyId");if(propertyId.isBlank())return false;
+            Object actual=entity.properties().get(propertyId);if(actual==null)return false;
+            Object expected=ScriptableObject.getProperty(option,"value");
+            boolean matched=matchesPropertyValue(actual,expected);
+            Object exclude=ScriptableObject.getProperty(option,"exclude");
+            if(Context.toBoolean(exclude)==matched)return false;
+        }
+        return true;
+    }
+    private boolean matchesPropertyValue(Object actual,Object expected) {
+        if(!(expected instanceof Scriptable comparison))return Objects.equals(actual,expected)||String.valueOf(actual).equals(Context.toString(expected));
+        for(String operator:List.of("equals","notEquals","greaterThan","greaterThanOrEquals","lessThan","lessThanOrEquals","range")){
+            Object boundary=ScriptableObject.getProperty(comparison,operator);
+            if(boundary==Scriptable.NOT_FOUND)continue;
+            if(operator.equals("range")){
+                if(!(boundary instanceof Scriptable range))return false;
+                double value=Context.toNumber(actual),min=numberOption(range,"min",Double.NEGATIVE_INFINITY),max=numberOption(range,"max",Double.POSITIVE_INFINITY);
+                return value>=min&&value<=max;
+            }
+            int compare;
+            if(actual instanceof Number number&&boundary instanceof Number other)compare=Double.compare(number.doubleValue(),other.doubleValue());
+            else compare=String.valueOf(actual).compareTo(Context.toString(boundary));
+            return switch(operator){
+                case "equals" -> compare==0;
+                case "notEquals" -> compare!=0;
+                case "greaterThan" -> compare>0;
+                case "greaterThanOrEquals" -> compare>=0;
+                case "lessThan" -> compare<0;
+                case "lessThanOrEquals" -> compare<=0;
+                default -> false;
+            };
+        }
+        return false;
     }
 
     private static void readStringSet(Scriptable options,String key,Set<String> target) {
