@@ -465,7 +465,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable objective=object();
         put(objective,"id",snapshot.id());put(objective,"displayName",snapshot.displayName());
         ((ScriptableObject)objective).defineProperty("isValid",()->host.scoreboardObjective(id)!=null,null,ScriptableObject.EMPTY);
-        put(objective,"getScore",function(args -> args.length==0?Undefined.instance:Optional.ofNullable(host.scoreboardScore(id,scoreboardParticipantId(args[0]))).orElse(Undefined.instance)));
+        put(objective,"getScore",function(args -> {
+            if(args.length==0)return Undefined.instance;Integer score=host.scoreboardScore(id,scoreboardParticipantId(args[0]));
+            return score==null?Undefined.instance:score;
+        }));
         put(objective,"setScore",function(args -> {
             if(args.length<2)throw new IllegalArgumentException("setScore requires a participant and score");
             String participant=scoreboardParticipantId(args[0]);host.registerScoreboardParticipant(participant,participant);
@@ -511,7 +514,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(!host.addScoreboardObjective(id,displayName))throw new IllegalArgumentException("Scoreboard objective already exists or is invalid: "+id);
             return scoreboardObjective(id);
         }));
-        put(scoreboard,"getObjective",function(args -> args.length==0?Undefined.instance:Optional.ofNullable(scoreboardObjective(Context.toString(args[0]))).orElse(Undefined.instance)));
+        put(scoreboard,"getObjective",function(args -> {
+            if(args.length==0)return Undefined.instance;Scriptable objective=scoreboardObjective(Context.toString(args[0]));
+            return objective==null?Undefined.instance:objective;
+        }));
         put(scoreboard,"getObjectives",function(args -> {
             Scriptable result=Context.getCurrentContext().newArray(scope,0);int index=0;
             for(ScoreboardObjectiveSnapshot objective:host.scoreboardObjectives())result.put(index++,result,scoreboardObjective(objective.id()));
