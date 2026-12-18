@@ -26,6 +26,14 @@ public final class EntityRuntime {
         trigger(actor,"minecraft:entity_spawned",world);world.entitySpawned(actor);return actor;
     }
     public boolean damage(UUID id,double amount,EntityWorldAccess world){return damage(id,amount,world,"none");}
+    public boolean setHealth(UUID id,double value,EntityWorldAccess world){
+        if(!Double.isFinite(value)||value<0)return false;
+        EntityActor actor=entities.get(id);if(actor==null)return false;
+        double bounded=Math.min(actor.instance().health(),value);
+        if(bounded<actor.health())return damage(id,actor.health()-bounded,world,"script");
+        actor.setHealth(bounded);return true;
+    }
+
     public boolean damage(UUID id,double amount,EntityWorldAccess world,String cause){
         EntityActor actor=entities.get(id);if(actor==null||!actor.alive()||amount<=0)return false;
         if(actor.instance().fireImmune()&&("fire".equals(cause)||"on_fire".equals(cause)||"lava".equals(cause)))return false;
