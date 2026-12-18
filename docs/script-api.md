@@ -21,7 +21,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - Entity queries support type, name, family, tag, excluded family/tag/type/name, namespace, location, distance, cuboid volume, closest/farthest, result limit, behavior-property comparisons and scoreboard score ranges.
 - World, player and entity dynamic-property values are stored in authoritative world metadata v8 and survive world-file reloads; supported values are strings, finite numbers, booleans and Vector3 values. Entity actors themselves are not yet restored from persistent entity records.
 - `@minecraft/server-ui` now provides action, message and custom form builders (`ActionFormData`, `MessageFormData`, `ModalFormData`) with Promise-based responses routed through Bedrock modal-form packets.
-- `Dimension.spawnParticle` broadcasts protocol-2259 particle packets. `MolangVariableMap` supports typed float, vector and RGB/RGBA color values.
+- `Dimension.spawnParticle` broadcasts protocol-2259 particle packets. `MolangVariableMap` supports typed float, vector and RGB/RGBA color values. `Dimension.playSound`, `stopSound` and `stopAllSounds` broadcast protocol sound packets.
 - Scoreboard objectives, participant identities, scores and display-slot assignments are stored in authoritative world metadata v7. Typed entity dynamic properties are stored by entity UUID in world metadata v8; live entity actor persistence and restoration remain a separate unfinished subsystem.
 
 ## World clocks (2.11.0)
