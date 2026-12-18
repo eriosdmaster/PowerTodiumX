@@ -143,7 +143,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 const display=world.scoreboard.getObjectiveAtDisplaySlot(DisplaySlotId.Sidebar);
                 if(display.objective.id!=="coins"||display.sortOrder!=="descending")throw new Error("Scoreboard display slot failed");
                 if(world.scoreboard.clearObjectiveAtDisplaySlot(DisplaySlotId.Sidebar).id!=="coins")throw new Error("Scoreboard display clear failed");
-                if(!world.scoreboard.removeObjective(objective)||world.scoreboard.getObjective("coins")!==undefined)throw new Error("Scoreboard objective removal failed");
+                if(!world.scoreboard.removeObjective(objective)||world.scoreboard.getObjective("coins")!==undefined||objective.isValid)throw new Error("Scoreboard objective removal failed");
                 """);
             runtime.loadModule(script);
         }finally{runtime.close();}
