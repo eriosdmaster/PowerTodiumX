@@ -55,6 +55,7 @@ public final class PowerTodiumServer {
                 components.put(id,values);
             } else components.put(id,java.util.Map.of("value",value));
         });
+        actor.componentOverrides().forEach((id,overrides)->components.computeIfAbsent(id,key->new java.util.LinkedHashMap<>()).putAll(overrides));
         java.util.Map<String,Object> properties=new java.util.LinkedHashMap<>();
         instance.properties().forEach((id,node)->properties.put(id,scriptJsonValue(node)));
         return new RhinoBedrockScriptRuntime.Entity(actor.id().toString(),actor.identifier(),actor.x(),actor.y(),actor.z(),
@@ -251,6 +252,14 @@ public final class PowerTodiumServer {
                             if(!"minecraft:overworld".equals(dimension)) return null;
                             var actor=entityRuntime.spawn(typeId,x,y,z,entityWorld);
                             return toScriptEntity(actor);
+                        }
+                        @Override public Object entityComponentValue(String id,String componentId,String propertyId) {
+                            try{var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor==null?null:actor.componentValue(componentId,propertyId);}
+                            catch(IllegalArgumentException ignored){return null;}
+                        }
+                        @Override public boolean setEntityComponentValue(String id,String componentId,String propertyId,Object value) {
+                            try{var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor!=null&&actor.setComponentValue(componentId,propertyId,value);}
+                            catch(IllegalArgumentException ignored){return false;}
                         }
                         @Override public Double entityHealth(String id) {
                             try{var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor==null?null:actor.health();}
