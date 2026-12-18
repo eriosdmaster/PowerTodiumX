@@ -111,7 +111,9 @@ public final class GameplayRuntime {
         players.put(id,p);syncInventory(p);playerStateSink.accept(p);emit("player.join",Map.of("player",playerPayload(p),"joinMessage",""));return p;
     }
     public synchronized boolean quit(UUID id,String reason){
-        PlayerSession p=players.remove(id);if(p==null)return false;p.connected=false;
+        PlayerSession p=players.get(id);if(p==null)return false;
+        if(events.cancel("player.quit",Map.of("player",p.name,"reason",reason==null?"":reason)))return false;
+        players.remove(id);p.connected=false;
         emit("player.quit",Map.of("player",playerPayload(p),"reason",reason==null?"":reason));return true;
     }
     public void registerCustomItem(String identifier,int maxStackSize){
