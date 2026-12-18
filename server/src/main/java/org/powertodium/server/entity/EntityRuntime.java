@@ -26,6 +26,18 @@ public final class EntityRuntime {
         trigger(actor,"minecraft:entity_spawned",world);world.entitySpawned(actor);return actor;
     }
     public boolean damage(UUID id,double amount,EntityWorldAccess world){return damage(id,amount,world,"none");}
+    public boolean navigateTo(UUID id,int x,int y,int z,int maxDistance,EntityWorldAccess world){
+        EntityActor actor=entities.get(id);if(actor==null||maxDistance<1||maxDistance>128)return false;
+        List<EntityNavigator.Node> path=EntityNavigator.findPath(world,actor.instance(),(int)Math.floor(actor.x()),(int)Math.floor(actor.y()),(int)Math.floor(actor.z()),x,z,maxDistance);
+        if(path.isEmpty()&&((int)Math.floor(actor.x())!=x||(int)Math.floor(actor.z())!=z))return false;
+        actor.path(path);return true;
+    }
+    public boolean stopNavigation(UUID id){
+        EntityActor actor=entities.get(id);if(actor==null)return false;actor.path(List.of());actor.target(null);return true;
+    }
+    public boolean isNavigating(UUID id){
+        EntityActor actor=entities.get(id);return actor!=null&&actor.pathIndex()<actor.path().size();
+    }
     public boolean setHealth(UUID id,double value,EntityWorldAccess world){
         if(!Double.isFinite(value)||value<0)return false;
         EntityActor actor=entities.get(id);if(actor==null)return false;
