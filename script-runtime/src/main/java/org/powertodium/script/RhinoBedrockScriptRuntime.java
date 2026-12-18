@@ -456,7 +456,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable identity=object();
         put(identity,"id",id);put(identity,"displayName",displayName);put(identity,"type","Entity");
         ((ScriptableObject)identity).defineProperty("isValid",()->host.scoreboardParticipantName(id)!=null,null,ScriptableObject.EMPTY);
-        put(identity,"getEntity",function(args -> entityById(id)));
+        put(identity,"getEntity",function(args -> {Scriptable entity=entityById(id);return entity==null?Undefined.instance:entity;}));
         return identity;
     }
     private Scriptable scoreboardObjective(String id) {
