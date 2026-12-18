@@ -117,7 +117,7 @@ final class RhinoBedrockScriptRuntimeTest {
             @Override public RhinoBedrockScriptRuntime.ScoreboardObjectiveSnapshot scoreboardObjective(String id){return objectiveNames.containsKey(id)?new RhinoBedrockScriptRuntime.ScoreboardObjectiveSnapshot(id,objectiveNames.get(id),scores.get(id)):null;}
             @Override public boolean registerScoreboardParticipant(String id,String name){participantNames.put(id,name);return true;}
             @Override public String scoreboardParticipantName(String id){return participantNames.get(id);}
-            @Override public Set<String> scoreboardParticipantIds(){return participantNames.keySet();}
+            @Override public java.util.Set<String> scoreboardParticipantIds(){return participantNames.keySet();}
             @Override public Integer scoreboardScore(String objectiveId,String participantId){return scores.getOrDefault(objectiveId,Map.of()).get(participantId);}
             @Override public boolean setScoreboardScore(String objectiveId,String participantId,int score){if(!scores.containsKey(objectiveId)||!participantNames.containsKey(participantId))return false;scores.get(objectiveId).put(participantId,score);return true;}
             @Override public boolean removeScoreboardParticipant(String objectiveId,String participantId){return scores.getOrDefault(objectiveId,Map.of()).remove(participantId)!=null;}
