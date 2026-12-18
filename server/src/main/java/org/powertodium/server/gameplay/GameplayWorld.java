@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Persistent authoritative overworld with deterministic seeded terrain and block edits. */
 public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoCloseable {
-    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, MAGIC_V5=0x50545735, MAGIC_V6=0x50545736, CHUNK_MAGIC=0x50544331;
+    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, MAGIC_V5=0x50545735, MAGIC_V6=0x50545736, MAGIC_V7=0x50545737, CHUNK_MAGIC=0x50544331;
     private static final long DEFAULT_SEED=0x5054585F574F524CL;
     private final Set<Long> loadedChunks=ConcurrentHashMap.newKeySet();
     private final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new ConcurrentHashMap<>();
@@ -16,6 +16,13 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     public record WorldClockData(long time,boolean paused) {}
     private final Map<String,WorldClockData> worldClockStates=new ConcurrentHashMap<>();
     private final Map<java.util.UUID,Map<String,Object>> playerDynamicProperties=new ConcurrentHashMap<>();
+    public record ScoreboardObjectiveData(String id,String displayName,Map<String,Integer> scores) {
+        public ScoreboardObjectiveData { scores=Map.copyOf(scores); }
+    }
+    public record ScoreboardDisplayData(String objectiveId,String sortOrder) {}
+    private final Map<String,ScoreboardObjectiveData> scoreboardObjectives=new ConcurrentHashMap<>();
+    private final Map<String,String> scoreboardParticipants=new ConcurrentHashMap<>();
+    private final Map<String,ScoreboardDisplayData> scoreboardDisplaySlots=new ConcurrentHashMap<>();
     private final Map<Long,Integer> surfaceHeightCache=new ConcurrentHashMap<>();
     private final Path file;
     private final Path chunkDirectory;
@@ -98,6 +105,63 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         if(name==null||!name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")||time<0||time>Integer.MAX_VALUE)return false;
         if(!worldClockStates.containsKey(name)&&worldClockStates.size()>=256)return false;
         worldClockStates.put(name,new WorldClockData(time,paused));return true;
+    }
+    public synchronized boolean addScoreboardObjective(String id,String displayName){
+        if(id==null||id.isBlank()||id.length()>16||scoreboardObjectives.size()>=1000||scoreboardObjectives.containsKey(id))return false;
+        scoreboardObjectives.put(id,new ScoreboardObjectiveData(id,displayName==null?id:displayName,Map.of()));return true;
+    }
+    public ScoreboardObjectiveData scoreboardObjective(String id){return scoreboardObjectives.get(id);}
+    public List<ScoreboardObjectiveData> scoreboardObjectives(){return scoreboardObjectives.values().stream().sorted(Comparator.comparing(ScoreboardObjectiveData::id)).toList();}
+    public synchronized boolean removeScoreboardObjective(String id){
+        if(scoreboardObjectives.remove(id)==null)return false;
+        scoreboardDisplaySlots.entrySet().removeIf(entry->entry.getValue().objectiveId().equals(id));return true;
+    }
+    public synchronized boolean registerScoreboardParticipant(String id,String displayName){
+        if(id==null||id.isBlank()||id.length()>256)return false;
+        if(!scoreboardParticipants.containsKey(id)&&scoreboardParticipants.size()>=100000)return false;
+        scoreboardParticipants.put(id,displayName==null||displayName.isBlank()?id:displayName);return true;
+    }
+    public String scoreboardParticipantName(String id){return scoreboardParticipants.get(id);}
+    public Set<String> scoreboardParticipantIds(){return Set.copyOf(scoreboardParticipants.keySet());}
+    public Integer scoreboardScore(String objectiveId,String participantId){
+        ScoreboardObjectiveData objective=scoreboardObjectives.get(objectiveId);return objective==null?null:objective.scores().get(participantId);
+    }
+    public synchronized boolean setScoreboardScore(String objectiveId,String participantId,int score){
+        ScoreboardObjectiveData objective=scoreboardObjectives.get(objectiveId);
+        if(objective==null||!scoreboardParticipants.containsKey(participantId))return false;
+        Map<String,Integer> scores=new LinkedHashMap<>(objective.scores());scores.put(participantId,score);
+        if(scores.size()>100000)return false;
+        scoreboardObjectives.put(objectiveId,new ScoreboardObjectiveData(objective.id(),objective.displayName(),scores));return true;
+    }
+    public synchronized boolean removeScoreboardParticipant(String objectiveId,String participantId){
+        ScoreboardObjectiveData objective=scoreboardObjectives.get(objectiveId);if(objective==null||!objective.scores().containsKey(participantId))return false;
+        Map<String,Integer> scores=new LinkedHashMap<>(objective.scores());scores.remove(participantId);
+        scoreboardObjectives.put(objectiveId,new ScoreboardObjectiveData(objective.id(),objective.displayName(),scores));return true;
+    }
+    public synchronized boolean removeScoreboardIdentity(String participantId){
+        if(scoreboardParticipants.remove(participantId)==null)return false;
+        for(ScoreboardObjectiveData objective:scoreboardObjectives.values())if(objective.scores().containsKey(participantId)){
+            Map<String,Integer> scores=new LinkedHashMap<>(objective.scores());scores.remove(participantId);
+            scoreboardObjectives.put(objective.id(),new ScoreboardObjectiveData(objective.id(),objective.displayName(),scores));
+        }
+        return true;
+    }
+    public Map<String,Integer> scoreboardScores(String objectiveId){
+        ScoreboardObjectiveData objective=scoreboardObjectives.get(objectiveId);return objective==null?Map.of():objective.scores();
+    }
+    public String scoreboardDisplayObjective(String slot){
+        ScoreboardDisplayData data=scoreboardDisplaySlots.get(slot);return data==null?null:data.objectiveId();
+    }
+    public String scoreboardDisplaySortOrder(String slot){
+        ScoreboardDisplayData data=scoreboardDisplaySlots.get(slot);return data==null?null:data.sortOrder();
+    }
+    public synchronized String setScoreboardDisplayObjective(String slot,String objectiveId,String sortOrder){
+        if(slot==null||!Set.of("list","sidebar","belowname").contains(slot)||!scoreboardObjectives.containsKey(objectiveId))return null;
+        ScoreboardDisplayData previous=scoreboardDisplaySlots.put(slot,new ScoreboardDisplayData(objectiveId,sortOrder==null?"ascending":sortOrder));
+        return previous==null?null:previous.objectiveId();
+    }
+    public synchronized String clearScoreboardDisplayObjective(String slot){
+        ScoreboardDisplayData previous=scoreboardDisplaySlots.remove(slot);return previous==null?null:previous.objectiveId();
     }
     public void markChunkLoaded(int x,int z){loadedChunks.add(key(x,z));}
     public Set<Long> loadedChunkKeys(){return Set.copyOf(loadedChunks);}
@@ -190,7 +254,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         Path parent=file.toAbsolutePath().getParent();if(parent!=null)Files.createDirectories(parent);
         Path temp=file.resolveSibling(file.getFileName()+".tmp");
         try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temp)))){
-            out.writeInt(MAGIC_V6);out.writeLong(seed);out.writeInt(chunks.size());
+            out.writeInt(MAGIC_V7);out.writeLong(seed);out.writeInt(chunks.size());
             for(long packed:chunks){out.writeInt((int)(packed>>32));out.writeInt((int)packed);}
             List<String> propertyIds=dynamicProperties.keySet().stream().sorted().toList();
             out.writeInt(propertyIds.size());
@@ -212,6 +276,16 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                 List<String> ids=values.keySet().stream().sorted().toList();out.writeInt(ids.size());
                 for(String id:ids){out.writeUTF(id);writeDynamicPropertyValue(out,values.get(id));}
             }
+            List<String> objectiveIds=scoreboardObjectives.keySet().stream().sorted().toList();out.writeInt(objectiveIds.size());
+            for(String objectiveId:objectiveIds){
+                ScoreboardObjectiveData objective=scoreboardObjectives.get(objectiveId);out.writeUTF(objective.id());out.writeUTF(objective.displayName());
+                List<String> participants=objective.scores().keySet().stream().sorted().toList();out.writeInt(participants.size());
+                for(String participant:participants){out.writeUTF(participant);out.writeInt(objective.scores().get(participant));}
+            }
+            List<String> participantIds=scoreboardParticipants.keySet().stream().sorted().toList();out.writeInt(participantIds.size());
+            for(String participantId:participantIds){out.writeUTF(participantId);out.writeUTF(scoreboardParticipants.get(participantId));}
+            List<String> slots=scoreboardDisplaySlots.keySet().stream().sorted().toList();out.writeInt(slots.size());
+            for(String slot:slots){ScoreboardDisplayData display=scoreboardDisplaySlots.get(slot);out.writeUTF(slot);out.writeUTF(display.objectiveId());out.writeUTF(display.sortOrder());}
         }
         moveAtomically(temp,file);
     }
@@ -262,18 +336,18 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         if(!Files.isRegularFile(file))return;
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))){
             int magic=in.readInt();
-            if(magic==MAGIC_V6||magic==MAGIC_V5||magic==MAGIC_V4||magic==MAGIC_V3){
+            if(magic==MAGIC_V7||magic==MAGIC_V6||magic==MAGIC_V5||magic==MAGIC_V4||magic==MAGIC_V3){
                 seed=in.readLong();int count=in.readInt();
                 if(count<0||count>1_000_000)throw new IOException("Invalid chunk count in world metadata");
                 for(int i=0;i<count;i++){int cx=in.readInt(),cz=in.readInt();loadedChunks.add(key(cx,cz));readChunk(cx,cz,chunkDirectory.resolve(chunkName(cx,cz)));}
-                if(magic==MAGIC_V4||magic==MAGIC_V5||magic==MAGIC_V6){
+                if(magic==MAGIC_V4||magic==MAGIC_V5||magic==MAGIC_V6||magic==MAGIC_V7){
                     int propertyCount=in.readInt();if(propertyCount<0||propertyCount>10000)throw new IOException("Invalid world dynamic property count");
                     for(int i=0;i<propertyCount;i++){
                         String id=in.readUTF();Object value=readDynamicPropertyValue(in);
                         if(id.isBlank()||dynamicProperties.putIfAbsent(id,value)!=null)throw new IOException("Invalid or duplicate world dynamic property "+id);
                     }
                 }
-                if(magic==MAGIC_V5||magic==MAGIC_V6){
+                if(magic==MAGIC_V5||magic==MAGIC_V6||magic==MAGIC_V7){
                     int clockCount=in.readInt();if(clockCount<0||clockCount>256)throw new IOException("Invalid world clock count");
                     for(int i=0;i<clockCount;i++){
                         String name=in.readUTF();long time=in.readLong();boolean paused=in.readBoolean();
@@ -281,7 +355,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                             throw new IOException("Invalid or duplicate world clock "+name);
                     }
                 }
-                if(magic==MAGIC_V6){
+                if(magic==MAGIC_V6||magic==MAGIC_V7){
                     int playerCount=in.readInt();if(playerCount<0||playerCount>100000)throw new IOException("Invalid player dynamic property owner count");
                     for(int i=0;i<playerCount;i++){
                         java.util.UUID playerId;
@@ -294,6 +368,20 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                         }
                         if(playerDynamicProperties.putIfAbsent(playerId,values)!=null)throw new IOException("Duplicate player dynamic property owner "+playerId);
                     }
+                }
+                if(magic==MAGIC_V7){
+                    int objectiveCount=in.readInt();if(objectiveCount<0||objectiveCount>1000)throw new IOException("Invalid scoreboard objective count");
+                    for(int i=0;i<objectiveCount;i++){
+                        String id=in.readUTF(),displayName=in.readUTF();int scoreCount=in.readInt();
+                        if(id.isBlank()||id.length()>16||scoreCount<0||scoreCount>100000)throw new IOException("Invalid scoreboard objective data");
+                        Map<String,Integer> scores=new LinkedHashMap<>();
+                        for(int j=0;j<scoreCount;j++){String participant=in.readUTF();int score=in.readInt();if(participant.isBlank()||scores.putIfAbsent(participant,score)!=null)throw new IOException("Invalid or duplicate scoreboard score participant");}
+                        if(scoreboardObjectives.putIfAbsent(id,new ScoreboardObjectiveData(id,displayName,scores))!=null)throw new IOException("Duplicate scoreboard objective "+id);
+                    }
+                    int participantCount=in.readInt();if(participantCount<0||participantCount>100000)throw new IOException("Invalid scoreboard participant count");
+                    for(int i=0;i<participantCount;i++){String id=in.readUTF(),name=in.readUTF();if(id.isBlank()||scoreboardParticipants.putIfAbsent(id,name)!=null)throw new IOException("Invalid or duplicate scoreboard participant "+id);}
+                    int displayCount=in.readInt();if(displayCount<0||displayCount>3)throw new IOException("Invalid scoreboard display slot count");
+                    for(int i=0;i<displayCount;i++){String slot=in.readUTF(),objective=in.readUTF(),order=in.readUTF();if(!Set.of("list","sidebar","belowname").contains(slot)||!scoreboardObjectives.containsKey(objective)||scoreboardDisplaySlots.putIfAbsent(slot,new ScoreboardDisplayData(objective,order))!=null)throw new IOException("Invalid scoreboard display slot "+slot);}
                 }
             }else if(magic==MAGIC_V2||magic==MAGIC_V1){
                 if(magic==MAGIC_V2)seed=in.readLong();
