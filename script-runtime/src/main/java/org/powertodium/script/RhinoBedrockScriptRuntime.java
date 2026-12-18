@@ -481,15 +481,17 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(objective,"hasParticipant",function(args -> args.length>0&&host.scoreboardScore(id,scoreboardParticipantId(args[0]))!=null));
         put(objective,"removeParticipant",function(args -> args.length>0&&host.removeScoreboardParticipant(id,scoreboardParticipantId(args[0]))));
         put(objective,"getParticipants",function(args -> {
+            ScoreboardObjectiveSnapshot current=host.scoreboardObjective(id);
             Scriptable result=Context.getCurrentContext().newArray(scope,0);int index=0;
-            for(String participant:snapshot.scores().keySet()){
+            if(current!=null)for(String participant:current.scores().keySet()){
                 String name=host.scoreboardParticipantName(participant);result.put(index++,result,scoreboardIdentity(participant,name==null?participant:name));
             }
             return result;
         }));
         put(objective,"getScores",function(args -> {
+            ScoreboardObjectiveSnapshot current=host.scoreboardObjective(id);
             Scriptable result=Context.getCurrentContext().newArray(scope,0);int index=0;
-            for(Map.Entry<String,Integer> entry:snapshot.scores().entrySet()){
+            if(current!=null)for(Map.Entry<String,Integer> entry:current.scores().entrySet()){
                 Scriptable score=object();String name=host.scoreboardParticipantName(entry.getKey());
                 put(score,"participant",scoreboardIdentity(entry.getKey(),name==null?entry.getKey():name));put(score,"score",entry.getValue());
                 result.put(index++,result,score);
