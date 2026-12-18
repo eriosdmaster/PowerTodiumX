@@ -121,7 +121,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 import { world } from "@minecraft/server";
                 import { ActionFormData, MessageFormData, ModalFormData } from "@minecraft/server-ui";
                 const player=world.getPlayers()[0];
-                var actionResult="pending", messageResult="pending", customResult="pending";
+                var actionResult="pending", messageResult="pending", customResult="pending", cancelledResult="pending";
                 new ActionFormData().title("Choose").body("Pick one").button("First").button("Second")
                     .show(player).then(response=>{actionResult=response.canceled?"cancelled":String(response.selection);});
                 new MessageFormData().title("Confirm").body("Continue?").button1("Yes").button2("No")
@@ -129,19 +129,23 @@ final class RhinoBedrockScriptRuntimeTest {
                 new ModalFormData().title("Profile").textField("Name","Your name","Alex").toggle("VIP",true)
                     .dropdown("Class",["Warrior","Mage"],1).slider("Level",1,10,1,5)
                     .show(player).then(response=>{customResult=response.canceled?"cancelled":JSON.stringify(response.formValues);});
+                new ActionFormData().title("Wait").button("Close").show(player)
+                    .then(response=>{cancelledResult=String(response.canceled);});
                 """);
             runtime.loadModule(script);
-            assertEquals(3,forms.size());
+            assertEquals(4,forms.size());
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"form\"")&&json.contains("Second")));
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"modal\"")&&json.contains("Continue?")));
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"custom_form\"")&&json.contains("dropdown")));
             for(Integer id:forms.keySet()){
                 String json=forms.get(id);
+                if(json.contains("Wait"))continue;
                 if(json.contains("\"type\":\"form\""))runtime.handleFormResponse("player-1",id,"1");
                 else if(json.contains("\"type\":\"modal\""))runtime.handleFormResponse("player-1",id,"true");
                 else runtime.handleFormResponse("player-1",id,"[\"Alex\",true,1,5]");
             }
-            Path assertion=temp.resolve("server-ui-assert.js");Files.writeString(assertion,"if(actionResult!=='1'||messageResult!=='true'||customResult!=='[\\\"Alex\\\",true,1,5]')throw new Error('server-ui Promise response resolution failed');");runtime.loadModule(assertion);
+            runtime.cancelPendingForms("player-1");
+            Path assertion=temp.resolve("server-ui-assert.js");Files.writeString(assertion,"if(actionResult!=='1'||messageResult!=='true'||customResult!=='[\\\"Alex\\\",true,1,5]'||cancelledResult!=='true')throw new Error('server-ui Promise response resolution failed');");runtime.loadModule(assertion);
         }finally{runtime.close();}
     }
 
