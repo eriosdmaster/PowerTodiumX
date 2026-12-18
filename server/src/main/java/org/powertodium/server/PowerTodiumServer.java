@@ -322,33 +322,36 @@ public final class PowerTodiumServer {
                         }
                         @Override public Object entityDynamicProperty(String id,String propertyId) {
                             try {
-                                var uuid=java.util.UUID.fromString(id);var actor=entityRuntime.entity(uuid);
-                                if(actor!=null)return actor.dynamicProperty(propertyId);
+                                var uuid=java.util.UUID.fromString(id);
                                 if(gameplay.player(uuid)!=null)return world.playerDynamicProperty(uuid,propertyId);
-                                return null;
+                                Object persisted=world.entityDynamicProperty(uuid,propertyId);if(persisted!=null)return persisted;
+                                var actor=entityRuntime.entity(uuid);return actor==null?null:actor.dynamicProperty(propertyId);
                             } catch(IllegalArgumentException ignored) { return null; }
                         }
                         @Override public boolean setEntityDynamicProperty(String id,String propertyId,Object value) {
                             try {
-                                var uuid=java.util.UUID.fromString(id);var actor=entityRuntime.entity(uuid);
-                                if(actor!=null){actor.setDynamicProperty(propertyId,value);return true;}
+                                var uuid=java.util.UUID.fromString(id);
                                 if(gameplay.player(uuid)!=null)return world.setPlayerDynamicProperty(uuid,propertyId,value);
-                                return false;
+                                var actor=entityRuntime.entity(uuid);if(actor==null)return false;
+                                boolean stored=world.setEntityDynamicProperty(uuid,propertyId,value);
+                                actor.setDynamicProperty(propertyId,value);return stored;
                             } catch(IllegalArgumentException ignored) { return false; }
                         }
                         @Override public java.util.List<String> entityDynamicPropertyIds(String id) {
                             try {
-                                var uuid=java.util.UUID.fromString(id);var actor=entityRuntime.entity(uuid);
-                                if(actor!=null)return new java.util.ArrayList<>(actor.dynamicPropertyIds());
+                                var uuid=java.util.UUID.fromString(id);
                                 if(gameplay.player(uuid)!=null)return new java.util.ArrayList<>(world.playerDynamicPropertyIds(uuid));
-                                return java.util.List.of();
+                                java.util.LinkedHashSet<String> ids=new java.util.LinkedHashSet<>(world.entityDynamicPropertyIds(uuid));
+                                var actor=entityRuntime.entity(uuid);if(actor!=null)ids.addAll(actor.dynamicPropertyIds());
+                                return new java.util.ArrayList<>(ids);
                             } catch(IllegalArgumentException ignored) { return java.util.List.of(); }
                         }
                         @Override public void clearEntityDynamicProperties(String id) {
                             try {
-                                var uuid=java.util.UUID.fromString(id);var actor=entityRuntime.entity(uuid);
-                                if(actor!=null)actor.clearDynamicProperties();
-                                if(gameplay.player(uuid)!=null)world.clearPlayerDynamicProperties(uuid);
+                                var uuid=java.util.UUID.fromString(id);
+                                if(gameplay.player(uuid)!=null){world.clearPlayerDynamicProperties(uuid);return;}
+                                world.clearEntityDynamicProperties(uuid);
+                                var actor=entityRuntime.entity(uuid);if(actor!=null)actor.clearDynamicProperties();
                             } catch(IllegalArgumentException ignored) {}
                         }
                         @Override public Object worldDynamicProperty(String propertyId) { return world.dynamicProperty(propertyId); }
