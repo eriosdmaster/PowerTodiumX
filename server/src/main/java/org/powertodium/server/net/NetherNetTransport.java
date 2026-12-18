@@ -54,6 +54,8 @@ import org.cloudburstmc.protocol.bedrock.data.payload.scoreboard.RemoveScore;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SpawnParticleEffectPacket;
+import org.cloudburstmc.protocol.bedrock.packet.PlaySoundPacket;
+import org.cloudburstmc.protocol.bedrock.packet.StopSoundPacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.cloudburstmc.protocol.bedrock.data.TextPacketType;
 import org.cloudburstmc.protocol.bedrock.data.payload.text.MessageOnly;
@@ -266,6 +268,21 @@ public final class NetherNetTransport implements AutoCloseable {
                 for(var ctx:playerChannels.values())if(ctx.channel().isActive())ctx.channel().writeAndFlush(encoded.retainedDuplicate());
                 encoded.release();
             }catch(Exception e){LOG.log(Level.WARNING,"Could not broadcast particle "+event.effectName(),e);}
+        });
+        this.world.setSoundSink(event->{
+            org.cloudburstmc.protocol.bedrock.packet.BedrockPacket packet;
+            if(event.stopAll()||event.volume()==0&&event.pitch()==0){
+                StopSoundPacket stop=new StopSoundPacket();stop.setSoundName(event.soundId());stop.setStopAllSounds(event.stopAll());packet=stop;
+            }else{
+                PlaySoundPacket play=new PlaySoundPacket();play.setName(event.soundId());
+                play.setPosition(org.cloudburstmc.math.vector.Vector3f.from(event.x(),event.y(),event.z()));
+                play.setVolume(event.volume());play.setPitch(event.pitch());packet=play;
+            }
+            try{
+                ByteBuf encoded=BedrockCodecPacketEncoder.encode(packet);
+                for(var ctx:playerChannels.values())if(ctx.channel().isActive())ctx.channel().writeAndFlush(encoded.retainedDuplicate());
+                encoded.release();
+            }catch(Exception e){LOG.log(Level.WARNING,"Could not broadcast sound "+event.soundId(),e);}
         });
         this.plugins.setMessageSender((name,message)->{
             java.util.Collection<GameplayRuntime.PlayerSession> recipients=name.equals("*")?this.gameplay.onlinePlayers():
