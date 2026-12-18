@@ -380,6 +380,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
 
     private void installServerUiModule() {
+        Scriptable cancelationReasons=object();put(cancelationReasons,"UserBusy","UserBusy");put(cancelationReasons,"UserClosed","UserClosed");
+        put(scope,"FormCancelationReason",cancelationReasons);
         put(scope,"ActionFormData",function(args -> createFormBuilder(FormKind.ACTION)));
         put(scope,"MessageFormData",function(args -> createFormBuilder(FormKind.MESSAGE)));
         put(scope,"ModalFormData",function(args -> createFormBuilder(FormKind.CUSTOM)));
@@ -431,7 +433,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         try{
             Scriptable response=object();boolean cancelled=responseJson==null||responseJson.equals("null");
             put(response,"canceled",cancelled);
-            if(cancelled){put(response,"selection",Undefined.instance);put(response,"formValues",Undefined.instance);}
+            if(cancelled){put(response,"selection",Undefined.instance);put(response,"formValues",Undefined.instance);put(response,"cancelationReason","UserClosed");}
             else{
                 Object jsonObject=ScriptableObject.getProperty(scope,"JSON");
                 Function parse=(Function)ScriptableObject.getProperty((Scriptable)jsonObject,"parse");
