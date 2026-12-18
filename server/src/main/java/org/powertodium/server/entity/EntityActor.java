@@ -12,6 +12,8 @@ public final class EntityActor {
     private final java.util.Set<String> tags = new java.util.LinkedHashSet<>();
     private final java.util.Map<String,Object> dynamicProperties = new java.util.LinkedHashMap<>();
     private final java.util.Map<String,java.util.Map<String,Object>> componentOverrides=new java.util.LinkedHashMap<>();
+    public record EffectState(String typeId,int effectId,int amplifier,int durationTicks,boolean ambient,boolean showParticles) {}
+    private final java.util.Map<String,EffectState> effects=new java.util.LinkedHashMap<>();
     private List<EntityNavigator.Node> path = List.of();
     private int pathIndex;
     private long nextPathTick;
@@ -48,6 +50,19 @@ public final class EntityActor {
         if(component==null||property==null||!Double.isFinite(value instanceof Number n?n.doubleValue():Double.NaN))return false;
         if(!instance.components().containsKey(component))return false;
         componentOverrides.computeIfAbsent(component,key->new java.util.LinkedHashMap<>()).put(property,value);return true;
+    }
+    public synchronized void addEffect(EffectState effect){effects.put(effect.typeId(),effect);}
+    public synchronized EffectState effect(String typeId){return effects.get(typeId);}
+    public synchronized java.util.List<EffectState> effects(){return java.util.List.copyOf(effects.values());}
+    public synchronized EffectState removeEffect(String typeId){return effects.remove(typeId);}
+    public synchronized java.util.List<EffectState> tickEffects(){
+        java.util.List<EffectState> expired=new java.util.ArrayList<>();
+        for(var entry:new java.util.ArrayList<>(effects.entrySet())){
+            EffectState current=entry.getValue();int remaining=current.durationTicks()-1;
+            if(remaining<=0){expired.add(effects.remove(entry.getKey()));}
+            else effects.put(entry.getKey(),new EffectState(current.typeId(),current.effectId(),current.amplifier(),remaining,current.ambient(),current.showParticles()));
+        }
+        return expired;
     }
     public synchronized java.util.Map<String,java.util.Map<String,Object>> componentOverrides(){
         java.util.Map<String,java.util.Map<String,Object>> copy=new java.util.LinkedHashMap<>();
