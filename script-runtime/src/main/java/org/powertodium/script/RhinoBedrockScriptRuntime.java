@@ -31,6 +31,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean setEntityHealth(String id,double value){return false;}
         default Object entityComponentValue(String id,String componentId,String propertyId){return null;}
         default boolean setEntityComponentValue(String id,String componentId,String propertyId,Object value){return false;}
+        default boolean navigateEntityTo(String id,int x,int y,int z,int maxDistance){return false;}
+        default boolean stopEntityNavigation(String id){return false;}
+        default boolean entityIsNavigating(String id){return false;}
         default boolean removeEntity(String id){return false;}
         default boolean teleportPlayer(Player player,double x,double y,double z){return false;}
         default boolean setPlayerHealth(Player player,double health){return false;}
@@ -1341,6 +1344,17 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 }
                 if(component.equals("minecraft:scale"))put(componentObject,"value",entity.scale());
                 if(component.equals("minecraft:collision_box")){put(componentObject,"width",entity.collisionWidth());put(componentObject,"height",entity.collisionHeight());}
+                if(component.equals("minecraft:navigation")){
+                    put(componentObject,"isNavigable",true);
+                    put(componentObject,"isPathing",host.entityIsNavigating(entity.id()));
+                    put(componentObject,"navigateTo",function(valuesToSet -> {
+                        if(valuesToSet.length==0||!(valuesToSet[0] instanceof Scriptable destination))return false;
+                        int x=(int)Math.floor(coord(destination,"x")),y=(int)Math.floor(coord(destination,"y")),z=(int)Math.floor(coord(destination,"z"));
+                        int maxDistance=valuesToSet.length>1&&valuesToSet[1] instanceof Scriptable options?(int)numberOption(options,"maxDistance",24):24;
+                        return host.navigateEntityTo(entity.id(),x,y,z,maxDistance);
+                    }));
+                    put(componentObject,"stop",function(ignored -> host.stopEntityNavigation(entity.id())));
+                }
                 return componentObject;
             }
             if(component.equals("minecraft:type_family")){Scriptable c=object();put(c,"typeId",component);put(c,"getTypeFamilies",function(ignored -> stringArray(entity.families())));return c;}
