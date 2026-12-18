@@ -52,6 +52,30 @@ final class RhinoBedrockScriptRuntimeTest {
             runtime.close();
         }
     }
+    @Test void dispatchesCancellableBeforeEventsIntoGameplayDecisions() throws Exception {
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("before-events.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                world.beforeEvents.playerBreakBlock.subscribe(event => { if(event.player === "Alex") event.cancel = true; });
+                world.beforeEvents.playerPlaceBlock.subscribe(event => { event.cancel = false; });
+                world.beforeEvents.entityHurt.subscribe(event => { if(event.damage > 5) event.cancel = true; });
+                world.beforeEvents.playerLeave.subscribe(event => { if(event.reason === "blocked") event.cancel = true; });
+                """);
+            runtime.loadModule(script);
+            assertTrue(runtime.emitCancellableEvent("block.break",Map.of("player","Alex")));
+            assertFalse(runtime.emitCancellableEvent("block.place",Map.of("player","Alex")));
+            assertTrue(runtime.emitCancellableEvent("entity.damage",Map.of("damage",10)));
+            assertFalse(runtime.emitCancellableEvent("entity.damage",Map.of("damage",2)));
+            assertTrue(runtime.emitCancellableEvent("player.quit",Map.of("reason","blocked")));
+        }finally{runtime.close();}
+    }
+
     @Test void dispatchesGameplayAfterEventsIntoScriptSubscriptions() throws Exception {
         java.util.List<String> received=new java.util.ArrayList<>();
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
