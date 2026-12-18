@@ -359,6 +359,21 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             for (String key : all) ids.put(i++, ids, key);
             return ids;
         }));
+        put(world, "getDynamicPropertyTotalByteCount", function(args -> {
+            Map<String,Object> values=new LinkedHashMap<>();
+            for(String key:host.worldDynamicPropertyIds())values.put(key,host.worldDynamicProperty(key));
+            values.putAll(dynamicProperties);
+            int total=0;
+            for(Map.Entry<String,Object> entry:values.entrySet()){
+                total+=entry.getKey().getBytes(java.nio.charset.StandardCharsets.UTF_8).length+1;
+                Object value=entry.getValue();
+                if(value instanceof String text)total+=text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                else if(value instanceof Boolean)total+=1;
+                else if(value instanceof Number)total+=8;
+                else if(value instanceof Map<?,?>)total+=24;
+            }
+            return total;
+        }));
         put(world, "clearDynamicProperties", function(args -> { dynamicProperties.clear();host.clearWorldDynamicProperties();return Undefined.instance; }));
         put(world, "getAbsoluteTime", function(args -> worldClocks.get("minecraft:overworld").time));
         put(world, "setAbsoluteTime", function(args -> {
@@ -384,9 +399,11 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 Object stored=toJavaValue(value);
                 if(stored instanceof Map<?,?> map&&!(map.get("x") instanceof Number&&map.get("y") instanceof Number&&map.get("z") instanceof Number))
                     throw new IllegalArgumentException("Dynamic property objects must be Vector3 values");
-                if(!(stored instanceof String||stored instanceof Number||stored instanceof Boolean||stored instanceof Map<?,?>))
+                if(!(stored==null||stored instanceof String||stored instanceof Number||stored instanceof Boolean||stored instanceof Map<?,?>))
                     throw new IllegalArgumentException("Unsupported dynamic property value for "+key);
-                if(!host.setWorldDynamicProperty(key,stored))dynamicProperties.put(key,stored);
+                if(!host.setWorldDynamicProperty(key,stored)){
+                    if(stored==null)dynamicProperties.remove(key);else dynamicProperties.put(key,stored);
+                }
             }
             return Undefined.instance;
         }));
