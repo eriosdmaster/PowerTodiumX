@@ -186,7 +186,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 import { ActionFormData, MessageFormData, ModalFormData } from "@minecraft/server-ui";
                 const player=world.getPlayers()[0];
 
-                new ActionFormData().title("Choose").body("Pick one").button("First").button("Second","textures/items/diamond")
+                new ActionFormData().title("Choose").body("Pick one").header("Options").label("Pick a server").divider().button("First").button("Second","textures/items/diamond")
                     .show(player).then(response=>{console.log("action:"+response.canceled+":"+response.selection);});
                 new MessageFormData().title("Confirm").body("Continue?").button1("Yes").button2("No")
                     .show(player).then(response=>{console.log("message:"+response.canceled+":"+response.selection);});
