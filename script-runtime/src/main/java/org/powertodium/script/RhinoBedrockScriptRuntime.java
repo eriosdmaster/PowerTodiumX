@@ -304,6 +304,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(after,"worldClockOnTimeMarker",signal("afterEvents.worldClockOnTimeMarker"));
         put(after,"worldClockOnTimeModified",signal("afterEvents.worldClockOnTimeModified"));
         put(after, "playerSpawn", signal("afterEvents.playerSpawn"));
+        put(after,"playerJoin",signal("afterEvents.playerJoin"));
+        put(after,"playerLeave",signal("afterEvents.playerLeave"));
+        put(after,"playerBreakBlock",signal("afterEvents.playerBreakBlock"));
+        put(after,"playerPlaceBlock",signal("afterEvents.playerPlaceBlock"));
         put(after, "entitySpawn", signal("afterEvents.entitySpawn"));
         put(after, "entityDie", signal("afterEvents.entityDie"));
         put(after, "entityRemove", signal("afterEvents.entityRemove"));
@@ -1274,7 +1278,12 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             case "entity.despawn"->"afterEvents.entityRemove";
             case "item.drop"->"afterEvents.itemDrop";
             case "item.pickup"->"afterEvents.itemPickup";
-            case "entity.hurt"->"afterEvents.entityHurt";
+            case "entity.hurt","entity.damage"->"afterEvents.entityHurt";
+            case "player.join"->"afterEvents.playerJoin";
+            case "player.quit"->"afterEvents.playerLeave";
+            case "block.break"->"afterEvents.playerBreakBlock";
+            case "block.place"->"afterEvents.playerPlaceBlock";
+            case "player.death"->"afterEvents.entityDie";
             case "world.load"->"afterEvents.worldLoad";
             default->null;
         };
