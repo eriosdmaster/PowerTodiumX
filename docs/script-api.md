@@ -20,6 +20,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - `Vector3` math helpers, `Direction`, `GameMode`, and `EquipmentSlot` constants are exposed.
 - Entity queries support type, name, family, tag, excluded family/tag/type/name, namespace, location, distance, cuboid volume, closest/farthest, result limit, behavior-property comparisons and scoreboard score ranges.
 - World and player dynamic properties are stored in authoritative world metadata v6 and survive server restarts; supported values are strings, finite numbers, booleans and Vector3 values.
+- `@minecraft/server-ui` now provides action, message and custom form builders (`ActionFormData`, `MessageFormData`, `ModalFormData`) with Promise-based responses routed through Bedrock modal-form packets.
 - Scoreboard objectives, participant identities, scores and display-slot assignments are stored in authoritative world metadata v7. Typed entity dynamic properties are stored by entity UUID in world metadata v8; live entity actor persistence and restoration remain a separate unfinished subsystem.
 
 ## World clocks (2.11.0)
