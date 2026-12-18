@@ -11,6 +11,7 @@ public final class EntityActor {
     private UUID target;
     private final java.util.Set<String> tags = new java.util.LinkedHashSet<>();
     private final java.util.Map<String,Object> dynamicProperties = new java.util.LinkedHashMap<>();
+    private final java.util.Map<String,java.util.Map<String,Object>> componentOverrides=new java.util.LinkedHashMap<>();
     private List<EntityNavigator.Node> path = List.of();
     private int pathIndex;
     private long nextPathTick;
@@ -42,6 +43,16 @@ public final class EntityActor {
         dynamicProperties.put(key,value instanceof java.util.Map<?,?> map?java.util.Map.copyOf(map):value);
     }
     public synchronized void clearDynamicProperties(){dynamicProperties.clear();}
+    public synchronized Object componentValue(String component,String property){return componentOverrides.getOrDefault(component,java.util.Map.of()).get(property);}
+    public synchronized boolean setComponentValue(String component,String property,Object value){
+        if(component==null||property==null||!Double.isFinite(value instanceof Number n?n.doubleValue():Double.NaN))return false;
+        if(!instance.components().containsKey(component))return false;
+        componentOverrides.computeIfAbsent(component,key->new java.util.LinkedHashMap<>()).put(property,value);return true;
+    }
+    public synchronized java.util.Map<String,java.util.Map<String,Object>> componentOverrides(){
+        java.util.Map<String,java.util.Map<String,Object>> copy=new java.util.LinkedHashMap<>();
+        componentOverrides.forEach((key,value)->copy.put(key,java.util.Map.copyOf(value)));return java.util.Map.copyOf(copy);
+    }
     void position(double x,double y,double z){this.x=x;this.y=y;this.z=z;}
     void damage(double amount){health=Math.max(0,health-Math.max(0,amount));}
     void setHealth(double value){health=Math.max(0,Math.min(instance.health(),value));}
