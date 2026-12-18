@@ -158,6 +158,13 @@ public final class NetherNetTransport implements AutoCloseable {
                 if(parameter==int.class||parameter==Integer.class)return (org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType)method.invoke(null,id);
             }catch(ReflectiveOperationException ignored){}
         }
+        for(var constructor:type.getDeclaredConstructors()){
+            if(constructor.getParameterCount()!=1)continue;
+            Class<?> parameter=constructor.getParameterTypes()[0];
+            try{
+                if(parameter==int.class||parameter==Integer.class){constructor.setAccessible(true);return (org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType)constructor.newInstance(id);}
+            }catch(ReflectiveOperationException ignored){}
+        }
         String[] names=switch(id){case 0->new String[]{"OVERWORLD","OVER_WORLD"};case 1->new String[]{"NETHER"};case 2->new String[]{"THE_END","END"};default->new String[0];};
         for(String name:names)try{
             var field=type.getField(name);if(java.lang.reflect.Modifier.isStatic(field.getModifiers()))return (org.cloudburstmc.protocol.bedrock.data.payload.common.DimensionType)field.get(null);
