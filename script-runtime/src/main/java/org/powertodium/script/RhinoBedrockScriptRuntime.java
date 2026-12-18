@@ -1240,7 +1240,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         readStringSet(options,"tags",requiredTags);readStringSet(options,"excludeTags",excludedTags);
         List<Scriptable> matches=new ArrayList<>();
         for(Object value:source.getIds()){
-            Object candidate=ScriptableObject.getProperty(source,String.valueOf(value));
+            Object candidate=value instanceof Number n?ScriptableObject.getProperty(source,n.intValue()):ScriptableObject.getProperty(source,String.valueOf(value));
             if(!(candidate instanceof Scriptable player))continue;
             String playerName=Context.toString(ScriptableObject.getProperty(player,"name"));
             String playerType=Context.toString(ScriptableObject.getProperty(player,"typeId"));
