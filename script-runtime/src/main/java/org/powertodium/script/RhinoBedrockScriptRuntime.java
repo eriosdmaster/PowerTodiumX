@@ -26,6 +26,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default int blockLightAt(String dimension,int x,int y,int z){return 0;}
         default Collection<Entity> entities(String dimension){return List.of();}
         default Entity spawnEntity(String dimension,String typeId,double x,double y,double z){return null;}
+        default boolean spawnXp(String dimension,double x,double y,double z,int amount){return false;}
         default boolean damageEntity(String id,double amount,String cause){return false;}
         default Double entityHealth(String id){return null;}
         default boolean setEntityHealth(String id,double value){return false;}
@@ -1049,6 +1050,14 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(result, "getEntitiesFromRay", function(args -> {
             if(args.length<2||!(args[0] instanceof Scriptable origin)||!(args[1] instanceof Scriptable direction))throw new IllegalArgumentException("getEntitiesFromRay requires origin and direction vectors");
             return entityRaycast(dimensionId,origin,direction,args.length>2&&args[2] instanceof Scriptable options?options:null);
+        }));
+        put(result,"spawnXp",function(args -> {
+            if(args.length<2||!(args[0] instanceof Scriptable location))throw new IllegalArgumentException("spawnXp requires a location and amount");
+            double raw=Context.toNumber(args[1]);if(!Double.isFinite(raw)||raw<1||raw>32767||raw!=Math.rint(raw))throw new IllegalArgumentException("spawnXp amount must be an integer from 1 to 32767");
+            int amount=(int)raw;
+            if(!host.spawnXp(dimensionId,coord(location,"x"),coord(location,"y"),coord(location,"z"),amount))
+                throw new IllegalStateException("Could not spawn experience orb in "+dimensionId);
+            return Undefined.instance;
         }));
         put(result, "spawnEntity", function(args -> {
             if(args.length<2) throw new IllegalArgumentException("spawnEntity requires typeId and location");
