@@ -150,6 +150,15 @@ public final class EntityInstance {
         return event.isBlank() ? null : event;
     }
 
+    /** Restores a declared entity property to the default from its behavior definition. */
+    public JsonNode resetProperty(String id) {
+        JsonNode schema=definition.properties().path(id);
+        if(schema.isMissingNode()||schema.isNull())throw new IllegalArgumentException("Undeclared entity property: "+id);
+        JsonNode defaultValue=schema.has("default")?schema.get("default"):NullNode.getInstance();
+        properties.put(id,defaultValue.deepCopy());
+        return defaultValue.deepCopy();
+    }
+
     public void setProperty(String id, JsonNode value) {
         JsonNode schema = definition.properties().path(id);
         if (schema.isMissingNode()) throw new IllegalArgumentException("Undeclared entity property: " + id);
