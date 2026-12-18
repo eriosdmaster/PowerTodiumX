@@ -52,6 +52,36 @@ final class RhinoBedrockScriptRuntimeTest {
             runtime.close();
         }
     }
+    @Test void exposesDimensionSearchChunkAndLightingApis() throws Exception {
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z){
+                if(y==70||y==60)return new RhinoBedrockScriptRuntime.Block("minecraft:stone",1,true,false);
+                return new RhinoBedrockScriptRuntime.Block("minecraft:air",0,false,true);
+            }
+            @Override public boolean isChunkLoaded(String dimension,int x,int z){return true;}
+            @Override public int skyLightAt(String dimension,int x,int y,int z){return 12;}
+            @Override public int blockLightAt(String dimension,int x,int y,int z){return 3;}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("dimension-search.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const dimension=world.getDimension("overworld");
+                const above=dimension.getBlockAbove({x:4,y:65,z:-2},{maxDistance:10});
+                const below=dimension.getBlockBelow({x:4,y:65,z:-2},{maxDistance:10});
+                if(above.typeId!=="minecraft:stone"||above.location.y!==70)throw new Error("getBlockAbove failed");
+                if(below.typeId!=="minecraft:stone"||below.location.y!==60)throw new Error("getBlockBelow failed");
+                if(!dimension.isChunkLoaded({x:4,y:65,z:-2}))throw new Error("isChunkLoaded failed");
+                if(dimension.getSkyLightLevel({x:4,y:65,z:-2})!==12||dimension.getLightLevel({x:4,y:65,z:-2})!==12)throw new Error("Dimension light query failed");
+                if(dimension.getTopmostBlock({x:4,z:-2},75).location.y!==70)throw new Error("getTopmostBlock minHeight failed");
+                """);
+            runtime.loadModule(script);
+        }finally{runtime.close();}
+    }
+
     @Test void exposesExpandedVectorMathAndCoreEnumExports() throws Exception {
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
