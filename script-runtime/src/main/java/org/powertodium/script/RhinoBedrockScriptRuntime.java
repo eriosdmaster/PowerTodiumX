@@ -34,6 +34,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean navigateEntityTo(String id,int x,int y,int z,int maxDistance){return false;}
         default boolean stopEntityNavigation(String id){return false;}
         default boolean entityIsNavigating(String id){return false;}
+        default boolean addEntityEffect(String id,String typeId,int durationTicks,int amplifier,boolean ambient,boolean showParticles){return false;}
+        default EntityEffectSnapshot entityEffect(String id,String typeId){return null;}
+        default List<EntityEffectSnapshot> entityEffects(String id){return List.of();}
+        default boolean removeEntityEffect(String id,String typeId){return false;}
         default boolean removeEntity(String id){return false;}
         default boolean teleportPlayer(Player player,double x,double y,double z){return false;}
         default boolean setPlayerHealth(Player player,double health){return false;}
@@ -102,6 +106,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
     public record Item(String typeId,int amount,int slot) {}
     public record WorldClockSnapshot(long time,boolean paused) {}
+    public record EntityEffectSnapshot(String typeId,int amplifier,int durationTicks,boolean ambient,boolean showParticles) {}
     public record ScoreboardObjectiveSnapshot(String id,String displayName,Map<String,Integer> scores) {
         public ScoreboardObjectiveSnapshot { scores=scores==null?Map.of():Map.copyOf(scores); }
     }
@@ -438,6 +443,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(vector3,"EAST",vector(1,0,0));put(vector3,"WEST",vector(-1,0,0));
         put(scope,"Vector3",vector3);
         put(scope,"MolangVariableMap",function(args -> createMolangVariableMap()));
+        Scriptable effectTypes=object();
+        Map<String,String> effectNames=Map.ofEntries(Map.entry("Speed","speed"),Map.entry("Slowness","slowness"),Map.entry("Haste","haste"),Map.entry("MiningFatigue","mining_fatigue"),Map.entry("Strength","strength"),Map.entry("InstantHealth","instant_health"),Map.entry("InstantDamage","instant_damage"),Map.entry("JumpBoost","jump_boost"),Map.entry("Nausea","nausea"),Map.entry("Regeneration","regeneration"),Map.entry("Resistance","resistance"),Map.entry("FireResistance","fire_resistance"),Map.entry("WaterBreathing","water_breathing"),Map.entry("Invisibility","invisibility"),Map.entry("Blindness","blindness"),Map.entry("NightVision","night_vision"),Map.entry("Hunger","hunger"),Map.entry("Weakness","weakness"),Map.entry("Poison","poison"),Map.entry("Wither","wither"),Map.entry("HealthBoost","health_boost"),Map.entry("Absorption","absorption"),Map.entry("Saturation","saturation"),Map.entry("Levitation","levitation"),Map.entry("FatalPoison","fatal_poison"),Map.entry("ConduitPower","conduit_power"),Map.entry("SlowFalling","slow_falling"),Map.entry("BadOmen","bad_omen"),Map.entry("HeroOfTheVillage","village_hero"),Map.entry("Darkness","darkness"));
+        effectNames.forEach((name,id)->put(effectTypes,name,"minecraft:"+id));put(scope,"EffectTypes",effectTypes);
+
 
         Scriptable vector2=object();
         put(vector2,"create",function(args -> {
@@ -697,6 +706,12 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(displayName!=Scriptable.NOT_FOUND&&displayName!=null)return Context.toString(displayName);
         }
         return fallback;
+    }
+    private Scriptable effectObject(EntityEffectSnapshot effect) {
+        Scriptable wrapped=object();put(wrapped,"typeId",effect.typeId());put(wrapped,"amplifier",effect.amplifier());
+        put(wrapped,"duration",effect.durationTicks());put(wrapped,"ambient",effect.ambient());put(wrapped,"showParticles",effect.showParticles());
+        put(wrapped,"displayName",effect.typeId().substring(effect.typeId().indexOf(':')+1).replace('_',' '));
+        put(wrapped,"isValid",true);return wrapped;
     }
     private Scriptable scoreboardIdentity(String id,String displayName) {
         host.registerScoreboardParticipant(id,displayName);
@@ -1440,6 +1455,26 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(args.length==0)return false;String component=Context.toString(args[0]);if(!component.contains(":"))component="minecraft:"+component;
             return component.equals("minecraft:health")||entity.player()&&component.equals("minecraft:inventory")||entity.components().containsKey(component)||component.equals("minecraft:type_family")||component.equals("minecraft:scale")||component.equals("minecraft:collision_box");
         }));
+        put(wrapped,"addEffect",function(args -> {
+            if(args.length<2)throw new IllegalArgumentException("addEffect requires an effect type and duration");
+            String type=Context.toString(args[0]);int duration=(int)Context.toNumber(args[1]);
+            Scriptable options=args.length>2&&args[2] instanceof Scriptable value?value:null;
+            int amplifier=options==null?0:(int)numberOption(options,"amplifier",0);
+            boolean ambient=options!=null&&Context.toBoolean(ScriptableObject.getProperty(options,"ambient"));
+            Object particles=options==null?Scriptable.NOT_FOUND:ScriptableObject.getProperty(options,"showParticles");
+            boolean showParticles=particles==Scriptable.NOT_FOUND||Context.toBoolean(particles);
+            if(!host.addEntityEffect(entity.id(),type,duration,amplifier,ambient,showParticles))return Undefined.instance;
+            EntityEffectSnapshot effect=host.entityEffect(entity.id(),type);return effect==null?Undefined.instance:effectObject(effect);
+        }));
+        put(wrapped,"getEffect",function(args -> {
+            if(args.length==0)return Undefined.instance;EntityEffectSnapshot effect=host.entityEffect(entity.id(),Context.toString(args[0]));
+            return effect==null?Undefined.instance:effectObject(effect);
+        }));
+        put(wrapped,"getEffects",function(args -> {
+            List<EntityEffectSnapshot> effects=host.entityEffects(entity.id());Scriptable result=Context.getCurrentContext().newArray(scope,effects.size());
+            for(int i=0;i<effects.size();i++)result.put(i,result,effectObject(effects.get(i)));return result;
+        }));
+        put(wrapped,"removeEffect",function(args -> args.length>0&&host.removeEntityEffect(entity.id(),Context.toString(args[0]))));
         put(wrapped,"applyDamage",function(args -> args.length>0&&host.damageEntity(entity.id(),Context.toNumber(args[0]),"entity_attack")));
         put(wrapped,"kill",function(args -> host.damageEntity(entity.id(),entity.health()+entity.maxHealth(),"override")));
         put(wrapped,"teleport",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable pos))return false;return host.teleportPlayer(new Player(){public String name(){return entity.id();}public String id(){return entity.id();}public void sendMessage(String m){}},coord(pos,"x"),coord(pos,"y"),coord(pos,"z"));}));
