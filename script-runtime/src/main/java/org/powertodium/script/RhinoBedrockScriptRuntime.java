@@ -316,6 +316,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(after, "itemPickup", signal("afterEvents.itemPickup"));
         put(after, "entityHurt", signal("afterEvents.entityHurt"));
         put(before, "chatSend", signal("beforeEvents.chatSend"));
+        put(before,"entityHurt",signal("beforeEvents.entityHurt"));
+        put(before,"playerBreakBlock",signal("beforeEvents.playerBreakBlock"));
+        put(before,"playerPlaceBlock",signal("beforeEvents.playerPlaceBlock"));
+        put(before,"playerLeave",signal("beforeEvents.playerLeave"));
         put(before,"worldClockOnRestart",signal("beforeEvents.worldClockOnRestart"));
         put(world, "afterEvents", after);
         put(world, "beforeEvents", before);
@@ -1270,6 +1274,31 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             cx.evaluateString(moduleScope, source, entryPoint.toString(), 1, null);
             modules.add(entryPoint.toString());
         } finally { Context.exit(); }
+    }
+
+    /** Dispatches a cancellable gameplay event through the matching official before-event signal. */
+    public boolean emitCancellableEvent(String eventName,Map<String,Object> payload) {
+        String key=switch(eventName){
+            case "entity.damage"->"beforeEvents.entityHurt";
+            case "block.break"->"beforeEvents.playerBreakBlock";
+            case "block.place"->"beforeEvents.playerPlaceBlock";
+            case "player.quit"->"beforeEvents.playerLeave";
+            default->null;
+        };
+        if(key==null)return false;
+        List<Function> listeners=eventListeners.get(key);
+        if(listeners==null||listeners.isEmpty())return false;
+        Context cx=Context.enter();
+        try{
+            Scriptable event=object();
+            payload.forEach((name,value)->put(event,name,toJavaScript(value)));
+            put(event,"cancel",false);
+            for(Function listener:List.copyOf(listeners)){
+                try{listener.call(cx,scope,scope,new Object[]{event});}
+                catch(Exception e){log("ERROR",key+" subscriber failed: "+e.getMessage());}
+            }
+            return Context.toBoolean(ScriptableObject.getProperty(event,"cancel"));
+        }finally{Context.exit();}
     }
 
     public void emitEvent(String eventName,Map<String,Object> payload) {
