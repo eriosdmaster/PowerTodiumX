@@ -512,6 +512,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 Map.of("minecraft:health",20.0),List.of("minecraft:adult","todium:elite"),1.5,0.8,2.1,Map.of("todium:level",5));
         Map<String,Object> entityProperties=new java.util.LinkedHashMap<>(entity.properties());
         Map<String,Object> dynamicProperties=new java.util.LinkedHashMap<>();
+        Map<String,RhinoBedrockScriptRuntime.EntityEffectSnapshot> activeEffects=new java.util.LinkedHashMap<>();
         double[] currentHealth={12};
         double[] movementValue={0.25};
         boolean[] navigating={false};
@@ -526,6 +527,10 @@ final class RhinoBedrockScriptRuntimeTest {
             @Override public boolean stopEntityNavigation(String id){navigating[0]=false;return true;}
             @Override public boolean entityIsNavigating(String id){return navigating[0];}
             @Override public boolean setEntityHealth(String id,double value){if(value<0||value>20)return false;currentHealth[0]=value;return true;}
+            @Override public boolean addEntityEffect(String id,String type,int duration,int amplifier,boolean ambient,boolean particles){String normalized=type.contains(":")?type:"minecraft:"+type;activeEffects.put(normalized,new RhinoBedrockScriptRuntime.EntityEffectSnapshot(normalized,amplifier,duration,ambient,particles));return true;}
+            @Override public RhinoBedrockScriptRuntime.EntityEffectSnapshot entityEffect(String id,String type){return activeEffects.get(type.contains(":")?type:"minecraft:"+type);}
+            @Override public List<RhinoBedrockScriptRuntime.EntityEffectSnapshot> entityEffects(String id){return new java.util.ArrayList<>(activeEffects.values());}
+            @Override public boolean removeEntityEffect(String id,String type){return activeEffects.remove(type.contains(":")?type:"minecraft:"+type)!=null;}
             @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z) {
                 return x==4&&y==64&&z==-2?new RhinoBedrockScriptRuntime.Block("minecraft:stone",1,true,false)
                         :new RhinoBedrockScriptRuntime.Block("minecraft:air",0,false,true);
@@ -547,6 +552,10 @@ final class RhinoBedrockScriptRuntimeTest {
             Files.writeString(script, """
                 import { world } from "@minecraft/server";
                 const zombie = world.getDimension("overworld").getEntities()[0];
+                if(!zombie.addEffect(EffectTypes.Speed,200,{amplifier:1,ambient:true,showParticles:false}))throw new Error("Entity addEffect failed");
+                const speed=zombie.getEffect("speed");
+                if(speed.typeId!=="minecraft:speed"||speed.amplifier!==1||speed.duration!==200||!speed.ambient||speed.showParticles)throw new Error("Entity effect snapshot failed");
+                if(zombie.getEffects().length!==1||!zombie.removeEffect(EffectTypes.Speed)||zombie.getEffects().length!==0)throw new Error("Entity effect registry failed");
                 const health = zombie.getComponent("minecraft:health");
                 if(health.currentValue!==12||!health.setCurrentValue(18)||health.currentValue!==18)throw new Error("Entity health increase failed");
                 if(!health.setCurrentValue(5)||health.currentValue!==5)throw new Error("Entity health decrease failed");
