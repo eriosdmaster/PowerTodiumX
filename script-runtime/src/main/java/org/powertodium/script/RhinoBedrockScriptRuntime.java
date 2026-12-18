@@ -454,7 +454,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private Scriptable scoreboardIdentity(String id,String displayName) {
         host.registerScoreboardParticipant(id,displayName);
         Scriptable identity=object();
-        put(identity,"id",id);put(identity,"displayName",displayName);put(identity,"type","Entity");put(identity,"isValid",true);
+        put(identity,"id",id);put(identity,"displayName",displayName);put(identity,"type","Entity");
+        ((ScriptableObject)identity).defineProperty("isValid",()->host.scoreboardParticipantName(id)!=null,null,ScriptableObject.EMPTY);
         put(identity,"getEntity",function(args -> entityById(id)));
         return identity;
     }
@@ -462,7 +463,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         ScoreboardObjectiveSnapshot snapshot=host.scoreboardObjective(id);
         if(snapshot==null)return null;
         Scriptable objective=object();
-        put(objective,"id",snapshot.id());put(objective,"displayName",snapshot.displayName());put(objective,"isValid",true);
+        put(objective,"id",snapshot.id());put(objective,"displayName",snapshot.displayName());
+        ((ScriptableObject)objective).defineProperty("isValid",()->host.scoreboardObjective(id)!=null,null,ScriptableObject.EMPTY);
         put(objective,"getScore",function(args -> args.length==0?Undefined.instance:Optional.ofNullable(host.scoreboardScore(id,scoreboardParticipantId(args[0]))).orElse(Undefined.instance)));
         put(objective,"setScore",function(args -> {
             if(args.length<2)throw new IllegalArgumentException("setScore requires a participant and score");
@@ -1226,6 +1228,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         double maxDistance=numberOption(options,"maxDistance",Double.POSITIVE_INFINITY),minDistance=numberOption(options,"minDistance",0);
         Scriptable origin=ScriptableObject.getProperty(options,"location") instanceof Scriptable value?value:null;
         Set<String> requiredTags=new HashSet<>(),excludedTags=new HashSet<>();
+        Object scoreValue=ScriptableObject.getProperty(options,"scoreOptions");Scriptable scoreOptions=scoreValue instanceof Scriptable value?value:null;
         readStringSet(options,"tags",requiredTags);readStringSet(options,"excludeTags",excludedTags);
         List<Scriptable> matches=new ArrayList<>();
         for(Object value:source.getIds()){
@@ -1238,6 +1241,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(!type.isEmpty()&&!type.equals(playerType))continue;
             Set<String> playerTags=new HashSet<>(host.entityTags(id));
             if(!playerTags.containsAll(requiredTags)||!Collections.disjoint(playerTags,excludedTags))continue;
+            if(scoreOptions!=null&&!matchesScoreOptions(id,scoreOptions))continue;
             if(origin!=null){
                 Scriptable loc=(Scriptable)ScriptableObject.getProperty(player,"location");
                 double distance=Math.sqrt(Math.pow(coord(loc,"x")-coord(origin,"x"),2)+Math.pow(coord(loc,"y")-coord(origin,"y"),2)+Math.pow(coord(loc,"z")-coord(origin,"z"),2));
