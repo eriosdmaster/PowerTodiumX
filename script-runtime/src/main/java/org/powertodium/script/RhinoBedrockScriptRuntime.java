@@ -1346,7 +1346,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 if(component.equals("minecraft:collision_box")){put(componentObject,"width",entity.collisionWidth());put(componentObject,"height",entity.collisionHeight());}
                 if(component.equals("minecraft:navigation")){
                     put(componentObject,"isNavigable",true);
-                    put(componentObject,"isPathing",host.entityIsNavigating(entity.id()));
+                    ((ScriptableObject)componentObject).defineProperty("isPathing",()->host.entityIsNavigating(entity.id()),null,ScriptableObject.EMPTY);
                     put(componentObject,"navigateTo",function(valuesToSet -> {
                         if(valuesToSet.length==0||!(valuesToSet[0] instanceof Scriptable destination))return false;
                         int x=(int)Math.floor(coord(destination,"x")),y=(int)Math.floor(coord(destination,"y")),z=(int)Math.floor(coord(destination,"z"));
