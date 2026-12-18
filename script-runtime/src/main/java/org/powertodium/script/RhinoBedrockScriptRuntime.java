@@ -130,7 +130,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private static final class FormBuilder {
         final FormKind kind;String title="",body="",button1="Yes",button2="No";
         final List<String> buttons=new ArrayList<>();
-        final List<String> controls=new ArrayList<>();
+        final List<String> controls=new ArrayList<>();String submitButton;
         FormBuilder(FormKind kind){this.kind=kind;}
     }
     private record PendingForm(Function resolve,Function reject,FormKind kind) {}
@@ -221,24 +221,54 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             put(builder,"header",function(args -> {state.controls.add("{\"type\":\"header\",\"text\":"+jsonQuote(args.length==0?"":Context.toString(args[0]))+"}");return builder;}));
             put(builder,"divider",function(args -> {state.controls.add("{\"type\":\"divider\"}");return builder;}));
             put(builder,"textField",function(args -> {
-                String label=args.length>0?Context.toString(args[0]):"",placeholder=args.length>1?Context.toString(args[1]):"",value=args.length>2?Context.toString(args[2]):"";
-                state.controls.add("{\"type\":\"input\",\"text\":"+jsonQuote(label)+",\"placeholder\":"+jsonQuote(placeholder)+",\"default\":"+jsonQuote(value)+"}");return builder;
+                String label=args.length>0?Context.toString(args[0]):"",placeholder=args.length>1?Context.toString(args[1]):"",value="";
+                Scriptable options=args.length>2&&args[2] instanceof Scriptable optionObject?optionObject:null;
+                if(options!=null)value=stringOption(options,"defaultValue");
+                else if(args.length>2&&args[2]!=null&&args[2]!=Undefined.instance)value=Context.toString(args[2]);
+                String tooltip=options==null?"":stringOption(options,"tooltip");
+                String json="{\"type\":\"input\",\"text\":"+jsonQuote(label)+",\"placeholder\":"+jsonQuote(placeholder)+",\"default\":"+jsonQuote(value);
+                if(!tooltip.isBlank())json+=",\"tooltip\":"+jsonQuote(tooltip);
+                state.controls.add(json+"}");return builder;
             }));
             put(builder,"toggle",function(args -> {
-                String label=args.length>0?Context.toString(args[0]):"";boolean value=args.length>1&&Context.toBoolean(args[1]);
-                state.controls.add("{\"type\":\"toggle\",\"text\":"+jsonQuote(label)+",\"default\":"+value+"}");return builder;
+                String label=args.length>0?Context.toString(args[0]):"";boolean value=false;String tooltip="";
+                if(args.length>1&&args[1] instanceof Scriptable options){Object raw=ScriptableObject.getProperty(options,"defaultValue");if(raw!=Scriptable.NOT_FOUND)value=Context.toBoolean(raw);tooltip=stringOption(options,"tooltip");}
+                else if(args.length>1&&args[1]!=null&&args[1]!=Undefined.instance)value=Context.toBoolean(args[1]);
+                String json="{\"type\":\"toggle\",\"text\":"+jsonQuote(label)+",\"default\":"+value;
+                if(!tooltip.isBlank())json+=",\"tooltip\":"+jsonQuote(tooltip);
+                state.controls.add(json+"}");return builder;
             }));
             put(builder,"dropdown",function(args -> {
                 if(args.length<2||!(args[1] instanceof Scriptable choices))throw new IllegalArgumentException("dropdown requires a label and options");
-                String label=Context.toString(args[0]);int selected=args.length>2?(int)Context.toNumber(args[2]):0;
+                String label=Context.toString(args[0]);int selected=0;String tooltip="";
+                if(args.length>2&&args[2] instanceof Scriptable options){Object raw=ScriptableObject.getProperty(options,"defaultValueIndex");if(raw!=Scriptable.NOT_FOUND)selected=(int)Context.toNumber(raw);tooltip=stringOption(options,"tooltip");}
+                else if(args.length>2&&args[2]!=null&&args[2]!=Undefined.instance)selected=(int)Context.toNumber(args[2]);
                 List<String> options=new ArrayList<>();for(Object key:choices.getIds()){Object value=key instanceof Number n?ScriptableObject.getProperty(choices,n.intValue()):ScriptableObject.getProperty(choices,String.valueOf(key));options.add(Context.toString(value));}
-                state.controls.add("{\"type\":\"dropdown\",\"text\":"+jsonQuote(label)+",\"options\":"+jsonStringArray(options)+",\"default\":"+selected+"}");return builder;
+                if(options.isEmpty())throw new IllegalArgumentException("dropdown requires at least one option");
+                if(selected<0||selected>=options.size())throw new IllegalArgumentException("dropdown defaultValueIndex is out of range");
+                String json="{\"type\":\"dropdown\",\"text\":"+jsonQuote(label)+",\"options\":"+jsonStringArray(options)+",\"default\":"+selected;
+                if(!tooltip.isBlank())json+=",\"tooltip\":"+jsonQuote(tooltip);
+                state.controls.add(json+"}");return builder;
             }));
             put(builder,"slider",function(args -> {
                 if(args.length<3)throw new IllegalArgumentException("slider requires label, min and max");
-                String label=Context.toString(args[0]);double min=Context.toNumber(args[1]),max=Context.toNumber(args[2]);
-                double step=args.length>3?Context.toNumber(args[3]):1,selected=args.length>4?Context.toNumber(args[4]):min;
-                state.controls.add("{\"type\":\"slider\",\"text\":"+jsonQuote(label)+",\"min\":"+min+",\"max\":"+max+",\"step\":"+step+",\"default\":"+selected+"}");return builder;
+                String label=Context.toString(args[0]);double min=Context.toNumber(args[1]),max=Context.toNumber(args[2]),step=1,selected=min;String tooltip="";
+                if(args.length>3&&args[3] instanceof Scriptable options){
+                    Object raw=ScriptableObject.getProperty(options,"valueStep");if(raw!=Scriptable.NOT_FOUND)step=Context.toNumber(raw);
+                    raw=ScriptableObject.getProperty(options,"defaultValue");if(raw!=Scriptable.NOT_FOUND)selected=Context.toNumber(raw);
+                    tooltip=stringOption(options,"tooltip");
+                }else{
+                    if(args.length>3&&args[3]!=null&&args[3]!=Undefined.instance)step=Context.toNumber(args[3]);
+                    if(args.length>4&&args[4]!=null&&args[4]!=Undefined.instance)selected=Context.toNumber(args[4]);
+                }
+                if(!Double.isFinite(min)||!Double.isFinite(max)||min>max||!Double.isFinite(step)||step<=0||selected<min||selected>max)throw new IllegalArgumentException("Invalid slider range, valueStep or defaultValue");
+                String json="{\"type\":\"slider\",\"text\":"+jsonQuote(label)+",\"min\":"+min+",\"max\":"+max+",\"step\":"+step+",\"default\":"+selected;
+                if(!tooltip.isBlank())json+=",\"tooltip\":"+jsonQuote(tooltip);
+                state.controls.add(json+"}");return builder;
+            }));
+            put(builder,"submitButton",function(args -> {
+                if(args.length==0)throw new IllegalArgumentException("submitButton requires text");
+                state.submitButton=Context.toString(args[0]);return builder;
             }));
             put(builder,"stepSlider",function(args -> {
                 if(args.length<2||!(args[1] instanceof Scriptable choices))throw new IllegalArgumentException("stepSlider requires a label and steps");
@@ -355,7 +385,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             return json.append("]}").toString();
         }
         if(state.kind==FormKind.MESSAGE)return "{\"type\":\"modal\",\"title\":"+jsonQuote(state.title)+",\"content\":"+jsonQuote(state.body)+",\"button1\":"+jsonQuote(state.button1)+",\"button2\":"+jsonQuote(state.button2)+"}";
-        return "{\"type\":\"custom_form\",\"title\":"+jsonQuote(state.title)+",\"content\":["+String.join(",",state.controls)+"]}";
+        String json="{\"type\":\"custom_form\",\"title\":"+jsonQuote(state.title)+",\"content\":["+String.join(",",state.controls)+"]";if(state.submitButton!=null)json+=",\"submitButton\":"+jsonQuote(state.submitButton);return json+"}";
     }
     private static String jsonQuote(String value) {
         StringBuilder out=new StringBuilder("\"");
