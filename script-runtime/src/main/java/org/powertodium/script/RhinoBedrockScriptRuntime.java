@@ -20,7 +20,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default void runPlayerCommand(Player player,String command){runCommand(command);}
         default Block blockAt(String dimension,int x,int y,int z){return null;}
         default boolean setBlockAt(String dimension,int x,int y,int z,String typeId){return false;}
-        default boolean isChunkLoaded(String dimension,int x,int z){return false;}
+        default boolean isChunkLoaded(String dimension,int x,int z){return true;}
         default int skyLightAt(String dimension,int x,int y,int z){return 0;}
         default int blockLightAt(String dimension,int x,int y,int z){return 0;}
         default Collection<Entity> entities(String dimension){return List.of();}
@@ -669,7 +669,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
 
     private Scriptable block(String dimension, Scriptable location) {
         int x=(int)Math.floor(coord(location,"x")), y=(int)Math.floor(coord(location,"y")), z=(int)Math.floor(coord(location,"z"));
-        Block data=host.blockAt(dimension,x,y,z); if(data==null)return null;
+        if(!host.isChunkLoaded(dimension,Math.floorDiv(x,16),Math.floorDiv(z,16)))return Undefined.instance;
+        Block data=host.blockAt(dimension,x,y,z); if(data==null)return Undefined.instance;
         Scriptable block=object(); Scriptable pos=vector(x,y,z);
         put(block,"typeId",data.typeId()); put(block,"location",pos); put(block,"isAir",data.air()); put(block,"isSolid",data.solid()); put(block,"isValid",true);
         put(block,"permutation",blockPermutation(data.typeId()));
