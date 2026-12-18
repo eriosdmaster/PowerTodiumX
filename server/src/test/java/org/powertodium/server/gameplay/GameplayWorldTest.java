@@ -106,6 +106,28 @@ class GameplayWorldTest {
             assertTrue(loaded.playerDynamicPropertyIds(playerId).isEmpty());
         }
     }
+    @Test void scoreboardObjectivesParticipantsScoresAndDisplaySlotsPersistAcrossRestart()throws Exception{
+        var file=Files.createTempDirectory("powertodium-scoreboard").resolve("world.dat");
+        try(var world=new GameplayWorld(file)){
+            assertTrue(world.addScoreboardObjective("coins","Coins"));
+            assertTrue(world.registerScoreboardParticipant("player:alex","Alex"));
+            assertTrue(world.registerScoreboardParticipant("entity:boss","Boss"));
+            assertTrue(world.setScoreboardScore("coins","player:alex",125));
+            assertTrue(world.setScoreboardScore("coins","entity:boss",900));
+            assertNull(world.setScoreboardDisplayObjective("sidebar","coins","descending"));
+            world.save();
+        }
+        try(var loaded=new GameplayWorld(file)){
+            assertEquals("Coins",loaded.scoreboardObjective("coins").displayName());
+            assertEquals(125,loaded.scoreboardScore("coins","player:alex"));
+            assertEquals(900,loaded.scoreboardScore("coins","entity:boss"));
+            assertEquals("Alex",loaded.scoreboardParticipantName("player:alex"));
+            assertEquals("coins",loaded.scoreboardDisplayObjective("sidebar"));
+            assertEquals("descending",loaded.scoreboardDisplaySortOrder("sidebar"));
+            assertTrue(loaded.removeScoreboardObjective("coins"));
+            assertNull(loaded.scoreboardDisplayObjective("sidebar"));
+        }
+    }
     @Test void blockChangesPersistAcrossRestart()throws Exception{
         var file=Files.createTempDirectory("powertodium-world").resolve("world.dat");
         var pos=new GameplayRuntime.BlockPosition(4,70,-2);
