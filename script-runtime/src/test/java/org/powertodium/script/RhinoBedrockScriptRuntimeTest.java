@@ -56,7 +56,7 @@ final class RhinoBedrockScriptRuntimeTest {
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
             @Override public void runCommand(String command){}
-            @Override public void log(String level,String message){logs.add(message);}
+            @Override public void log(String level,String message){}
         });
         try{
             Path script=temp.resolve("before-events.js");
@@ -171,7 +171,7 @@ final class RhinoBedrockScriptRuntimeTest {
             });}
             @Override public boolean openForm(String playerId,int formId,String json){forms.put(formId,json);return true;}
             @Override public void runCommand(String command){}
-            @Override public void log(String level,String message){}
+            @Override public void log(String level,String message){logs.add(message);}
         });
         try{
             Path script=temp.resolve("server-ui.js");
