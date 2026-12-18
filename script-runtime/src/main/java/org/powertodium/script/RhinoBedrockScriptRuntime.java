@@ -20,6 +20,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default void runPlayerCommand(Player player,String command){runCommand(command);}
         default Block blockAt(String dimension,int x,int y,int z){return null;}
         default boolean setBlockAt(String dimension,int x,int y,int z,String typeId){return false;}
+        default boolean isChunkLoaded(String dimension,int x,int z){return false;}
+        default int skyLightAt(String dimension,int x,int y,int z){return 0;}
+        default int blockLightAt(String dimension,int x,int y,int z){return 0;}
         default Collection<Entity> entities(String dimension){return List.of();}
         default Entity spawnEntity(String dimension,String typeId,double x,double y,double z){return null;}
         default boolean damageEntity(String id,double amount,String cause){return false;}
@@ -560,10 +563,24 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             return block(dimensionId, location);
         }));
         put(result, "getTopmostBlock", function(args -> {
-            if(args.length==0||!(args[0] instanceof Scriptable location))throw new IllegalArgumentException("getTopmostBlock requires a Vector3 location");
+            if(args.length==0||!(args[0] instanceof Scriptable location))throw new IllegalArgumentException("getTopmostBlock requires a VectorXZ location");
             int x=(int)Math.floor(coord(location,"x")),z=(int)Math.floor(coord(location,"z"));
-            for(int y=maxY-1;y>=minY;y--){Block candidate=host.blockAt(dimensionId,x,y,z);if(candidate!=null&&!candidate.air())return block(dimensionId,vector(x,y,z));}
-            return null;
+            int startY=args.length>1?(int)Context.toNumber(args[1]):maxY-1;startY=Math.min(maxY-1,startY);
+            for(int y=startY;y>=minY;y--){Block candidate=host.blockAt(dimensionId,x,y,z);if(candidate!=null&&!candidate.air())return block(dimensionId,vector(x,y,z));}
+            return Undefined.instance;
+        }));
+        put(result,"getBlockAbove",function(args -> searchVerticalBlock(dimensionId,args,1)));
+        put(result,"getBlockBelow",function(args -> searchVerticalBlock(dimensionId,args,-1)));
+        put(result,"isChunkLoaded",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable location))throw new IllegalArgumentException("isChunkLoaded requires a location");
+            return host.isChunkLoaded(dimensionId,Math.floorDiv((int)Math.floor(coord(location,"x")),16),Math.floorDiv((int)Math.floor(coord(location,"z")),16));
+        }));
+        put(result,"getSkyLightLevel",function(args -> {
+            Scriptable location=requireVector(args,0);return host.skyLightAt(dimensionId,(int)Math.floor(coord(location,"x")),(int)Math.floor(coord(location,"y")),(int)Math.floor(coord(location,"z")));
+        }));
+        put(result,"getLightLevel",function(args -> {
+            Scriptable location=requireVector(args,0);int x=(int)Math.floor(coord(location,"x")),y=(int)Math.floor(coord(location,"y")),z=(int)Math.floor(coord(location,"z"));
+            return Math.max(host.skyLightAt(dimensionId,x,y,z),host.blockLightAt(dimensionId,x,y,z));
         }));
         put(result, "getBlockFromRay", function(args -> {
             if(args.length<2||!(args[0] instanceof Scriptable origin)||!(args[1] instanceof Scriptable direction))throw new IllegalArgumentException("getBlockFromRay requires origin and direction vectors");
@@ -589,6 +606,21 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }));
         put(result, "createExplosion", function(args -> { throw new UnsupportedOperationException("Explosion simulation is not implemented by the world engine"); }));
         return result;
+    }
+
+    private Object searchVerticalBlock(String dimension,Object[] args,int direction) {
+        Scriptable location=requireVector(args,0);
+        int x=(int)Math.floor(coord(location,"x")),z=(int)Math.floor(coord(location,"z")),start=(int)Math.floor(coord(location,"y"));
+        Scriptable options=args.length>1&&args[1] instanceof Scriptable value?value:null;
+        int maxDistance=options==null?64:(int)numberOption(options,"maxDistance",64);
+        if(maxDistance<0)throw new IllegalArgumentException("maxDistance cannot be negative");
+        boolean includePassable=options!=null&&Context.toBoolean(ScriptableObject.getProperty(options,"includePassableBlocks"));
+        for(int step=1;step<=maxDistance;step++){
+            int y=start+direction*step;Block candidate=host.blockAt(dimension,x,y,z);
+            if(candidate==null||candidate.air()||(!includePassable&&!candidate.solid()))continue;
+            return block(dimension,vector(x,y,z));
+        }
+        return Undefined.instance;
     }
 
     private Scriptable blockRaycast(String dimension,Scriptable origin,Scriptable direction,Scriptable options) {
