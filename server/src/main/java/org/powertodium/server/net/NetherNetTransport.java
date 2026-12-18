@@ -53,6 +53,7 @@ import org.cloudburstmc.protocol.bedrock.data.payload.scoreboard.ChangeFakePlaye
 import org.cloudburstmc.protocol.bedrock.data.payload.scoreboard.RemoveScore;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveObjectivePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.SpawnParticleEffectPacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.cloudburstmc.protocol.bedrock.data.TextPacketType;
 import org.cloudburstmc.protocol.bedrock.data.payload.text.MessageOnly;
