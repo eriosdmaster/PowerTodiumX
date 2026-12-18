@@ -273,6 +273,24 @@ public final class PowerTodiumServer {
                             try{var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor!=null&&actor.setComponentValue(componentId,propertyId,value);}
                             catch(IllegalArgumentException ignored){return false;}
                         }
+                        @Override public boolean addEntityEffect(String id,String typeId,int durationTicks,int amplifier,boolean ambient,boolean showParticles) {
+                            try{return entityRuntime.addEffect(java.util.UUID.fromString(id),typeId,durationTicks,amplifier,ambient,showParticles,entityWorld);}
+                            catch(IllegalArgumentException ignored){return false;}
+                        }
+                        @Override public RhinoBedrockScriptRuntime.EntityEffectSnapshot entityEffect(String id,String typeId) {
+                            try{
+                                var effect=entityRuntime.effect(java.util.UUID.fromString(id),typeId);
+                                return effect==null?null:new RhinoBedrockScriptRuntime.EntityEffectSnapshot(effect.typeId(),effect.amplifier(),effect.durationTicks(),effect.ambient(),effect.showParticles());
+                            }catch(IllegalArgumentException ignored){return null;}
+                        }
+                        @Override public java.util.List<RhinoBedrockScriptRuntime.EntityEffectSnapshot> entityEffects(String id) {
+                            try{return entityRuntime.effects(java.util.UUID.fromString(id)).stream().map(effect->new RhinoBedrockScriptRuntime.EntityEffectSnapshot(effect.typeId(),effect.amplifier(),effect.durationTicks(),effect.ambient(),effect.showParticles())).toList();}
+                            catch(IllegalArgumentException ignored){return java.util.List.of();}
+                        }
+                        @Override public boolean removeEntityEffect(String id,String typeId) {
+                            try{return entityRuntime.removeEffect(java.util.UUID.fromString(id),typeId,entityWorld);}
+                            catch(IllegalArgumentException ignored){return false;}
+                        }
                         @Override public Double entityHealth(String id) {
                             try{var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor==null?null:actor.health();}
                             catch(IllegalArgumentException ignored){return null;}
