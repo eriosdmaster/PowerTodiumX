@@ -36,9 +36,9 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 | API | Current behavior |
 |---|---|
 | `world` | Player enumeration, broadcast, dimension lookup, persistent typed dynamic properties and byte count, scoreboard, world clocks, absolute/day/time counters, before/after event signal containers |
-| `Dimension` | Identifier, player/entity queries, block reads and vertical searches (`getBlockAbove`, `getBlockBelow`, `getTopmostBlock`), loaded-chunk checks, sky/total light queries, entity spawning, command execution |
+| `Dimension` | Identifier, player/entity queries, block reads and vertical searches (`getBlockAbove`, `getBlockBelow`, `getTopmostBlock`), height-range metadata, loaded-chunk checks, sky/total light queries, entity spawning, command execution |
 | `Block` | Type, location, air/solid flags, permutation view, identifier matching, type/permutation mutation |
-| `Entity` | Identifier, type, location, health and supported data-driven components, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, scoreboard identity, AABB geometry, standing-block queries, query matching, damage, kill, tag operations |
+| `Entity` | Identifier, type, location, health and supported data-driven components including mutable health/movement and navigation, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, scoreboard identity, AABB geometry, standing-block queries, query matching, damage, kill, tag operations |
 | `Player` | Identifier, name, location, message/command, health, teleport, inventory and tag operations |
 | `Container` | 36-slot player inventory reads, writes, add/remove and contains operations |
 | `Vector3` | create, add, subtract, scale, floor, ceil, round, magnitude, distance and normalize |
