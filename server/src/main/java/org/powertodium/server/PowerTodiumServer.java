@@ -362,6 +362,25 @@ public final class PowerTodiumServer {
                             return world.setWorldClockState(name,time,paused);
                         }
                         @Override public void retainWorldClockStates(java.util.Set<String> names) { world.retainWorldClockStates(names); }
+                        @Override public java.util.List<RhinoBedrockScriptRuntime.ScoreboardObjectiveSnapshot> scoreboardObjectives() {
+                            return world.scoreboardObjectives().stream().map(objective->new RhinoBedrockScriptRuntime.ScoreboardObjectiveSnapshot(objective.id(),objective.displayName(),objective.scores())).toList();
+                        }
+                        @Override public RhinoBedrockScriptRuntime.ScoreboardObjectiveSnapshot scoreboardObjective(String id) {
+                            var objective=world.scoreboardObjective(id);return objective==null?null:new RhinoBedrockScriptRuntime.ScoreboardObjectiveSnapshot(objective.id(),objective.displayName(),objective.scores());
+                        }
+                        @Override public boolean addScoreboardObjective(String id,String displayName) { return world.addScoreboardObjective(id,displayName); }
+                        @Override public boolean removeScoreboardObjective(String id) { return world.removeScoreboardObjective(id); }
+                        @Override public boolean registerScoreboardParticipant(String id,String displayName) { return world.registerScoreboardParticipant(id,displayName); }
+                        @Override public String scoreboardParticipantName(String id) { return world.scoreboardParticipantName(id); }
+                        @Override public java.util.Set<String> scoreboardParticipantIds() { return world.scoreboardParticipantIds(); }
+                        @Override public Integer scoreboardScore(String objectiveId,String participantId) { return world.scoreboardScore(objectiveId,participantId); }
+                        @Override public boolean setScoreboardScore(String objectiveId,String participantId,int score) { return world.setScoreboardScore(objectiveId,participantId,score); }
+                        @Override public boolean removeScoreboardParticipant(String objectiveId,String participantId) { return world.removeScoreboardParticipant(objectiveId,participantId); }
+                        @Override public boolean removeScoreboardIdentity(String participantId) { return world.removeScoreboardIdentity(participantId); }
+                        @Override public String scoreboardDisplayObjective(String slot) { return world.scoreboardDisplayObjective(slot); }
+                        @Override public String scoreboardDisplaySortOrder(String slot) { return world.scoreboardDisplaySortOrder(slot); }
+                        @Override public String setScoreboardDisplayObjective(String slot,String objectiveId,String sortOrder) { return world.setScoreboardDisplayObjective(slot,objectiveId,sortOrder); }
+                        @Override public String clearScoreboardDisplayObjective(String slot) { return world.clearScoreboardDisplayObjective(slot); }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
                             try {
                                 var session=gameplay.player(java.util.UUID.fromString(player.id()));
