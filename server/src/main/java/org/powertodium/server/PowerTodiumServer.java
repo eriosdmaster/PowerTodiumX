@@ -212,6 +212,15 @@ public final class PowerTodiumServer {
                             boolean air=state.identifier().equals("minecraft:air");
                             return new RhinoBedrockScriptRuntime.Block(state.identifier(),state.runtimeId(),!air&&world.isSolid(pos),air);
                         }
+                        @Override public boolean isChunkLoaded(String dimension,int x,int z) {
+                            return "minecraft:overworld".equals(dimension)&&world.isChunkLoaded(x,z);
+                        }
+                        @Override public int skyLightAt(String dimension,int x,int y,int z) {
+                            return "minecraft:overworld".equals(dimension)?world.skyLightAt(x,y,z):0;
+                        }
+                        @Override public int blockLightAt(String dimension,int x,int y,int z) {
+                            return "minecraft:overworld".equals(dimension)?world.blockLightAt(x,y,z):0;
+                        }
                         @Override public boolean setBlockAt(String dimension,int x,int y,int z,String typeId) {
                             if(!"minecraft:overworld".equals(dimension)||!world.isInsideBuildHeight(y)) return false;
                             var pos=new GameplayRuntime.BlockPosition(x,y,z);
