@@ -150,7 +150,7 @@ public final class GameplayRuntime {
     }
 
     public synchronized boolean selectHotbar(UUID id,int slot){
-        PlayerSession p=players.get(id);if(p==null||slot<0||slot>8)return false;p.selectedHotbarSlot=slot;world.broadcastHeldItem(id,slot,p.inventory[slot],p.inventoryNetIds[slot]);return true;
+        PlayerSession p=players.get(id);if(p==null||slot<0||slot>8)return false;int previous=p.selectedHotbarSlot;if(previous==slot)return true;p.selectedHotbarSlot=slot;world.broadcastHeldItem(id,slot,p.inventory[slot],p.inventoryNetIds[slot]);emit("player.hotbar_select",Map.of("player",playerPayload(p),"previousSlot",previous,"newSlot",slot));return true;
     }
     public synchronized boolean setPlayerFlags(UUID id,Boolean sprinting,Boolean sneaking){
         PlayerSession p=players.get(id);if(p==null)return false;
