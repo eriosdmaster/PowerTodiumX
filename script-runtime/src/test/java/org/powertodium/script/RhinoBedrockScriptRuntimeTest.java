@@ -76,6 +76,36 @@ final class RhinoBedrockScriptRuntimeTest {
         }finally{runtime.close();}
     }
 
+    @Test void spawnsParticlesWithTypedMolangVariableMaps() throws Exception {
+        java.util.List<String> emitted=new java.util.ArrayList<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public boolean spawnParticle(String dimension,String effect,double x,double y,double z,String molang){
+                emitted.add(dimension+"|"+effect+"|"+x+","+y+","+z+"|"+molang);return true;
+            }
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("particles.js");
+            Files.writeString(script,"""
+                import { world, MolangVariableMap } from "@minecraft/server";
+                const variables=new MolangVariableMap();
+                variables.setFloat("variable.speed",1.5);
+                variables.setVector3("variable.offset",{x:1,y:2,z:3});
+                variables.setColorRGB("variable.color",{red:1,green:0.5,blue:0});
+                if(variables.getFloat("variable.speed")!==1.5)throw new Error("Molang getFloat failed");
+                world.getDimension("overworld").spawnParticle("minecraft:colored_flame_particle",{x:10,y:70,z:-4},variables);
+                """);
+            runtime.loadModule(script);
+            assertEquals(1,emitted.size());
+            assertTrue(emitted.get(0).contains("minecraft:overworld|minecraft:colored_flame_particle|10.0,70.0,-4.0"));
+            assertTrue(emitted.get(0).contains("\"variable.speed\":1.5"));
+            assertTrue(emitted.get(0).contains("\"variable.offset\":{\"x\":1.0,\"y\":2.0,\"z\":3.0}"));
+            assertTrue(emitted.get(0).contains("\"variable.color\":{\"red\":1.0,\"green\":0.5,\"blue\":0.0}"));
+        }finally{runtime.close();}
+    }
+
     @Test void dispatchesGameplayAfterEventsIntoScriptSubscriptions() throws Exception {
         java.util.List<String> received=new java.util.ArrayList<>();
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
