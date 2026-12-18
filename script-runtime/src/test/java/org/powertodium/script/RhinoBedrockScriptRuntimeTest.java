@@ -180,7 +180,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 import { ActionFormData, MessageFormData, ModalFormData } from "@minecraft/server-ui";
                 const player=world.getPlayers()[0];
 
-                new ActionFormData().title("Choose").body("Pick one").button("First").button("Second")
+                new ActionFormData().title("Choose").body("Pick one").button("First").button("Second","textures/items/diamond")
                     .show(player).then(response=>{console.log("action:"+response.canceled+":"+response.selection);});
                 new MessageFormData().title("Confirm").body("Continue?").button1("Yes").button2("No")
                     .show(player).then(response=>{console.log("message:"+response.canceled+":"+response.selection);});
@@ -193,6 +193,7 @@ final class RhinoBedrockScriptRuntimeTest {
             runtime.loadModule(script);
             assertEquals(4,forms.size());
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"form\"")&&json.contains("Second")));
+            assertTrue(forms.values().stream().anyMatch(json->json.contains("\"data\":\"textures/items/diamond\"")));
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"modal\"")&&json.contains("Continue?")));
             assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"custom_form\"")&&json.contains("dropdown")));
             for(Integer id:forms.keySet()){
