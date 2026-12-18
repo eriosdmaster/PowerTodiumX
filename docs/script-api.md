@@ -41,7 +41,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 | `Vector3` | create, add, subtract, scale, floor, ceil, round, magnitude, distance and normalize |
 | `system` | Tick counter and bounded scheduled callbacks |
 | World after-events | Player join/leave, player block break/place, hotbar selection, player spawn, entity spawn/death/removal/hurt/damage, item drop/pickup event subscriptions; gameplay events are forwarded from the authoritative gameplay runtime |
-| World before-events | Chat-send signal registration; live chat interception is not wired yet |
+| World before-events | Cancellable entity hurt, player break/place block and player leave events are connected to gameplay validation. Chat-send signal registration remains available, but the transport chat interception path is not wired yet. |
 | `TicksPerSecond`, `TicksPerDay`, `MoonPhaseCount`, HUD count constants | Exported constants |
 
 The entity query adapter now reads live players and behavior entities and supports common type/name/family/tag/distance/limit filters. It does not yet implement every official query option (including score filters and volume filtering).
