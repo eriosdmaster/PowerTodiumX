@@ -451,6 +451,13 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }
         return Context.toString(participant);
     }
+    private String scoreboardParticipantDisplayName(Object participant,String fallback) {
+        if(participant instanceof Scriptable value){
+            Object displayName=ScriptableObject.getProperty(value,"displayName");
+            if(displayName!=Scriptable.NOT_FOUND&&displayName!=null)return Context.toString(displayName);
+        }
+        return fallback;
+    }
     private Scriptable scoreboardIdentity(String id,String displayName) {
         host.registerScoreboardParticipant(id,displayName);
         Scriptable identity=object();
@@ -471,14 +478,14 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }));
         put(objective,"setScore",function(args -> {
             if(args.length<2)throw new IllegalArgumentException("setScore requires a participant and score");
-            String participant=scoreboardParticipantId(args[0]);if(host.scoreboardParticipantName(participant)==null)host.registerScoreboardParticipant(participant,participant);
+            String participant=scoreboardParticipantId(args[0]);if(host.scoreboardParticipantName(participant)==null)host.registerScoreboardParticipant(participant,scoreboardParticipantDisplayName(args[0],participant));
             int score=(int)Context.toNumber(args[1]);
             if(!host.setScoreboardScore(id,participant,score))throw new IllegalStateException("Could not set scoreboard score for "+participant);
             return score;
         }));
         put(objective,"addScore",function(args -> {
             if(args.length<2)throw new IllegalArgumentException("addScore requires a participant and score");
-            String participant=scoreboardParticipantId(args[0]);if(host.scoreboardParticipantName(participant)==null)host.registerScoreboardParticipant(participant,participant);
+            String participant=scoreboardParticipantId(args[0]);if(host.scoreboardParticipantName(participant)==null)host.registerScoreboardParticipant(participant,scoreboardParticipantDisplayName(args[0],participant));
             int next=Optional.ofNullable(host.scoreboardScore(id,participant)).orElse(0)+(int)Context.toNumber(args[1]);
             if(!host.setScoreboardScore(id,participant,next))throw new IllegalStateException("Could not update scoreboard score for "+participant);
             return next;
