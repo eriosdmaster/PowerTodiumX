@@ -103,6 +103,48 @@ final class RhinoBedrockScriptRuntimeTest {
         }finally{runtime.close();}
     }
 
+    @Test void exposesServerUiFormsAndResolvesPromisesFromBedrockResponses() throws Exception {
+        Map<Integer,String> forms=new java.util.LinkedHashMap<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of(new RhinoBedrockScriptRuntime.Player(){
+                @Override public String name(){return "Alex";}
+                @Override public String id(){return "player-1";}
+                @Override public void sendMessage(String message){}
+            });}
+            @Override public boolean openForm(String playerId,int formId,String json){forms.put(formId,json);return true;}
+            @Override public void runCommand(String command){}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("server-ui.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                import { ActionFormData, MessageFormData, ModalFormData } from "@minecraft/server-ui";
+                const player=world.getPlayers()[0];
+                var actionResult="pending", messageResult="pending", customResult="pending";
+                new ActionFormData().title("Choose").body("Pick one").button("First").button("Second")
+                    .show(player).then(response=>{actionResult=response.canceled?"cancelled":String(response.selection);});
+                new MessageFormData().title("Confirm").body("Continue?").button1("Yes").button2("No")
+                    .show(player).then(response=>{messageResult=response.canceled?"cancelled":String(response.selection);});
+                new ModalFormData().title("Profile").textField("Name","Your name","Alex").toggle("VIP",true)
+                    .dropdown("Class",["Warrior","Mage"],1).slider("Level",1,10,1,5)
+                    .show(player).then(response=>{customResult=response.canceled?"cancelled":JSON.stringify(response.formValues);});
+                """);
+            runtime.loadModule(script);
+            assertEquals(3,forms.size());
+            assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"form\"")&&json.contains("Second")));
+            assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"modal\"")&&json.contains("Continue?")));
+            assertTrue(forms.values().stream().anyMatch(json->json.contains("\"type\":\"custom_form\"")&&json.contains("dropdown")));
+            for(Integer id:forms.keySet()){
+                String json=forms.get(id);
+                if(json.contains("\"type\":\"form\""))runtime.handleFormResponse("player-1",id,"1");
+                else if(json.contains("\"type\":\"modal\""))runtime.handleFormResponse("player-1",id,"true");
+                else runtime.handleFormResponse("player-1",id,"[\"Alex\",true,1,5]");
+            }
+            runtime.loadModule(temp.resolve("server-ui-assert.js"),"if(actionResult!=='1'||messageResult!=='true'||customResult!=='[\"Alex\",true,1,5]')throw new Error('server-ui Promise response resolution failed');");
+        }finally{runtime.close();}
+    }
+
     @Test void exposesPlayerDynamicPropertyMethods() throws Exception {
         Map<String,Object> properties=new java.util.LinkedHashMap<>();
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
