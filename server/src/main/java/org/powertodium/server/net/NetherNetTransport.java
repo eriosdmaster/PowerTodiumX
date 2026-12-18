@@ -504,6 +504,7 @@ public final class NetherNetTransport implements AutoCloseable {
                                 if(sessionId==null)return;
                                 var form=services.consumeFormResponse(sessionId,response.getFormID());
                                 if(form==null)return;
+                                if(scriptRuntime!=null)scriptRuntime.handleFormResponse(sessionId.toString(),response.getFormID(),response.getJsonResponse());
                                 try{
                                     plugins.dispatchEvent("pocketmine\\event\\player\\PlayerFormRespondedEvent",
                                             java.util.Map.of("player",java.util.Map.of("name",player.displayName(),"xuid",player.xuid(),"uuid",sessionId.toString(),"op",false,"world","world"),
