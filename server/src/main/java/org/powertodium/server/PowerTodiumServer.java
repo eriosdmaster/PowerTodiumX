@@ -127,6 +127,7 @@ public final class PowerTodiumServer {
             loaded.warnings().forEach(w->LOG.warning("Behavior pack: "+w));
         }
         try(GameplayWorld world=new GameplayWorld(worldFile);PhpPluginManager pluginManager=new PhpPluginManager(pluginData)){
+            java.util.concurrent.atomic.AtomicReference<RhinoBedrockScriptRuntime> scriptRuntimeRef=new java.util.concurrent.atomic.AtomicReference<>();
             GameplayRuntime gameplay=new GameplayRuntime(world,new GameplayRuntime.Events(){
                 @Override public boolean cancel(String event,Map<String,Object> payload){
                     String eventClass=switch(event){
@@ -137,9 +138,10 @@ public final class PowerTodiumServer {
                         case "entity.damage"->"todium\\event\\entity\\EntityDamageEvent";
                         default->null;
                     };
-                    if(eventClass==null)return false;
-                    try{return pluginManager.dispatchCancellableEvent(eventClass,payload);}
-                    catch(Exception e){LOG.log(Level.WARNING,"PHP cancellable event failed: "+event,e);return false;}
+                    if(eventClass!=null)try{if(pluginManager.dispatchCancellableEvent(eventClass,payload))return true;}
+                    catch(Exception e){LOG.log(Level.WARNING,"PHP cancellable event failed: "+event,e);}
+                    RhinoBedrockScriptRuntime runtime=scriptRuntimeRef.get();
+                    return runtime!=null&&runtime.emitCancellableEvent(event,payload);
                 }
                 @Override public void dispatch(String event,Map<String,Object> payload){
                     String eventClass=switch(event){
@@ -375,7 +377,7 @@ public final class PowerTodiumServer {
                                     "[Behavior JS] " + message);
                         }
                     });
-            if(scriptRuntime!=null)gameplay.setScriptEventSink(scriptRuntime::emitEvent);
+            if(scriptRuntime!=null){scriptRuntimeRef.set(scriptRuntime);gameplay.setScriptEventSink(scriptRuntime::emitEvent);}
             if(scriptRuntime!=null) {
                 for(var module:behaviorRuntime.scripts().modules()) {
                     if(!module.language().equalsIgnoreCase("javascript")) continue;
