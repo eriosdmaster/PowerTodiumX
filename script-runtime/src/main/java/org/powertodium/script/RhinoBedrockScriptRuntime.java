@@ -225,8 +225,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(args.length==0||!(args[0] instanceof Scriptable player))throw new IllegalArgumentException("show requires a Player");
             Object playerId=ScriptableObject.getProperty(player,"id");if(playerId==Scriptable.NOT_FOUND)throw new IllegalArgumentException("show requires a valid Player");
             String id=Context.toString(playerId);int formId=nextFormId.getAndIncrement();
-            Function promiseConstructor=(Function)ScriptableObject.getProperty(scope,"Promise");
-            if(promiseConstructor==null)throw new IllegalStateException("Rhino Promise support is unavailable for server-ui");
+            Object promiseValue=ScriptableObject.getProperty(scope,"Promise");
+            if(!(promiseValue instanceof Function promiseConstructor))throw new IllegalStateException("Rhino Promise support is unavailable for server-ui");
             final Function[] callbacks=new Function[2];
             BaseFunction executor=new BaseFunction(){
                 @Override public Object call(Context cx,Scriptable callScope,Scriptable thisObj,Object[] promiseArgs){
