@@ -88,6 +88,7 @@ public final class GameplayRuntime {
     private final Events events;
     private final BiConsumer<String,Map<String,Object>> phpEvents;
     private volatile java.util.function.Consumer<PlayerSession> playerStateSink=player->{};
+    private volatile BiConsumer<String,Map<String,Object>> scriptEventSink=(event,data)->{};
     private final BlockState air=new BlockState("minecraft:air",0);
     private long tick;
     private int nextStackNetworkId=1;
@@ -97,6 +98,7 @@ public final class GameplayRuntime {
         this.phpEvents=phpEvents==null?(e,d)->{}:phpEvents;
     }
     public void setPlayerStateSink(java.util.function.Consumer<PlayerSession> sink){this.playerStateSink=sink==null?player->{}:sink;}
+    public void setScriptEventSink(BiConsumer<String,Map<String,Object>> sink){this.scriptEventSink=sink==null?(event,data)->{}:sink;}
     public void syncPlayerState(UUID id){PlayerSession p=players.get(id);if(p!=null)playerStateSink.accept(p);}
     public synchronized boolean setHealth(UUID id,double health){PlayerSession p=players.get(id);if(p==null||!Double.isFinite(health))return false;p.health=Math.max(0,Math.min(p.maxHealth,health));playerStateSink.accept(p);return true;}
     public synchronized boolean setFood(UUID id,double food){PlayerSession p=players.get(id);if(p==null||!Double.isFinite(food))return false;p.food=Math.max(0,Math.min(20,food));playerStateSink.accept(p);return true;}
@@ -263,5 +265,5 @@ public final class GameplayRuntime {
     }
     private void syncInventory(PlayerSession p){for(int i=0;i<p.inventory.length;i++)p.inventoryNetIds[i]=p.inventory[i]==null?0:nextStackNetworkId++;world.broadcastInventory(p.id,p.inventory(),p.inventoryNetIds.clone());world.broadcastHeldItem(p.id,p.selectedHotbarSlot,p.inventory[p.selectedHotbarSlot],p.inventoryNetIds[p.selectedHotbarSlot]);}
     public synchronized void syncInventory(UUID playerId){PlayerSession p=players.get(playerId);if(p!=null)syncInventory(p);}
-    private void emit(String event,Map<String,Object> data){events.dispatch(event,data);phpEvents.accept(event,Map.copyOf(data));}
+    private void emit(String event,Map<String,Object> data){Map<String,Object> immutable=Map.copyOf(data);events.dispatch(event,data);phpEvents.accept(event,immutable);scriptEventSink.accept(event,immutable);}
 }
