@@ -701,6 +701,41 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return array;
     }
 
+    private boolean entityMatchesQuery(Entity entity,Scriptable options) {
+        String type=stringOption(options,"type"),name=stringOption(options,"name");
+        if(!type.isEmpty()&&!type.equals(entity.typeId()))return false;
+        String entityName=entity.player()?host.players().stream().filter(player->player.id().equals(entity.id())).map(Player::name).findFirst().orElse("Player"):entity.typeId();
+        if(!name.isEmpty()&&!name.equals(entityName))return false;
+        Set<String> values=new HashSet<>();
+        readStringSet(options,"excludeNames",values);if(values.contains(entityName))return false;
+        values.clear();readStringSet(options,"excludeTypes",values);if(values.contains(entity.typeId()))return false;
+        values.clear();readStringSet(options,"namespaces",values);
+        int separator=entity.typeId().indexOf(':');String namespace=separator<0?"minecraft":entity.typeId().substring(0,separator);
+        if(!values.isEmpty()&&!values.contains(namespace))return false;
+        values.clear();readStringSet(options,"excludeNamespaces",values);if(values.contains(namespace))return false;
+        values.clear();readStringSet(options,"families",values);if(!entity.families().containsAll(values))return false;
+        values.clear();readStringSet(options,"excludeFamilies",values);if(!Collections.disjoint(values,entity.families()))return false;
+        values.clear();readStringSet(options,"tags",values);if(!entity.tags().containsAll(values))return false;
+        values.clear();readStringSet(options,"excludeTags",values);if(!Collections.disjoint(values,entity.tags()))return false;
+        Object propertyValue=ScriptableObject.getProperty(options,"propertyOptions");
+        if(propertyValue instanceof Scriptable propertyOptions&&!matchesPropertyOptions(entity,propertyOptions))return false;
+        Object locationValue=ScriptableObject.getProperty(options,"location");
+        Scriptable origin=locationValue instanceof Scriptable value?value:vector(entity.x(),entity.y(),entity.z());
+        double dx=entity.x()-coord(origin,"x"),dy=entity.y()-coord(origin,"y"),dz=entity.z()-coord(origin,"z");
+        double distance=Math.sqrt(dx*dx+dy*dy+dz*dz);
+        double minDistance=numberOption(options,"minDistance",0),maxDistance=numberOption(options,"maxDistance",Double.POSITIVE_INFINITY);
+        if(distance<minDistance||distance>maxDistance)return false;
+        Object volumeValue=ScriptableObject.getProperty(options,"volume");
+        if(volumeValue instanceof Scriptable volume){
+            double vx=coord(volume,"x"),vy=coord(volume,"y"),vz=coord(volume,"z");
+            if(vx<0||vy<0||vz<0)throw new IllegalArgumentException("Entity query volume cannot be negative");
+            if(entity.x()<coord(origin,"x")||entity.x()>=coord(origin,"x")+vx
+                    ||entity.y()<coord(origin,"y")||entity.y()>=coord(origin,"y")+vy
+                    ||entity.z()<coord(origin,"z")||entity.z()>=coord(origin,"z")+vz)return false;
+        }
+        return true;
+    }
+
     private boolean matchesPropertyOptions(Entity entity,Scriptable options) {
         for(Object key:options.getIds()){
             Object raw=key instanceof Number n?ScriptableObject.getProperty(options,n.intValue()):ScriptableObject.getProperty(options,String.valueOf(key));
@@ -872,20 +907,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }));
         put(wrapped,"matches",function(args -> {
             if(args.length==0||!(args[0] instanceof Scriptable supplied))throw new IllegalArgumentException("matches requires EntityQueryOptions");
-            Scriptable options=object();
-            for(Object key:supplied.getIds()){
-                Object value=key instanceof Number n?ScriptableObject.getProperty(supplied,n.intValue()):ScriptableObject.getProperty(supplied,String.valueOf(key));
-                put(options,String.valueOf(key),value);
-            }
-            Object location=ScriptableObject.getProperty(options,"location");
-            if(location==Scriptable.NOT_FOUND||location==null)put(options,"location",vector(entity.x(),entity.y(),entity.z()));
-            Scriptable matches=queryEntities("minecraft:overworld",options);
-            int count=(int)Context.toNumber(ScriptableObject.getProperty(matches,"length"));
-            for(int i=0;i<count;i++){
-                Object candidate=ScriptableObject.getProperty(matches,i);
-                if(candidate instanceof Scriptable value&&entity.id().equals(Context.toString(ScriptableObject.getProperty(value,"id"))))return true;
-            }
-            return false;
+            return entityMatchesQuery(entity,supplied);
         }));
         put(wrapped,"getDynamicPropertyTotalByteCount",function(args -> {
             int total=0;
