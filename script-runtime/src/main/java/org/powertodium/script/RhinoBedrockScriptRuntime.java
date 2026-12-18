@@ -643,6 +643,14 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(block,"permutation",blockPermutation(data.typeId()));
         put(block,"setType",function(args -> {if(args.length==0)throw new IllegalArgumentException("setType requires a block type");return host.setBlockAt(dimension,x,y,z,Context.toString(args[0]));}));
         put(block,"setPermutation",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable perm))throw new IllegalArgumentException("setPermutation requires a permutation");Object type=ScriptableObject.getProperty(perm,"type");Object id=type instanceof Scriptable s?ScriptableObject.getProperty(s,"id"):Scriptable.NOT_FOUND;if(id==Scriptable.NOT_FOUND)throw new IllegalArgumentException("Invalid permutation");return host.setBlockAt(dimension,x,y,z,Context.toString(id));}));
+        put(block,"matches",function(args -> {
+            if(args.length==0)return false;
+            String expected=Context.toString(args[0]);
+            if(!expected.contains(":"))expected="minecraft:"+expected;
+            if(!data.typeId().equals(expected))return false;
+            if(args.length>1&&args[1] instanceof Scriptable states&&states.getIds().length>0)return false;
+            return true;
+        }));
         put(block,"getComponent",function(args -> null));
         put(block,"getTags",function(args -> Context.getCurrentContext().newArray(scope,0)));
         return block;
