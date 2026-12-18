@@ -851,8 +851,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             Object location=ScriptableObject.getProperty(options,"location");
             if(location==Scriptable.NOT_FOUND||location==null)put(options,"location",vector(entity.x(),entity.y(),entity.z()));
             Scriptable matches=queryEntities("minecraft:overworld",options);
-            for(Object key:matches.getIds()){
-                Object candidate=key instanceof Number n?ScriptableObject.getProperty(matches,n.intValue()):ScriptableObject.getProperty(matches,String.valueOf(key));
+            int count=(int)Context.toNumber(ScriptableObject.getProperty(matches,"length"));
+            for(int i=0;i<count;i++){
+                Object candidate=ScriptableObject.getProperty(matches,i);
                 if(candidate instanceof Scriptable value&&entity.id().equals(Context.toString(ScriptableObject.getProperty(value,"id"))))return true;
             }
             return false;
