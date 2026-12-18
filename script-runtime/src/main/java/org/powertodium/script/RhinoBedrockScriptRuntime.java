@@ -385,7 +385,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             return json.append("]}").toString();
         }
         if(state.kind==FormKind.MESSAGE)return "{\"type\":\"modal\",\"title\":"+jsonQuote(state.title)+",\"content\":"+jsonQuote(state.body)+",\"button1\":"+jsonQuote(state.button1)+",\"button2\":"+jsonQuote(state.button2)+"}";
-        String json="{\"type\":\"custom_form\",\"title\":"+jsonQuote(state.title)+",\"content\":["+String.join(",",state.controls)+"]";if(state.submitButton!=null)json+=",\"submitButton\":"+jsonQuote(state.submitButton);return json+"}";
+        String customJson="{\"type\":\"custom_form\",\"title\":"+jsonQuote(state.title)+",\"content\":["+String.join(",",state.controls)+"]";if(state.submitButton!=null)customJson+=",\"submitButton\":"+jsonQuote(state.submitButton);return customJson+"}";
     }
     private static String jsonQuote(String value) {
         StringBuilder out=new StringBuilder("\"");
