@@ -507,12 +507,13 @@ final class RhinoBedrockScriptRuntimeTest {
     @Test void exposesBehaviorEntityComponentsAndGroups() throws Exception {
         RhinoBedrockScriptRuntime.Entity entity = new RhinoBedrockScriptRuntime.Entity(
                 "entity-1","minecraft:zombie",4,65,-2,12,20,false,List.of("undead","monster"),List.of("boss"),
-                Map.of("minecraft:movement",Map.of("value",0.25),"minecraft:fire_immune",Map.of()),
+                Map.of("minecraft:movement",Map.of("value",0.25),"minecraft:navigation",Map.of(),"minecraft:fire_immune",Map.of()),
                 Map.of("minecraft:health",20.0),List.of("minecraft:adult","todium:elite"),1.5,0.8,2.1,Map.of("todium:level",5));
         Map<String,Object> entityProperties=new java.util.LinkedHashMap<>(entity.properties());
         Map<String,Object> dynamicProperties=new java.util.LinkedHashMap<>();
         double[] currentHealth={12};
         double[] movementValue={0.25};
+        boolean[] navigating={false};
         RhinoBedrockScriptRuntime runtime = new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host() {
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players() { return List.of(); }
             @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension) { return List.of(entity); }
@@ -520,6 +521,9 @@ final class RhinoBedrockScriptRuntimeTest {
             @Override public Double entityHealth(String id){return currentHealth[0];}
             @Override public Object entityComponentValue(String id,String component,String property){return component.equals("minecraft:movement")?movementValue[0]:null;}
             @Override public boolean setEntityComponentValue(String id,String component,String property,Object value){if(!component.equals("minecraft:movement"))return false;movementValue[0]=((Number)value).doubleValue();return true;}
+            @Override public boolean navigateEntityTo(String id,int x,int y,int z,int maxDistance){navigating[0]=true;return x==8&&y==65&&z==-2&&maxDistance==16;}
+            @Override public boolean stopEntityNavigation(String id){navigating[0]=false;return true;}
+            @Override public boolean entityIsNavigating(String id){return navigating[0];}
             @Override public boolean setEntityHealth(String id,double value){if(value<0||value>20)return false;currentHealth[0]=value;return true;}
             @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z) {
                 return x==4&&y==64&&z==-2?new RhinoBedrockScriptRuntime.Block("minecraft:stone",1,true,false)
@@ -551,6 +555,9 @@ final class RhinoBedrockScriptRuntimeTest {
                 const families = zombie.getComponent("minecraft:type_family").getTypeFamilies();
                 if (movement.value !== 0.25) throw new Error("Movement component data missing");
                 if(movement.currentValue!==0.25||!movement.setCurrentValue(0.5)||movement.currentValue!==0.5)throw new Error("Mutable movement component failed");
+                const navigation=zombie.getComponent("minecraft:navigation");
+                if(!navigation.isNavigable||navigation.isPathing||!navigation.navigateTo({x:8,y:65,z:-2},{maxDistance:16})||!navigation.isPathing)throw new Error("Entity navigation start failed");
+                if(!navigation.stop()||navigation.isPathing)throw new Error("Entity navigation stop failed");
                 if (box.width !== 0.8 || box.height !== 2.1) throw new Error("Collision box component data missing");
                 if (!families.includes("undead") || !zombie.hasComponent("fire_immune")) throw new Error("Entity component registry failed");
                 if (zombie.getComponentGroups().length !== 2 || zombie.getComponentGroups()[1] !== "todium:elite") throw new Error("Component groups missing");
