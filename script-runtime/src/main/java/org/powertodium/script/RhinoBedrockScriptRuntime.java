@@ -178,6 +178,120 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         context = null;
     }
 
+    private Scriptable createFormBuilder(FormKind kind) {
+        FormBuilder state=new FormBuilder(kind);Scriptable builder=object();formBuilders.put(builder,state);
+        put(builder,"title",function(args -> {state.title=args.length==0?"":Context.toString(args[0]);return builder;}));
+        if(kind==FormKind.ACTION||kind==FormKind.MESSAGE)put(builder,"body",function(args -> {state.body=args.length==0?"":Context.toString(args[0]);return builder;}));
+        if(kind==FormKind.ACTION)put(builder,"button",function(args -> {
+            if(args.length==0)throw new IllegalArgumentException("button requires text");
+            state.buttons.add(Context.toString(args[0]));return builder;
+        }));
+        if(kind==FormKind.MESSAGE){
+            put(builder,"button1",function(args -> {state.button1=args.length==0?"":Context.toString(args[0]);return builder;}));
+            put(builder,"button2",function(args -> {state.button2=args.length==0?"":Context.toString(args[0]);return builder;}));
+        }
+        if(kind==FormKind.CUSTOM){
+            put(builder,"label",function(args -> {state.controls.add("{\"type\":\"label\",\"text\":"+jsonQuote(args.length==0?"":Context.toString(args[0]))+"}");return builder;}));
+            put(builder,"header",function(args -> {state.controls.add("{\"type\":\"header\",\"text\":"+jsonQuote(args.length==0?"":Context.toString(args[0]))+"}");return builder;}));
+            put(builder,"divider",function(args -> {state.controls.add("{\"type\":\"divider\"}");return builder;}));
+            put(builder,"textField",function(args -> {
+                String label=args.length>0?Context.toString(args[0]):"",placeholder=args.length>1?Context.toString(args[1]):"",value=args.length>2?Context.toString(args[2]):"";
+                state.controls.add("{\"type\":\"input\",\"text\":"+jsonQuote(label)+",\"placeholder\":"+jsonQuote(placeholder)+",\"default\":"+jsonQuote(value)+"}");return builder;
+            }));
+            put(builder,"toggle",function(args -> {
+                String label=args.length>0?Context.toString(args[0]):"";boolean value=args.length>1&&Context.toBoolean(args[1]);
+                state.controls.add("{\"type\":\"toggle\",\"text\":"+jsonQuote(label)+",\"default\":"+value+"}");return builder;
+            }));
+            put(builder,"dropdown",function(args -> {
+                if(args.length<2||!(args[1] instanceof Scriptable choices))throw new IllegalArgumentException("dropdown requires a label and options");
+                String label=Context.toString(args[0]);int selected=args.length>2?(int)Context.toNumber(args[2]):0;
+                List<String> options=new ArrayList<>();for(Object key:choices.getIds()){Object value=key instanceof Number n?ScriptableObject.getProperty(choices,n.intValue()):ScriptableObject.getProperty(choices,String.valueOf(key));options.add(Context.toString(value));}
+                state.controls.add("{\"type\":\"dropdown\",\"text\":"+jsonQuote(label)+",\"options\":"+jsonStringArray(options)+",\"default\":"+selected+"}");return builder;
+            }));
+            put(builder,"slider",function(args -> {
+                if(args.length<3)throw new IllegalArgumentException("slider requires label, min and max");
+                String label=Context.toString(args[0]);double min=Context.toNumber(args[1]),max=Context.toNumber(args[2]);
+                double step=args.length>3?Context.toNumber(args[3]):1,selected=args.length>4?Context.toNumber(args[4]):min;
+                state.controls.add("{\"type\":\"slider\",\"text\":"+jsonQuote(label)+",\"min\":"+min+",\"max\":"+max+",\"step\":"+step+",\"default\":"+selected+"}");return builder;
+            }));
+            put(builder,"stepSlider",function(args -> {
+                if(args.length<2||!(args[1] instanceof Scriptable choices))throw new IllegalArgumentException("stepSlider requires a label and steps");
+                String label=Context.toString(args[0]);int selected=args.length>2?(int)Context.toNumber(args[2]):0;
+                List<String> options=new ArrayList<>();for(Object key:choices.getIds()){Object value=key instanceof Number n?ScriptableObject.getProperty(choices,n.intValue()):ScriptableObject.getProperty(choices,String.valueOf(key));options.add(Context.toString(value));}
+                state.controls.add("{\"type\":\"step_slider\",\"text\":"+jsonQuote(label)+",\"steps\":"+jsonStringArray(options)+",\"default\":"+selected+"}");return builder;
+            }));
+        }
+        put(builder,"show",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable player))throw new IllegalArgumentException("show requires a Player");
+            Object playerId=ScriptableObject.getProperty(player,"id");if(playerId==Scriptable.NOT_FOUND)throw new IllegalArgumentException("show requires a valid Player");
+            String id=Context.toString(playerId);int formId=nextFormId.getAndIncrement();
+            Function promiseConstructor=(Function)ScriptableObject.getProperty(scope,"Promise");
+            if(promiseConstructor==null)throw new IllegalStateException("Rhino Promise support is unavailable for server-ui");
+            final Function[] callbacks=new Function[2];
+            BaseFunction executor=new BaseFunction(){
+                @Override public Object call(Context cx,Scriptable callScope,Scriptable thisObj,Object[] promiseArgs){
+                    if(promiseArgs.length>0&&promiseArgs[0] instanceof Function resolve)callbacks[0]=resolve;
+                    if(promiseArgs.length>1&&promiseArgs[1] instanceof Function reject)callbacks[1]=reject;
+                    return Undefined.instance;
+                }
+            };
+            Scriptable promise=promiseConstructor.construct(Context.getCurrentContext(),scope,new Object[]{executor});
+            if(callbacks[0]==null||callbacks[1]==null)throw new IllegalStateException("Promise executor did not initialize");
+            String key=id+":"+formId;pendingForms.put(key,new PendingForm(callbacks[0],callbacks[1],state.kind));
+            if(!host.openForm(id,formId,buildFormJson(state))){
+                pendingForms.remove(key);
+                callbacks[1].call(Context.getCurrentContext(),scope,scope,new Object[]{new IllegalStateException("Could not open Bedrock form")});
+            }
+            return promise;
+        }));
+        return builder;
+    }
+    private void installServerUiModule() {
+        put(scope,"ActionFormData",function(args -> createFormBuilder(FormKind.ACTION)));
+        put(scope,"MessageFormData",function(args -> createFormBuilder(FormKind.MESSAGE)));
+        put(scope,"ModalFormData",function(args -> createFormBuilder(FormKind.CUSTOM)));
+    }
+    private String buildFormJson(FormBuilder state) {
+        StringBuilder json=new StringBuilder();
+        if(state.kind==FormKind.ACTION){
+            json.append("{\"type\":\"form\",\"title\":").append(jsonQuote(state.title)).append(",\"content\":").append(jsonQuote(state.body)).append(",\"buttons\":[");
+            for(int i=0;i<state.buttons.size();i++){if(i>0)json.append(',');json.append("{\"text\":").append(jsonQuote(state.buttons.get(i))).append('}');}
+            return json.append("]}").toString();
+        }
+        if(state.kind==FormKind.MESSAGE)return "{\"type\":\"modal\",\"title\":"+jsonQuote(state.title)+",\"content\":"+jsonQuote(state.body)+",\"button1\":"+jsonQuote(state.button1)+",\"button2\":"+jsonQuote(state.button2)+"}";
+        return "{\"type\":\"custom_form\",\"title\":"+jsonQuote(state.title)+",\"content\":["+String.join(",",state.controls)+"]}";
+    }
+    private static String jsonQuote(String value) {
+        StringBuilder out=new StringBuilder("\"");
+        for(int i=0;i<value.length();i++){
+            char c=value.charAt(i);
+            switch(c){case '"'->out.append("\\\"");case '\\'->out.append("\\\\");case '\n'->out.append("\\n");case '\r'->out.append("\\r");case '\t'->out.append("\\t");default->{if(c<0x20)out.append(String.format("\\u%04x",(int)c));else out.append(c);}}
+        }
+        return out.append('"').toString();
+    }
+    private static String jsonStringArray(List<String> values) {
+        List<String> quoted=new ArrayList<>();for(String value:values)quoted.add(jsonQuote(value));return "["+String.join(",",quoted)+"]";
+    }
+    public void handleFormResponse(String playerId,int formId,String responseJson) {
+        PendingForm pending=pendingForms.remove(playerId+":"+formId);if(pending==null)return;
+        Context cx=Context.enter();
+        try{
+            Scriptable response=object();boolean cancelled=responseJson==null||responseJson.equals("null");
+            put(response,"canceled",cancelled);
+            if(cancelled){put(response,"selection",Undefined.instance);put(response,"formValues",Undefined.instance);}
+            else{
+                Object jsonObject=ScriptableObject.getProperty(scope,"JSON");
+                Function parse=(Function)ScriptableObject.getProperty((Scriptable)jsonObject,"parse");
+                Object parsed=parse.call(cx,scope,(Scriptable)jsonObject,new Object[]{responseJson});
+                if(pending.kind()==FormKind.CUSTOM)put(response,"formValues",parsed);
+                else put(response,"selection",parsed);
+            }
+            pending.resolve().call(cx,scope,scope,new Object[]{response});
+        }catch(Exception error){
+            pending.reject().call(cx,scope,scope,new Object[]{error});
+        }finally{Context.exit();}
+    }
+
     private void installValueTypes() {
         Scriptable vector3=object();
         put(vector3,"create",function(args -> {
