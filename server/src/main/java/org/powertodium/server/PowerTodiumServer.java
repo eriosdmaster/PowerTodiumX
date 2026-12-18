@@ -252,6 +252,14 @@ public final class PowerTodiumServer {
                             var actor=entityRuntime.spawn(typeId,x,y,z,entityWorld);
                             return toScriptEntity(actor);
                         }
+                        @Override public Double entityHealth(String id) {
+                            try{var actor=entityRuntime.entity(java.util.UUID.fromString(id));return actor==null?null:actor.health();}
+                            catch(IllegalArgumentException ignored){return null;}
+                        }
+                        @Override public boolean setEntityHealth(String id,double value) {
+                            try{return entityRuntime.setHealth(java.util.UUID.fromString(id),value,entityWorld);}
+                            catch(IllegalArgumentException ignored){return false;}
+                        }
                         @Override public boolean damageEntity(String id,double amount,String cause) {
                             try {
                                 var uuid=java.util.UUID.fromString(id);
