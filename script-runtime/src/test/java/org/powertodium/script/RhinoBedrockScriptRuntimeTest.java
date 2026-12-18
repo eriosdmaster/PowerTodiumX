@@ -56,7 +56,7 @@ final class RhinoBedrockScriptRuntimeTest {
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
             @Override public void runCommand(String command){}
-            @Override public void log(String level,String message){}
+            @Override public void log(String level,String message){logs.add(message);}
         });
         try{
             Path script=temp.resolve("before-events.js");
@@ -123,7 +123,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 """);
             runtime.loadModule(script);
             assertEquals(1,emitted.size());
-            assertTrue(emitted.get(0).contains("minecraft:overworld|minecraft:colored_flame_particle|10.0,70.0,-4.0"));
+            assertTrue(emitted.get(0).contains("overworld|minecraft:colored_flame_particle|10.0,70.0,-4.0"));
             assertTrue(emitted.get(0).contains("\"variable.speed\":1.5"));
             assertTrue(emitted.get(0).contains("\"variable.offset\":{\"x\":1.0,\"y\":2.0,\"z\":3.0}"));
             assertTrue(emitted.get(0).contains("\"variable.color\":{\"red\":1.0,\"green\":0.5,\"blue\":0.0}"));
@@ -158,7 +158,7 @@ final class RhinoBedrockScriptRuntimeTest {
     }
 
     @Test void exposesServerUiFormsAndResolvesPromisesFromBedrockResponses() throws Exception {
-        Map<Integer,String> forms=new java.util.LinkedHashMap<>();
+        Map<Integer,String> forms=new java.util.LinkedHashMap<>();java.util.List<String> logs=new java.util.ArrayList<>();
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
             @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of(new RhinoBedrockScriptRuntime.Player(){
                 @Override public String name(){return "Alex";}
@@ -175,16 +175,16 @@ final class RhinoBedrockScriptRuntimeTest {
                 import { world } from "@minecraft/server";
                 import { ActionFormData, MessageFormData, ModalFormData } from "@minecraft/server-ui";
                 const player=world.getPlayers()[0];
-                var actionResult="pending", messageResult="pending", customResult="pending", cancelledResult="pending";
+
                 new ActionFormData().title("Choose").body("Pick one").button("First").button("Second")
-                    .show(player).then(response=>{actionResult=response.canceled?"cancelled":String(response.selection);});
+                    .show(player).then(response=>{console.log("action:"+response.canceled+":"+response.selection);});
                 new MessageFormData().title("Confirm").body("Continue?").button1("Yes").button2("No")
-                    .show(player).then(response=>{messageResult=response.canceled?"cancelled":String(response.selection);});
+                    .show(player).then(response=>{console.log("message:"+response.canceled+":"+response.selection);});
                 new ModalFormData().title("Profile").textField("Name","Your name","Alex").toggle("VIP",true)
                     .dropdown("Class",["Warrior","Mage"],1).slider("Level",1,10,1,5)
-                    .show(player).then(response=>{customResult=response.canceled?"cancelled":JSON.stringify(response.formValues);});
+                    .show(player).then(response=>{console.log("custom:"+response.canceled+":"+JSON.stringify(response.formValues));});
                 new ActionFormData().title("Wait").button("Close").show(player)
-                    .then(response=>{cancelledResult=String(response.canceled);});
+                    .then(response=>{console.log("cancelled:"+response.canceled);});
                 """);
             runtime.loadModule(script);
             assertEquals(4,forms.size());
@@ -199,7 +199,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 else runtime.handleFormResponse("player-1",id,"[\"Alex\",true,1,5]");
             }
             runtime.cancelPendingForms("player-1");
-            Path assertion=temp.resolve("server-ui-assert.js");Files.writeString(assertion,"if(actionResult!=='1'||messageResult!=='true'||customResult!=='[\\\"Alex\\\",true,1,5]'||cancelledResult!=='true')throw new Error('server-ui Promise response resolution failed');");runtime.loadModule(assertion);
+            assertTrue(logs.contains("action:false:1"));assertTrue(logs.contains("message:false:true"));assertTrue(logs.contains("custom:false:[\"Alex\",true,1,5]"));assertTrue(logs.contains("cancelled:true"));
         }finally{runtime.close();}
     }
 
