@@ -76,6 +76,30 @@ final class RhinoBedrockScriptRuntimeTest {
         }finally{runtime.close();}
     }
 
+    @Test void playsAndStopsDimensionSounds() throws Exception {
+        java.util.List<String> sounds=new java.util.ArrayList<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public boolean playSound(String dimension,String sound,double x,double y,double z,double volume,double pitch){sounds.add("play:"+sound+":"+volume+":"+pitch);return true;}
+            @Override public void stopSound(String sound){sounds.add("stop:"+sound);}
+            @Override public void stopAllSounds(){sounds.add("stop-all");}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("sounds.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const dimension=world.getDimension("overworld");
+                dimension.playSound("random.pop",{x:1,y:65,z:2},{volume:0.5,pitch:1.2});
+                dimension.stopSound("random.pop");
+                dimension.stopAllSounds();
+                """);
+            runtime.loadModule(script);
+            assertEquals(List.of("play:random.pop:0.5:1.2","stop:random.pop","stop-all"),sounds);
+        }finally{runtime.close();}
+    }
+
     @Test void spawnsParticlesWithTypedMolangVariableMaps() throws Exception {
         java.util.List<String> emitted=new java.util.ArrayList<>();
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
