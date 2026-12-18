@@ -284,6 +284,7 @@ final class RhinoBedrockScriptRuntimeTest {
                     propertyOptions: [{ propertyId: "todium:level", value: { equals: 5 }, exclude: true }]
                 });
                 if (excluded.length !== 0) throw new Error("Entity property exclusion failed");
+                if (world.getDimension("overworld").getEntities({ excludeNamespaces: ["minecraft"] }).length !== 0) throw new Error("Entity excluded namespace filter failed");
                 if (zombie.getProperty("todium:level") !== 5) throw new Error("Entity property read failed");
                 if (!zombie.setProperty("todium:level", 8) || zombie.getProperty("todium:level") !== 8) throw new Error("Entity property write failed");
                 if (zombie.resetProperty("todium:level") !== 5 || zombie.getProperty("todium:level") !== 5) throw new Error("Entity property reset failed");
