@@ -371,8 +371,14 @@ public final class PowerTodiumServer {
                         @Override public boolean addScoreboardObjective(String id,String displayName) { return world.addScoreboardObjective(id,displayName); }
                         @Override public boolean removeScoreboardObjective(String id) { return world.removeScoreboardObjective(id); }
                         @Override public boolean registerScoreboardParticipant(String id,String displayName) { return world.registerScoreboardParticipant(id,displayName); }
-                        @Override public String scoreboardParticipantName(String id) { return world.scoreboardParticipantName(id); }
-                        @Override public java.util.Set<String> scoreboardParticipantIds() { return world.scoreboardParticipantIds(); }
+                        @Override public String scoreboardParticipantName(String id) {
+                            String stored=world.scoreboardParticipantName(id);if(stored!=null)return stored;
+                            try{var player=gameplay.player(java.util.UUID.fromString(id));return player==null?null:player.name();}catch(IllegalArgumentException ignored){return null;}
+                        }
+                        @Override public java.util.Set<String> scoreboardParticipantIds() {
+                            gameplay.onlinePlayers().forEach(player->world.registerScoreboardParticipant(player.id().toString(),player.name()));
+                            return world.scoreboardParticipantIds();
+                        }
                         @Override public Integer scoreboardScore(String objectiveId,String participantId) { return world.scoreboardScore(objectiveId,participantId); }
                         @Override public boolean setScoreboardScore(String objectiveId,String participantId,int score) { return world.setScoreboardScore(objectiveId,participantId,score); }
                         @Override public boolean removeScoreboardParticipant(String objectiveId,String participantId) { return world.removeScoreboardParticipant(objectiveId,participantId); }
