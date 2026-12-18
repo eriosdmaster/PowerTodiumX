@@ -119,8 +119,11 @@ final class RhinoBedrockScriptRuntimeTest {
             runtime.loadModule(script);
             assertEquals(List.of("minecraft:overworld|10.0,70.0,-4.0|7"),spawned);
             Path invalid=temp.resolve("spawn-xp-invalid.js");
-            Files.writeString(invalid,"import { world } from '@minecraft/server'; world.getDimension('overworld').spawnXp({x:0,y:0,z:0},0);");
-            assertThrows(IllegalArgumentException.class,()->runtime.loadModule(invalid));
+            Files.writeString(invalid,"""
+                import { world } from "@minecraft/server";
+                world.getDimension("overworld").spawnXp({x:0,y:0,z:0},0);
+                """);
+            assertThrows(org.mozilla.javascript.EvaluatorException.class,()->runtime.loadModule(invalid));
         }finally{runtime.close();}
     }
 
