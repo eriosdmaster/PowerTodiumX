@@ -130,6 +130,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private static final class FormBuilder {
         final FormKind kind;String title="",body="",button1="Yes",button2="No";
         final List<String> buttons=new ArrayList<>();
+        final List<String> actionContent=new ArrayList<>();
         final List<String> controls=new ArrayList<>();String submitButton;
         FormBuilder(FormKind kind){this.kind=kind;}
     }
@@ -200,6 +201,11 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         FormBuilder state=new FormBuilder(kind);Scriptable builder=object();formBuilders.put(builder,state);
         put(builder,"title",function(args -> {state.title=args.length==0?"":Context.toString(args[0]);return builder;}));
         if(kind==FormKind.ACTION||kind==FormKind.MESSAGE)put(builder,"body",function(args -> {state.body=args.length==0?"":Context.toString(args[0]);return builder;}));
+        if(kind==FormKind.ACTION){
+            put(builder,"header",function(args -> {state.actionContent.add("§l"+(args.length==0?"":Context.toString(args[0]))+"§r");return builder;}));
+            put(builder,"label",function(args -> {state.actionContent.add(args.length==0?"":Context.toString(args[0]));return builder;}));
+            put(builder,"divider",function(args -> {state.actionContent.add("§7────────────────────§r");return builder;}));
+        }
         if(kind==FormKind.ACTION)put(builder,"button",function(args -> {
             if(args.length==0)throw new IllegalArgumentException("button requires text");
             StringBuilder button=new StringBuilder("{\"text\":").append(jsonQuote(Context.toString(args[0])));
@@ -380,7 +386,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private String buildFormJson(FormBuilder state) {
         StringBuilder json=new StringBuilder();
         if(state.kind==FormKind.ACTION){
-            json.append("{\"type\":\"form\",\"title\":").append(jsonQuote(state.title)).append(",\"content\":").append(jsonQuote(state.body)).append(",\"buttons\":[");
+            String content=state.body;if(!state.actionContent.isEmpty())content+=(content.isBlank()?"":"\n")+String.join("\n",state.actionContent);json.append("{\"type\":\"form\",\"title\":").append(jsonQuote(state.title)).append(",\"content\":").append(jsonQuote(content)).append(",\"buttons\":[");
             for(int i=0;i<state.buttons.size();i++){if(i>0)json.append(',');json.append(state.buttons.get(i));}
             return json.append("]}").toString();
         }
