@@ -265,6 +265,17 @@ final class RhinoBedrockScriptRuntimeTest {
                 if (aabb.center.x !== 4 || aabb.center.y !== 66.05 || aabb.extent.x !== 0.4 || aabb.extent.y !== 1.05) throw new Error("Entity AABB geometry failed");
                 if (!zombie.matches({ type: "minecraft:zombie", families: ["undead"], maxDistance: 1 })) throw new Error("Entity query matching failed");
                 if (zombie.matches({ type: "minecraft:skeleton" })) throw new Error("Entity query matching false positive");
+                const filtered = world.getDimension("overworld").getEntities({
+                    location: { x: 3, y: 64, z: -3 },
+                    volume: { x: 2, y: 2, z: 2 },
+                    namespaces: ["minecraft"],
+                    propertyOptions: [{ propertyId: "todium:level", value: { equals: 5 } }]
+                });
+                if (filtered.length !== 1 || filtered[0].id !== "entity-1") throw new Error("Entity volume/property query failed");
+                const excluded = world.getDimension("overworld").getEntities({
+                    propertyOptions: [{ propertyId: "todium:level", value: { equals: 5 }, exclude: true }]
+                });
+                if (excluded.length !== 0) throw new Error("Entity property exclusion failed");
                 if (zombie.getProperty("todium:level") !== 5) throw new Error("Entity property read failed");
                 if (!zombie.setProperty("todium:level", 8) || zombie.getProperty("todium:level") !== 8) throw new Error("Entity property write failed");
                 if (zombie.resetProperty("todium:level") !== 5 || zombie.getProperty("todium:level") !== 5) throw new Error("Entity property reset failed");
