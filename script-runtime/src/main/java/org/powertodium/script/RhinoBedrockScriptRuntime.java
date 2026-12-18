@@ -1309,7 +1309,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(!component.contains(":"))component="minecraft:"+component;
             if(component.equals("minecraft:health")){
                 Scriptable health=object();Double current=host.entityHealth(entity.id());
-                put(health,"currentValue",current==null?entity.health():current);put(health,"effectiveMax",entity.maxHealth());put(health,"defaultValue",entity.maxHealth());
+                ((ScriptableObject)health).defineProperty("currentValue",()->{Double value=host.entityHealth(entity.id());return value==null?entity.health():value;},null,ScriptableObject.EMPTY);put(health,"effectiveMax",entity.maxHealth());put(health,"defaultValue",entity.maxHealth());
                 put(health,"setCurrentValue",function(values -> {
                     if(values.length==0)return false;double target=Context.toNumber(values[0]);
                     if(entity.player()){
