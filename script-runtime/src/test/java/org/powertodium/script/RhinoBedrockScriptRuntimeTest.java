@@ -40,6 +40,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 const dimension = world.getDimension("overworld");
                 const block = dimension.getBlock({x: 4, y: 65, z: -2});
                 if (block.typeId !== "minecraft:stone" || !block.isSolid) throw new Error("Block read failed");
+                if (!block.matches("stone") || block.matches("minecraft:dirt")) throw new Error("Block.matches failed");
                 if (!block.setType("minecraft:gold_block")) throw new Error("Block write failed");
                 system.runTimeout(() => console.log("tick"), 1);
                 """);
