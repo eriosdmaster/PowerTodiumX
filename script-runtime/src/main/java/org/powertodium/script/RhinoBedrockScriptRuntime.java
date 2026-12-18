@@ -52,6 +52,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default void clearWorldDynamicProperties(){}
         default boolean openForm(String playerId,int formId,String json){return false;}
         default boolean spawnParticle(String dimension,String effectName,double x,double y,double z,String molangJson){return false;}
+        default boolean playSound(String dimension,String soundId,double x,double y,double z,double volume,double pitch){return false;}
+        default void stopSound(String soundId){}
+        default void stopAllSounds(){}
         default WorldClockSnapshot worldClockState(String name){return null;}
         default boolean saveWorldClockState(String name,long time,boolean paused){return false;}
         default void retainWorldClockStates(Set<String> names){}
@@ -939,6 +942,17 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 throw new IllegalStateException("Could not spawn particle "+effect+" in "+dimensionId);
             return Undefined.instance;
         }));
+        put(result,"playSound",function(args -> {
+            if(args.length<2)throw new IllegalArgumentException("playSound requires a sound identifier and location");
+            String sound=Context.toString(args[0]);Scriptable location=requireVector(args,1);
+            Scriptable options=args.length>2&&args[2] instanceof Scriptable value?value:null;
+            double volume=options==null?1:numberOption(options,"volume",1),pitch=options==null?1:numberOption(options,"pitch",1);
+            if(!host.playSound(dimensionId,sound,coord(location,"x"),coord(location,"y"),coord(location,"z"),volume,pitch))
+                throw new IllegalStateException("Could not play sound "+sound+" in "+dimensionId);
+            return Undefined.instance;
+        }));
+        put(result,"stopSound",function(args -> {if(args.length==0)throw new IllegalArgumentException("stopSound requires a sound identifier");host.stopSound(Context.toString(args[0]));return Undefined.instance;}));
+        put(result,"stopAllSounds",function(args -> {host.stopAllSounds();return Undefined.instance;}));
         put(result, "getBlockFromRay", function(args -> {
             if(args.length<2||!(args[0] instanceof Scriptable origin)||!(args[1] instanceof Scriptable direction))throw new IllegalArgumentException("getBlockFromRay requires origin and direction vectors");
             return blockRaycast(dimensionId,origin,direction,args.length>2&&args[2] instanceof Scriptable options?options:null);
