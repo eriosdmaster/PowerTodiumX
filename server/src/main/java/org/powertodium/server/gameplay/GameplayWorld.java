@@ -28,6 +28,13 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private final Path file;
     private final Path chunkDirectory;
     private final ChunkLightEngine lightEngine=new ChunkLightEngine();
+    public record ParticleEvent(String dimension,float x,float y,float z,String effectName,String molangJson) {}
+    private volatile java.util.function.Consumer<ParticleEvent> particleSink=event->{};
+    public void setParticleSink(java.util.function.Consumer<ParticleEvent> sink){particleSink=sink==null?event->{}:sink;}
+    public void spawnParticle(String dimension,double x,double y,double z,String effectName,String molangJson){
+        if(dimension==null||effectName==null||effectName.isBlank()||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))throw new IllegalArgumentException("Invalid particle event");
+        particleSink.accept(new ParticleEvent(dimension,(float)x,(float)y,(float)z,effectName,molangJson));
+    }
     private final Map<Long,ChunkLightEngine.LightData> lightCache=new ConcurrentHashMap<>();
     private volatile long seed=DEFAULT_SEED;
     private volatile java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blockUpdateSink=(p,s)->{};
