@@ -438,8 +438,109 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             return Undefined.instance;
         }));
         put(world,"scoreboard",scoreboard());
+        Scriptable displaySlots=object();put(displaySlots,"List","list");put(displaySlots,"Sidebar","sidebar");put(displaySlots,"BelowName","belowname");put(scope,"DisplaySlotId",displaySlots);
+        Scriptable sortOrders=object();put(sortOrders,"Ascending","ascending");put(sortOrders,"Descending","descending");put(scope,"ObjectiveSortOrder",sortOrders);
         put(scope, "world", world);
         put(scope, "Minecraft", object());
+    }
+
+    private String scoreboardParticipantId(Object participant) {
+        if(participant instanceof Scriptable value){
+            Object id=ScriptableObject.getProperty(value,"id");
+            if(id!=Scriptable.NOT_FOUND)return Context.toString(id);
+        }
+        return Context.toString(participant);
+    }
+    private Scriptable scoreboardIdentity(String id,String displayName) {
+        host.registerScoreboardParticipant(id,displayName);
+        Scriptable identity=object();
+        put(identity,"id",id);put(identity,"displayName",displayName);put(identity,"type","Entity");put(identity,"isValid",true);
+        put(identity,"getEntity",function(args -> entityById(id)));
+        return identity;
+    }
+    private Scriptable scoreboardObjective(String id) {
+        ScoreboardObjectiveSnapshot snapshot=host.scoreboardObjective(id);
+        if(snapshot==null)return null;
+        Scriptable objective=object();
+        put(objective,"id",snapshot.id());put(objective,"displayName",snapshot.displayName());put(objective,"isValid",true);
+        put(objective,"getScore",function(args -> args.length==0?Undefined.instance:Optional.ofNullable(host.scoreboardScore(id,scoreboardParticipantId(args[0]))).orElse(Undefined.instance)));
+        put(objective,"setScore",function(args -> {
+            if(args.length<2)throw new IllegalArgumentException("setScore requires a participant and score");
+            String participant=scoreboardParticipantId(args[0]);host.registerScoreboardParticipant(participant,participant);
+            int score=(int)Context.toNumber(args[1]);
+            if(!host.setScoreboardScore(id,participant,score))throw new IllegalStateException("Could not set scoreboard score for "+participant);
+            return score;
+        }));
+        put(objective,"addScore",function(args -> {
+            if(args.length<2)throw new IllegalArgumentException("addScore requires a participant and score");
+            String participant=scoreboardParticipantId(args[0]);host.registerScoreboardParticipant(participant,participant);
+            int next=Optional.ofNullable(host.scoreboardScore(id,participant)).orElse(0)+(int)Context.toNumber(args[1]);
+            if(!host.setScoreboardScore(id,participant,next))throw new IllegalStateException("Could not update scoreboard score for "+participant);
+            return next;
+        }));
+        put(objective,"hasParticipant",function(args -> args.length>0&&host.scoreboardScore(id,scoreboardParticipantId(args[0]))!=null));
+        put(objective,"removeParticipant",function(args -> args.length>0&&host.removeScoreboardParticipant(id,scoreboardParticipantId(args[0]))));
+        put(objective,"getParticipants",function(args -> {
+            Scriptable result=Context.getCurrentContext().newArray(scope,0);int index=0;
+            for(String participant:snapshot.scores().keySet()){
+                String name=host.scoreboardParticipantName(participant);result.put(index++,result,scoreboardIdentity(participant,name==null?participant:name));
+            }
+            return result;
+        }));
+        put(objective,"getScores",function(args -> {
+            Scriptable result=Context.getCurrentContext().newArray(scope,0);int index=0;
+            for(Map.Entry<String,Integer> entry:snapshot.scores().entrySet()){
+                Scriptable score=object();String name=host.scoreboardParticipantName(entry.getKey());
+                put(score,"participant",scoreboardIdentity(entry.getKey(),name==null?entry.getKey():name));put(score,"score",entry.getValue());
+                result.put(index++,result,score);
+            }
+            return result;
+        }));
+        put(objective,"remove",function(args -> host.removeScoreboardObjective(id)));
+        return objective;
+    }
+    private Scriptable scoreboard() {
+        Scriptable scoreboard=object();
+        put(scoreboard,"addObjective",function(args -> {
+            if(args.length==0)throw new IllegalArgumentException("addObjective requires an identifier");
+            String id=Context.toString(args[0]),displayName=args.length>1?Context.toString(args[1]):id;
+            if(!host.addScoreboardObjective(id,displayName))throw new IllegalArgumentException("Scoreboard objective already exists or is invalid: "+id);
+            return scoreboardObjective(id);
+        }));
+        put(scoreboard,"getObjective",function(args -> args.length==0?Undefined.instance:Optional.ofNullable(scoreboardObjective(Context.toString(args[0]))).orElse(Undefined.instance)));
+        put(scoreboard,"getObjectives",function(args -> {
+            Scriptable result=Context.getCurrentContext().newArray(scope,0);int index=0;
+            for(ScoreboardObjectiveSnapshot objective:host.scoreboardObjectives())result.put(index++,result,scoreboardObjective(objective.id()));
+            return result;
+        }));
+        put(scoreboard,"removeObjective",function(args -> {
+            if(args.length==0)return false;String id=args[0] instanceof Scriptable value?Context.toString(ScriptableObject.getProperty(value,"id")):Context.toString(args[0]);
+            return host.removeScoreboardObjective(id);
+        }));
+        put(scoreboard,"getParticipants",function(args -> {
+            Scriptable result=Context.getCurrentContext().newArray(scope,0);int index=0;
+            for(String participant:host.scoreboardParticipantIds()){
+                String name=host.scoreboardParticipantName(participant);result.put(index++,result,scoreboardIdentity(participant,name==null?participant:name));
+            }
+            return result;
+        }));
+        put(scoreboard,"setObjectiveAtDisplaySlot",function(args -> {
+            if(args.length<2||!(args[1] instanceof Scriptable options))throw new IllegalArgumentException("setObjectiveAtDisplaySlot requires display options");
+            String slot=Context.toString(args[0]),id=Context.toString(ScriptableObject.getProperty(ScriptableObject.getProperty(options,"objective"),"id"));
+            String order=stringOption(options,"sortOrder");
+            String previous=host.setScoreboardDisplayObjective(slot,id,order);
+            return previous==null?Undefined.instance:scoreboardObjective(previous);
+        }));
+        put(scoreboard,"getObjectiveAtDisplaySlot",function(args -> {
+            if(args.length==0)return Undefined.instance;String slot=Context.toString(args[0]),id=host.scoreboardDisplayObjective(slot);
+            if(id==null)return Undefined.instance;
+            Scriptable result=object();put(result,"objective",scoreboardObjective(id));put(result,"sortOrder",host.scoreboardDisplaySortOrder(slot));return result;
+        }));
+        put(scoreboard,"clearObjectiveAtDisplaySlot",function(args -> {
+            if(args.length==0)return Undefined.instance;String previous=host.clearScoreboardDisplayObjective(Context.toString(args[0]));
+            return previous==null?Undefined.instance:scoreboardObjective(previous);
+        }));
+        return scoreboard;
     }
 
     private Scriptable wrapClock(ClockState state) {
