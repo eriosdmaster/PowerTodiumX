@@ -616,6 +616,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return result;
     }
     private record RayEntityHit(Entity entity,double distance) {}
+    private record GameplayBlockCandidate(int x,int y,int z,double distance) {}
 
     private Scriptable block(String dimension, Scriptable location) {
         int x=(int)Math.floor(coord(location,"x")), y=(int)Math.floor(coord(location,"y")), z=(int)Math.floor(coord(location,"z"));
@@ -833,6 +834,30 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                     throw new IllegalArgumentException("Could not set entity dynamic property: "+identifier);
             }
             return Undefined.instance;
+        }));
+        put(wrapped,"getBlockStandingOn",function(args -> {
+            int y=(int)Math.floor(entity.y()-0.01);
+            int minX=(int)Math.floor(entity.x()-entity.collisionWidth()/2.0),maxX=(int)Math.floor(entity.x()+entity.collisionWidth()/2.0);
+            int minZ=(int)Math.floor(entity.z()-entity.collisionWidth()/2.0),maxZ=(int)Math.floor(entity.z()+entity.collisionWidth()/2.0);
+            GameplayBlockCandidate best=null;
+            for(int x=minX;x<=maxX;x++)for(int z=minZ;z<=maxZ;z++){
+                Block candidate=host.blockAt("minecraft:overworld",x,y,z);
+                if(candidate==null||!candidate.solid())continue;
+                double dx=x+0.5-entity.x(),dz=z+0.5-entity.z(),distance=dx*dx+dz*dz;
+                if(best==null||distance<best.distance())best=new GameplayBlockCandidate(x,y,z,distance);
+            }
+            return best==null?Undefined.instance:block("minecraft:overworld",vector(best.x(),best.y(),best.z()));
+        }));
+        put(wrapped,"getAllBlocksStandingOn",function(args -> {
+            int y=(int)Math.floor(entity.y()-0.01);
+            int minX=(int)Math.floor(entity.x()-entity.collisionWidth()/2.0),maxX=(int)Math.floor(entity.x()+entity.collisionWidth()/2.0);
+            int minZ=(int)Math.floor(entity.z()-entity.collisionWidth()/2.0),maxZ=(int)Math.floor(entity.z()+entity.collisionWidth()/2.0);
+            Scriptable blocks=Context.getCurrentContext().newArray(scope,0);int index=0;
+            for(int x=minX;x<=maxX;x++)for(int z=minZ;z<=maxZ;z++){
+                Block candidate=host.blockAt("minecraft:overworld",x,y,z);
+                if(candidate!=null&&candidate.solid())blocks.put(index++,blocks,block("minecraft:overworld",vector(x,y,z)));
+            }
+            return blocks;
         }));
         put(wrapped,"getAABB",function(args -> {
             Scriptable bounds=object();
