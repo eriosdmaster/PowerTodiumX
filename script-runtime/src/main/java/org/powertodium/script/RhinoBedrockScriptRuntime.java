@@ -51,6 +51,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default List<String> worldDynamicPropertyIds(){return List.of();}
         default void clearWorldDynamicProperties(){}
         default boolean openForm(String playerId,int formId,String json){return false;}
+        default boolean spawnParticle(String dimension,String effectName,double x,double y,double z,String molangJson){return false;}
         default WorldClockSnapshot worldClockState(String name){return null;}
         default boolean saveWorldClockState(String name,long time,boolean paused){return false;}
         default void retainWorldClockStates(Set<String> names){}
@@ -109,6 +110,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private final Map<String,Object> dynamicProperties = new HashMap<>();
     private final Map<String,Scriptable> dimensions = new HashMap<>();
     private final Map<String,ClockState> worldClocks = new LinkedHashMap<>();
+    private final Map<Scriptable,Map<String,Object>> molangMaps=new IdentityHashMap<>();
     private enum FormKind { ACTION, MESSAGE, CUSTOM }
     private static final class FormBuilder {
         final FormKind kind;String title="",body="",button1="Yes",button2="No";
@@ -247,6 +249,61 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }));
         return builder;
     }
+    private Scriptable createMolangVariableMap() {
+        Scriptable variables=object();Map<String,Object> values=new LinkedHashMap<>();molangMaps.put(variables,values);
+        put(variables,"setFloat",function(args -> {
+            if(args.length<2)throw new IllegalArgumentException("setFloat requires a variable name and value");
+            String name=Context.toString(args[0]);double value=Context.toNumber(args[1]);if(!Double.isFinite(value))throw new IllegalArgumentException("Molang float must be finite");
+            values.put(name,value);return Undefined.instance;
+        }));
+        put(variables,"setVector3",function(args -> {
+            if(args.length<2||!(args[1] instanceof Scriptable vector))throw new IllegalArgumentException("setVector3 requires a vector");
+            values.put(Context.toString(args[0]),Map.of("x",coord(vector,"x"),"y",coord(vector,"y"),"z",coord(vector,"z")));return Undefined.instance;
+        }));
+        put(variables,"setColorRGB",function(args -> {
+            if(args.length<2||!(args[1] instanceof Scriptable color))throw new IllegalArgumentException("setColorRGB requires a color");
+            values.put(Context.toString(args[0]),Map.of("red",coord(color,"red"),"green",coord(color,"green"),"blue",coord(color,"blue")));return Undefined.instance;
+        }));
+        put(variables,"setColorRGBA",function(args -> {
+            if(args.length<2||!(args[1] instanceof Scriptable color))throw new IllegalArgumentException("setColorRGBA requires a color");
+            values.put(Context.toString(args[0]),Map.of("red",coord(color,"red"),"green",coord(color,"green"),"blue",coord(color,"blue"),"alpha",coord(color,"alpha")));return Undefined.instance;
+        }));
+        put(variables,"setSpeed",function(args -> {
+            if(args.length<2)throw new IllegalArgumentException("setSpeed requires a variable name and speed");
+            double speed=Context.toNumber(args[1]);if(!Double.isFinite(speed))throw new IllegalArgumentException("Molang speed must be finite");
+            values.put(Context.toString(args[0]),speed);return Undefined.instance;
+        }));
+        put(variables,"getFloat",function(args -> {
+            if(args.length==0)return Undefined.instance;Object value=values.get(Context.toString(args[0]));return value instanceof Number?value:Undefined.instance;
+        }));
+        put(variables,"getVector3",function(args -> {
+            if(args.length==0)return Undefined.instance;Object value=values.get(Context.toString(args[0]));
+            if(!(value instanceof Map<?,?> map))return Undefined.instance;
+            return vector(((Number)map.get("x")).doubleValue(),((Number)map.get("y")).doubleValue(),((Number)map.get("z")).doubleValue());
+        }));
+        return variables;
+    }
+    private String serializeMolangMap(Scriptable variables) {
+        Map<String,Object> values=molangMaps.get(variables);if(values==null)throw new IllegalArgumentException("Expected a MolangVariableMap");
+        StringBuilder json=new StringBuilder("{");boolean first=true;
+        for(Map.Entry<String,Object> entry:values.entrySet()){
+            if(!first)json.append(',');first=false;json.append(jsonQuote(entry.getKey())).append(':').append(jsonValue(entry.getValue()));
+        }
+        return json.append('}').toString();
+    }
+    private static String jsonValue(Object value) {
+        if(value==null)return "null";
+        if(value instanceof String text)return jsonQuote(text);
+        if(value instanceof Number number)return Double.isFinite(number.doubleValue())?number.toString():"null";
+        if(value instanceof Boolean bool)return bool.toString();
+        if(value instanceof Map<?,?> map){
+            StringBuilder json=new StringBuilder("{");boolean first=true;
+            for(Map.Entry<?,?> entry:map.entrySet()){if(!first)json.append(',');first=false;json.append(jsonQuote(String.valueOf(entry.getKey()))).append(':').append(jsonValue(entry.getValue()));}
+            return json.append('}').toString();
+        }
+        return "null";
+    }
+
     private void installServerUiModule() {
         put(scope,"ActionFormData",function(args -> createFormBuilder(FormKind.ACTION)));
         put(scope,"MessageFormData",function(args -> createFormBuilder(FormKind.MESSAGE)));
@@ -340,6 +397,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(vector3,"NORTH",vector(0,0,-1));put(vector3,"SOUTH",vector(0,0,1));
         put(vector3,"EAST",vector(1,0,0));put(vector3,"WEST",vector(-1,0,0));
         put(scope,"Vector3",vector3);
+        put(scope,"MolangVariableMap",function(args -> createMolangVariableMap()));
 
         Scriptable vector2=object();
         put(vector2,"create",function(args -> {
@@ -872,6 +930,14 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(result,"getLightLevel",function(args -> {
             Scriptable location=requireVector(args,0);int x=(int)Math.floor(coord(location,"x")),y=(int)Math.floor(coord(location,"y")),z=(int)Math.floor(coord(location,"z"));
             return Math.max(host.skyLightAt(dimensionId,x,y,z),host.blockLightAt(dimensionId,x,y,z));
+        }));
+        put(result,"spawnParticle",function(args -> {
+            if(args.length<2)throw new IllegalArgumentException("spawnParticle requires an effect identifier and location");
+            String effect=Context.toString(args[0]);Scriptable location=requireVector(args,1);
+            String molang=args.length>2&&args[2] instanceof Scriptable variables?serializeMolangMap(variables):null;
+            if(!host.spawnParticle(dimensionId,effect,coord(location,"x"),coord(location,"y"),coord(location,"z"),molang))
+                throw new IllegalStateException("Could not spawn particle "+effect+" in "+dimensionId);
+            return Undefined.instance;
         }));
         put(result, "getBlockFromRay", function(args -> {
             if(args.length<2||!(args[0] instanceof Scriptable origin)||!(args[1] instanceof Scriptable direction))throw new IllegalArgumentException("getBlockFromRay requires origin and direction vectors");
