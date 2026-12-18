@@ -389,6 +389,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 else put(response,"selection",parsed);
             }
             pending.resolve().call(cx,scope,scope,new Object[]{response});
+            processPromiseJobs(cx);
         }catch(Exception error){
             pending.reject().call(cx,scope,scope,new Object[]{error});
         }finally{Context.exit();}
