@@ -453,6 +453,11 @@ public final class PowerTodiumServer {
                             catch(IllegalArgumentException ignored){}
                         }
                     }
+                    if("player.quit".equals(event)){
+                        Object playerValue=payload.get("player");
+                        if(playerValue instanceof java.util.Map<?,?> playerData&&playerData.get("uuid")!=null)
+                            scriptRuntime.cancelPendingForms(playerData.get("uuid").toString());
+                    }
                 });
             }
             if(scriptRuntime!=null) {
