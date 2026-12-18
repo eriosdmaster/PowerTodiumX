@@ -52,6 +52,21 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default WorldClockSnapshot worldClockState(String name){return null;}
         default boolean saveWorldClockState(String name,long time,boolean paused){return false;}
         default void retainWorldClockStates(Set<String> names){}
+        default List<ScoreboardObjectiveSnapshot> scoreboardObjectives(){return List.of();}
+        default ScoreboardObjectiveSnapshot scoreboardObjective(String id){return null;}
+        default boolean addScoreboardObjective(String id,String displayName){return false;}
+        default boolean removeScoreboardObjective(String id){return false;}
+        default boolean registerScoreboardParticipant(String id,String displayName){return false;}
+        default String scoreboardParticipantName(String id){return null;}
+        default Set<String> scoreboardParticipantIds(){return Set.of();}
+        default Integer scoreboardScore(String objectiveId,String participantId){return null;}
+        default boolean setScoreboardScore(String objectiveId,String participantId,int score){return false;}
+        default boolean removeScoreboardParticipant(String objectiveId,String participantId){return false;}
+        default boolean removeScoreboardIdentity(String participantId){return false;}
+        default String scoreboardDisplayObjective(String slot){return null;}
+        default String scoreboardDisplaySortOrder(String slot){return null;}
+        default String setScoreboardDisplayObjective(String slot,String objectiveId,String sortOrder){return null;}
+        default String clearScoreboardDisplayObjective(String slot){return null;}
         void log(String level, String message);
     }
     public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
@@ -74,6 +89,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
     public record Item(String typeId,int amount,int slot) {}
     public record WorldClockSnapshot(long time,boolean paused) {}
+    public record ScoreboardObjectiveSnapshot(String id,String displayName,Map<String,Integer> scores) {
+        public ScoreboardObjectiveSnapshot { scores=scores==null?Map.of():Map.copyOf(scores); }
+    }
     public interface Player {
         String name();
         String id();
@@ -419,6 +437,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             }
             return Undefined.instance;
         }));
+        put(world,"scoreboard",scoreboard());
         put(scope, "world", world);
         put(scope, "Minecraft", object());
     }
@@ -860,7 +879,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
 
     private Scriptable wrapEntity(Entity entity) {
-        Scriptable wrapped=object();put(wrapped,"id",entity.id());put(wrapped,"typeId",entity.typeId());put(wrapped,"isValid",true);
+        Scriptable wrapped=object();put(wrapped,"id",entity.id());put(wrapped,"typeId",entity.typeId());put(wrapped,"isValid",true);put(wrapped,"scoreboardIdentity",scoreboardIdentity(entity.id(),entity.typeId()));
         String visibleName=entity.player()?host.players().stream().filter(player->player.id().equals(entity.id())).map(Player::name).findFirst().orElse("Player"):entity.typeId();
         put(wrapped,"nameTag",visibleName);put(wrapped,"location",vector(entity.x(),entity.y(),entity.z()));
         if(entity.player()){
@@ -1133,6 +1152,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             put(wrapped, "name", player.name());
             put(wrapped, "id", player.id());
             put(wrapped, "typeId", "minecraft:player");
+            put(wrapped,"scoreboardIdentity",scoreboardIdentity(player.id(),player.name()));
             put(wrapped, "isValid", true);
             Entity snapshot=host.entities("minecraft:overworld").stream().filter(e->e.player()&&e.id().equals(player.id())).findFirst().orElse(null);
             put(wrapped,"location",snapshot==null?vector(0,0,0):vector(snapshot.x(),snapshot.y(),snapshot.z()));
