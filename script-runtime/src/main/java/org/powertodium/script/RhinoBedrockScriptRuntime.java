@@ -261,28 +261,28 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return builder;
     }
     private Scriptable createMolangVariableMap() {
-        Scriptable variables=object();Map<String,Object> values=new LinkedHashMap<>();molangMaps.put(variables,values);
+        Scriptable variables=object(),valuesObject=object();Map<String,Object> values=new LinkedHashMap<>();molangMaps.put(variables,values);put(variables,"__molangValues",valuesObject);
         put(variables,"setFloat",function(args -> {
             if(args.length<2)throw new IllegalArgumentException("setFloat requires a variable name and value");
             String name=Context.toString(args[0]);double value=Context.toNumber(args[1]);if(!Double.isFinite(value))throw new IllegalArgumentException("Molang float must be finite");
-            values.put(name,value);return Undefined.instance;
+            values.put(name,value);put(valuesObject,name,value);return Undefined.instance;
         }));
         put(variables,"setVector3",function(args -> {
             if(args.length<2||!(args[1] instanceof Scriptable vector))throw new IllegalArgumentException("setVector3 requires a vector");
-            values.put(Context.toString(args[0]),Map.of("x",coord(vector,"x"),"y",coord(vector,"y"),"z",coord(vector,"z")));return Undefined.instance;
+            String name=Context.toString(args[0]);Map<String,Object> value=Map.of("x",coord(vector,"x"),"y",coord(vector,"y"),"z",coord(vector,"z"));values.put(name,value);put(valuesObject,name,value);return Undefined.instance;
         }));
         put(variables,"setColorRGB",function(args -> {
             if(args.length<2||!(args[1] instanceof Scriptable color))throw new IllegalArgumentException("setColorRGB requires a color");
-            values.put(Context.toString(args[0]),Map.of("red",coord(color,"red"),"green",coord(color,"green"),"blue",coord(color,"blue")));return Undefined.instance;
+            String name=Context.toString(args[0]);Map<String,Object> value=Map.of("red",coord(color,"red"),"green",coord(color,"green"),"blue",coord(color,"blue"));values.put(name,value);put(valuesObject,name,value);return Undefined.instance;
         }));
         put(variables,"setColorRGBA",function(args -> {
             if(args.length<2||!(args[1] instanceof Scriptable color))throw new IllegalArgumentException("setColorRGBA requires a color");
-            values.put(Context.toString(args[0]),Map.of("red",coord(color,"red"),"green",coord(color,"green"),"blue",coord(color,"blue"),"alpha",coord(color,"alpha")));return Undefined.instance;
+            String name=Context.toString(args[0]);Map<String,Object> value=Map.of("red",coord(color,"red"),"green",coord(color,"green"),"blue",coord(color,"blue"),"alpha",coord(color,"alpha"));values.put(name,value);put(valuesObject,name,value);return Undefined.instance;
         }));
         put(variables,"setSpeed",function(args -> {
             if(args.length<2)throw new IllegalArgumentException("setSpeed requires a variable name and speed");
             double speed=Context.toNumber(args[1]);if(!Double.isFinite(speed))throw new IllegalArgumentException("Molang speed must be finite");
-            values.put(Context.toString(args[0]),speed);return Undefined.instance;
+            String name=Context.toString(args[0]);values.put(name,speed);put(valuesObject,name,speed);return Undefined.instance;
         }));
         put(variables,"getFloat",function(args -> {
             if(args.length==0)return Undefined.instance;Object value=values.get(Context.toString(args[0]));return value instanceof Number?value:Undefined.instance;
@@ -308,10 +308,12 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return variables;
     }
     private String serializeMolangMap(Scriptable variables) {
-        Map<String,Object> values=molangMaps.get(variables);if(values==null)throw new IllegalArgumentException("Expected a MolangVariableMap");
+        Object raw=ScriptableObject.getProperty(variables,"__molangValues");
+        if(!(raw instanceof Scriptable values))throw new IllegalArgumentException("Expected a MolangVariableMap");
         StringBuilder json=new StringBuilder("{");boolean first=true;
-        for(Map.Entry<String,Object> entry:values.entrySet()){
-            if(!first)json.append(',');first=false;json.append(jsonQuote(entry.getKey())).append(':').append(jsonValue(entry.getValue()));
+        for(Object key:values.getIds()){
+            Object value=key instanceof Number n?ScriptableObject.getProperty(values,n.intValue()):ScriptableObject.getProperty(values,String.valueOf(key));
+            if(!first)json.append(',');first=false;json.append(jsonQuote(String.valueOf(key))).append(':').append(jsonValue(value));
         }
         return json.append('}').toString();
     }
