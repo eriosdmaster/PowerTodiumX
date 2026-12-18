@@ -53,6 +53,14 @@ class GameplayRuntimeTest {
         UUID id=UUID.randomUUID();assertTrue(game.spawnEntity("minecraft:pig",id,new GameplayRuntime.Position(0,64,0,0,0),10));
         assertTrue(game.damageEntity(id,10,null));assertNull(game.entity(id));
     }
+    @Test void forwardsPlayerJoinLeaveAndHotbarEventsToScriptBridge(){
+        World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
+        List<String> events=new ArrayList<>();game.setScriptEventSink((event,payload)->events.add(event));
+        UUID id=UUID.randomUUID();assertNotNull(game.join(id,"xuid","Alex",new GameplayRuntime.Position(0,64,0,0,0),false));
+        assertTrue(game.selectHotbar(id,2));
+        assertTrue(game.quit(id,"bye"));
+        assertEquals(List.of("player.join","player.hotbar_select","player.quit"),events);
+    }
     @Test void permissionsAndQuitAreSessionScoped(){
         World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
         UUID id=UUID.randomUUID();var p=game.join(id,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
