@@ -333,6 +333,11 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private static String jsonStringArray(List<String> values) {
         List<String> quoted=new ArrayList<>();for(String value:values)quoted.add(jsonQuote(value));return "["+String.join(",",quoted)+"]";
     }
+    private static void processPromiseJobs(Context context) {
+        try{Context.class.getMethod("processMicrotasks").invoke(context);}
+        catch(ReflectiveOperationException ignored){}
+    }
+
     public void cancelPendingForms(String playerId) {
         String prefix=playerId+":";
         for(String key:new ArrayList<>(pendingForms.keySet())){
@@ -342,6 +347,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             try{
                 Scriptable response=object();put(response,"canceled",true);put(response,"selection",Undefined.instance);put(response,"formValues",Undefined.instance);
                 pending.resolve().call(cx,scope,scope,new Object[]{response});
+                processPromiseJobs(cx);
             }catch(Exception error){log("WARN","Could not cancel pending form: "+error.getMessage());}
             finally{Context.exit();}
         }
