@@ -272,6 +272,20 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private static String jsonStringArray(List<String> values) {
         List<String> quoted=new ArrayList<>();for(String value:values)quoted.add(jsonQuote(value));return "["+String.join(",",quoted)+"]";
     }
+    public void cancelPendingForms(String playerId) {
+        String prefix=playerId+":";
+        for(String key:new ArrayList<>(pendingForms.keySet())){
+            if(!key.startsWith(prefix))continue;
+            PendingForm pending=pendingForms.remove(key);if(pending==null)continue;
+            Context cx=Context.enter();
+            try{
+                Scriptable response=object();put(response,"canceled",true);put(response,"selection",Undefined.instance);put(response,"formValues",Undefined.instance);
+                pending.resolve().call(cx,scope,scope,new Object[]{response});
+            }catch(Exception error){log("WARN","Could not cancel pending form: "+error.getMessage());}
+            finally{Context.exit();}
+        }
+    }
+
     public void handleFormResponse(String playerId,int formId,String responseJson) {
         PendingForm pending=pendingForms.remove(playerId+":"+formId);if(pending==null)return;
         Context cx=Context.enter();
