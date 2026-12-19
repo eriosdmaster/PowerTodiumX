@@ -43,12 +43,12 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 | `Block` | Type, location, air/solid flags, state-aware permutation, identifier/state matching, block tags, type/permutation mutation |
 | `BlockPermutation` | Palette-backed `resolve`, `getAllStates`, `getState`, `getTags`, `matches` and validated `withState`; block writes resolve to real Bedrock palette runtime IDs |
 | `Entity` | Identifier, type, location, health and supported data-driven components including mutable health/movement, A* navigation and timed status effects, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, scoreboard identity, AABB geometry, standing-block queries, query matching, damage, kill, teleport, tag operations |
-| `Player` | Identifier, name, location, message/command, health, teleport, inventory, tag operations, player-scoped dynamic property read/write/list/clear and byte-count APIs |
+| `Player` | Identifier, name, location, message/command, health, teleport, inventory, tag operations, player-scoped dynamic property read/write/list/clear and byte-count APIs, cancellable chat-send events |
 | `Container` | 36-slot player inventory reads/writes, dynamic empty-slot count, add/remove/contains; ItemStack snapshots support validated mutable amounts, cloning, stackability/empty/valid flags and type/damage matching |
 | `Vector3` | create, add, subtract, scale, floor, ceil, round, magnitude, distance and normalize |
 | `system` | Tick counter and bounded scheduled callbacks |
 | World after-events | Player join/leave, player block break/place, hotbar selection, player spawn, entity spawn/death/removal/hurt/damage, item drop/pickup event subscriptions; gameplay events are forwarded from the authoritative gameplay runtime |
-| World before-events | Cancellable entity hurt, player break/place block and player leave events are connected to gameplay validation. Chat-send signal registration remains available, but the transport chat interception path is not wired yet. |
+| World before-events | Cancellable entity hurt, player break/place block and player leave events are connected to gameplay validation. Chat-send is wired to the authenticated Bedrock ChatPacket path: before-event cancellation prevents broadcast, and accepted messages are delivered to afterEvents.chatSend. |
 | `TicksPerSecond`, `TicksPerDay`, `MoonPhaseCount`, HUD count constants | Exported constants |
 
 The entity query adapter now reads live players and behavior entities and supports common type/name/family/tag/distance/limit filters. It does not yet implement every official query option (including score filters and volume filtering).
