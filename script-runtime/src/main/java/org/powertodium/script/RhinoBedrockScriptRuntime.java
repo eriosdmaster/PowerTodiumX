@@ -34,6 +34,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default ExplosionResult createExplosion(String dimension,double x,double y,double z,double power,boolean breaksBlocks,String sourceEntityId){return null;}
         default BiomeSnapshot biomeAt(String dimension,int x,int z){return null;}
         default List<BiomeSnapshot> biomeTypes(){return List.of();}
+        default String weather(String dimension){return "clear";}
+        default boolean setWeather(String dimension,String weather,int durationTicks){return false;}
         default boolean damageEntity(String id,double amount,String cause){return false;}
         default Double entityHealth(String id){return null;}
         default boolean setEntityHealth(String id,double value){return false;}
@@ -1076,6 +1078,13 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             Scriptable all=queryEntities(dimensionId,null);Scriptable matches=Context.getCurrentContext().newArray(scope,0);int index=0;
             for(Object key:all.getIds()){Object value=ScriptableObject.getProperty(all,String.valueOf(key));if(!(value instanceof Scriptable entity))continue;Scriptable pos=(Scriptable)ScriptableObject.getProperty(entity,"location");if((int)Math.floor(coord(pos,"x"))==x&&(int)Math.floor(coord(pos,"y"))==y&&(int)Math.floor(coord(pos,"z"))==z)matches.put(index++,matches,entity);}
             return matches;
+        }));
+        put(result,"getWeather",function(args -> host.weather(dimensionId)));
+        put(result,"setWeather",function(args -> {
+            if(args.length<1)throw new IllegalArgumentException("setWeather requires a weather type");
+            String type=Context.toString(args[0]);int duration=args.length>1?(int)Context.toNumber(args[1]):6000;
+            if(!host.setWeather(dimensionId,type,duration))throw new IllegalArgumentException("Unsupported weather type or duration");
+            return true;
         }));
         put(result,"getBiome",function(args -> {
             Scriptable location=requireVector(args,0);BiomeSnapshot biome=host.biomeAt(dimensionId,(int)Math.floor(coord(location,"x")),(int)Math.floor(coord(location,"z")));
