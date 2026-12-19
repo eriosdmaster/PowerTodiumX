@@ -5,8 +5,9 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Persistent authoritative overworld with deterministic seeded terrain and block edits. */
+/** Persistent authoritative dimension world with deterministic terrain and block edits. */
 public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoCloseable {
+    public enum DimensionType { OVERWORLD, NETHER, END }
     private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, MAGIC_V5=0x50545735, MAGIC_V6=0x50545736, MAGIC_V7=0x50545737, MAGIC_V8=0x50545738, MAGIC_V9=0x50545739, MAGIC_V10=0x5054573A, MAGIC_V11=0x5054573B, CHUNK_MAGIC=0x50544331;
     private static final long DEFAULT_SEED=0x5054585F574F524CL;
     private final Set<Long> loadedChunks=ConcurrentHashMap.newKeySet();
@@ -31,6 +32,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private final Map<Long,Integer> surfaceHeightCache=new ConcurrentHashMap<>();
     private final Path file;
     private final Path chunkDirectory;
+    private final DimensionType dimensionType;
     private final ChunkLightEngine lightEngine=new ChunkLightEngine();
     public record ParticleEvent(String dimension,float x,float y,float z,String effectName,String molangJson) {}
     public record SoundEvent(String dimension,String soundId,float x,float y,float z,float volume,float pitch,boolean stopAll) {}
@@ -70,8 +72,11 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private static final GameplayRuntime.BlockState DIRT=new GameplayRuntime.BlockState("minecraft:dirt",0);
     private static final GameplayRuntime.BlockState GRASS=new GameplayRuntime.BlockState("minecraft:grass_block",0);
 
-    public GameplayWorld(Path file)throws IOException{this(file,DEFAULT_SEED);}
-    public GameplayWorld(Path file,long seed)throws IOException{this.file=Objects.requireNonNull(file);this.chunkDirectory=file.resolveSibling(file.getFileName()+".chunks");this.seed=seed;load();}
+    public GameplayWorld(Path file)throws IOException{this(file,DEFAULT_SEED,DimensionType.OVERWORLD);}
+    public GameplayWorld(Path file,long seed)throws IOException{this(file,seed,DimensionType.OVERWORLD);}
+    public GameplayWorld(Path file,DimensionType dimensionType)throws IOException{this(file,DEFAULT_SEED,dimensionType);}
+    public GameplayWorld(Path file,long seed,DimensionType dimensionType)throws IOException{this.file=Objects.requireNonNull(file);this.chunkDirectory=file.resolveSibling(file.getFileName()+".chunks");this.seed=seed;this.dimensionType=Objects.requireNonNull(dimensionType);load();}
+    public DimensionType dimensionType(){return dimensionType;}
     public long seed(){return seed;}
     public Object dynamicProperty(String identifier){return dynamicProperties.get(identifier);}
     public Set<String> dynamicPropertyIds(){return Set.copyOf(dynamicProperties.keySet());}
@@ -230,7 +235,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     public void broadcastEntityPacket(org.cloudburstmc.protocol.bedrock.packet.BedrockPacket packet){entityPacketSink.accept(packet);}
     @Override public void broadcastBlock(GameplayRuntime.BlockPosition position,GameplayRuntime.BlockState state){blockUpdateSink.accept(position,state);}
     public boolean isChunkLoaded(int x,int z){return loadedChunks.contains(key(x,z));}
-    public boolean isInsideBuildHeight(int y){return y>=-64&&y<=319;}
+    public boolean isInsideBuildHeight(int y){return switch(dimensionType){case OVERWORLD->y>=-64&&y<=319;case NETHER->y>=0&&y<=127;case END->y>=0&&y<=255;};}
     public void registerCustomBlock(String identifier,boolean solid){customBlockSolidity.put(Objects.requireNonNull(identifier),solid);}
     public boolean isSolid(GameplayRuntime.BlockPosition p){
         String identifier=block(p).identifier();
@@ -243,6 +248,17 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         GameplayRuntime.BlockState stored=blocks.get(p);if(stored!=null)return stored;
         if(!isInsideBuildHeight(p.y()))return AIR;
         int surface=surfaceHeight(p.x(),p.z());
+        if(dimensionType==DimensionType.NETHER){
+            if(p.y()==0||p.y()==127)return BEDROCK;
+            if(p.y()>surface)return AIR;
+            if(isCave(p.x(),p.y(),p.z(),surface))return AIR;
+            return new GameplayRuntime.BlockState("minecraft:netherrack",2);
+        }
+        if(dimensionType==DimensionType.END){
+            if(p.y()==0)return BEDROCK;
+            if(p.y()>surface)return AIR;
+            return new GameplayRuntime.BlockState("minecraft:end_stone",3);
+        }
         if(p.y()==-64)return BEDROCK;
         if(p.y()>surface)return AIR;
         if(p.y()==surface)return GRASS;
@@ -256,7 +272,11 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
             double broad=valueNoise(x/112.0,z/112.0,seed)*9.0;
             double detail=valueNoise(x/31.0,z/31.0,seed^0x9E3779B97F4A7C15L)*3.0;
             double ridge=Math.abs(valueNoise(x/57.0,z/57.0,seed^0xD1B54A32D192ED03L));
-            return Math.max(48,Math.min(92,64+(int)Math.round(broad+detail+(ridge-0.5)*4.0)));
+            return switch(dimensionType){
+                case OVERWORLD->Math.max(48,Math.min(92,64+(int)Math.round(broad+detail+(ridge-0.5)*4.0)));
+                case NETHER->Math.max(48,Math.min(88,64+(int)Math.round(broad*0.45+detail)));
+                case END->{double distance=Math.sqrt((double)x*x+(double)z*z);if(distance<96)yield 60+(int)Math.round(broad*0.4);double island=valueNoise(x/37.0,z/37.0,seed^0xA0761D6478BD642FL);yield distance<150&&island>0.48?48+(int)Math.round(island*12):-100;}
+            };
         });
     }
     private boolean isCave(int x,int y,int z,int surface){
