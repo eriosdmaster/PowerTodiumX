@@ -38,6 +38,20 @@ public final class EntityRuntime {
         trigger(actor,"minecraft:entity_spawned",world);world.entitySpawned(actor);return actor;
     }
     public boolean damage(UUID id,double amount,EntityWorldAccess world){return damage(id,amount,world,"none");}
+    /** Teleports a live actor and clears stale navigation so its next tick cannot undo the move. */
+    public boolean teleport(UUID id,double x,double y,double z) {
+        if(id==null||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)
+                ||Math.abs(x)>30_000_000||Math.abs(z)>30_000_000||y<-64||y>320)return false;
+        EntityActor actor=entities.get(id);
+        if(actor==null||!actor.alive())return false;
+        actor.position(x,y,z);
+        actor.path(List.of());
+        actor.target(null);
+        actor.nextPathTick(tick+1);
+        actor.nextWanderTick(tick+20);
+        return true;
+    }
+
     public boolean navigateTo(UUID id,int x,int y,int z,int maxDistance,EntityWorldAccess world){
         EntityActor actor=entities.get(id);if(actor==null||maxDistance<1||maxDistance>128)return false;
         List<EntityNavigator.Node> path=EntityNavigator.findPath(world,actor.instance(),(int)Math.floor(actor.x()),(int)Math.floor(actor.y()),(int)Math.floor(actor.z()),x,z,maxDistance);
