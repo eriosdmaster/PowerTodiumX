@@ -653,7 +653,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(manager,"place",function(args -> {
             if(args.length<3||!(args[2] instanceof Scriptable location))throw new IllegalArgumentException("place requires id, dimension and location");
             String id=Context.toString(args[0]),dimension=Context.toString(args[1]);Scriptable options=args.length>3&&args[3] instanceof Scriptable value?value:null;
-            String rotation=options==null?"0":stringOption(options,"rotation"),mirror=options==null?"none":stringOption(options,"mirror");
+            String rotation=options==null?"0":stringOption(options,"rotation"),mirror=options==null?"none":stringOption(options,"mirror");if(rotation.isBlank())rotation="0";if(mirror.isBlank())mirror="none";
             return host.placeStructure(id,dimension,(int)Math.floor(coord(location,"x")),(int)Math.floor(coord(location,"y")),(int)Math.floor(coord(location,"z")),rotation,mirror);
         }));
         put(manager,"delete",function(args -> args.length>0&&host.deleteStructure(Context.toString(args[0]),"minecraft:overworld")));
