@@ -26,7 +26,7 @@ public final class StructureManager {
     }
     public synchronized boolean place(String id,GameplayWorld world,GameplayRuntime.BlockPosition target,String rotation,String mirror){
         Structure s=get(id);if(s==null||target==null)return false;
-        int turns=switch(rotation==null?"0":rotation.toLowerCase(Locale.ROOT)){case "0","none"->0;case "90","clockwise_90"->1;case "180"->2;case "270","counterclockwise_90"->3;default->-1;};
+        int turns=switch(rotation==null?"0":rotation.toLowerCase(Locale.ROOT)){case "0","none","rotate0"->0;case "90","clockwise_90","rotate90"->1;case "180","rotate180"->2;case "270","counterclockwise_90","rotate270"->3;default->-1;};
         String flip=mirror==null?"none":mirror.toLowerCase(Locale.ROOT);if(turns<0||!Set.of("none","x","z").contains(flip))return false;
         for(int y=0;y<s.height();y++)for(int z=0;z<s.depth();z++)for(int x=0;x<s.width();x++){
             int[] transformed=transform(x,z,s.width(),s.depth(),turns,flip);int wx=target.x()+transformed[0],wy=target.y()+y,wz=target.z()+transformed[1];
