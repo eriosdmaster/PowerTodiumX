@@ -1583,7 +1583,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         ((ScriptableObject)stack).defineProperty("amount",()->currentAmount[0],value->{
             double numeric=Context.toNumber(value);
             if(!Double.isFinite(numeric)||numeric!=Math.rint(numeric)||numeric<0||numeric>maxAmount)
-                throw new IllegalArgumentException("ItemStack amount must be an integer between 0 and maxAmount");
+                throw Context.reportRuntimeError("ItemStack amount must be an integer between 0 and maxAmount");
             currentAmount[0]=(int)numeric;
         },ScriptableObject.EMPTY);
         put(stack,"maxAmount",maxAmount);
@@ -1922,13 +1922,12 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         ModuleProgram program=preprocessModule(source);
         Context cx=Context.getCurrentContext();
         boolean entered=false;
-        if(cx==null){cx=Context.enter();entered=true;}
+        if(cx==null){cx=Context.enter();entered=true;cx.setClassShutter(name->false);}
         Scriptable exports=object();
         moduleCache.put(absolute,exports);
         try{
             cx.setOptimizationLevel(-1);
             cx.setLanguageVersion(Context.VERSION_ES6);
-            cx.setClassShutter(name->false);
             Scriptable moduleScope=cx.newObject(scope);
             moduleScope.setPrototype(scope);
             moduleScope.setParentScope(null);
