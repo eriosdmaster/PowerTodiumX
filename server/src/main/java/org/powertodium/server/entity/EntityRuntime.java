@@ -166,7 +166,7 @@ public final class EntityRuntime {
     }
     public List<EntityActor> entities(){return List.copyOf(entities.values());}
     public EntityActor entity(UUID id){return entities.get(id);}
-    public boolean applyImpulse(UUID id,double x,double y,double z){EntityActor actor=entities.get(id);if(actor==null||!actor.alive()||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))return false;actor.applyImpulse(x,y,z);return true;}
+    public boolean applyImpulse(UUID id,double x,double y,double z){EntityActor actor=entities.get(id);if(actor==null||!actor.alive()||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||Math.abs(x)>100||Math.abs(y)>100||Math.abs(z)>100)return false;try{actor.applyImpulse(x,y,z);return true;}catch(IllegalArgumentException invalid){return false;}}
     public boolean clearVelocity(UUID id){EntityActor actor=entities.get(id);if(actor==null)return false;actor.clearVelocity();return true;}
     public int count(String identifier){return (int)entities.values().stream().filter(e->e.alive()&&e.identifier().equals(identifier)).count();}
 
