@@ -105,10 +105,11 @@ public final class BedrockGameplayPacketAdapter {
     }
 
     private boolean chat(Object packet)throws ReflectiveOperationException {
-        Object type=first(packet,"getType");
-        if(type!=null&&!type.toString().equalsIgnoreCase("CHAT"))return false;
-        Object raw=first(packet,"getMessage");
-        return raw instanceof String message&&gameplay.chat(playerId,message);
+        Object signedChat=first(packet,"getSignedChat");
+        if(signedChat==null)return false;
+        Object raw=first(signedChat,"getScanText");
+        if(!(raw instanceof String message)||message.isBlank())raw=first(signedChat,"getRedactedText");
+        return raw instanceof String message&&!message.isBlank()&&gameplay.chat(playerId,message);
     }
 
     private boolean command(Object packet)throws ReflectiveOperationException {
