@@ -122,6 +122,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     private final Set<Long> stoppedTasks = new HashSet<>();
     private final AtomicLong ids = new AtomicLong();
     private final List<String> modules = new ArrayList<>();
+    private final Map<Path,Scriptable> moduleCache = new LinkedHashMap<>();
     private final Map<String,List<Function>> eventListeners = new HashMap<>();
     private final Map<String,Object> dynamicProperties = new HashMap<>();
     private final Map<String,Scriptable> dimensions = new HashMap<>();
@@ -1771,60 +1772,161 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return id;
     }
 
-    private String preprocessModule(String source) {
-        // Bedrock packs use ES module imports. Bind named and namespace imports to host exports.
-        java.util.regex.Pattern namespaceImport = java.util.regex.Pattern.compile(
-                "(?m)^\\s*import\\s+\\*\\s+as\\s+([A-Za-z_$][\\w$]*)\\s+from\\s+['\"](@minecraft/server(?:-ui)?)['\"];?\\s*$");
-        java.util.regex.Matcher namespaceMatcher = namespaceImport.matcher(source);
-        StringBuffer rewritten = new StringBuffer();
-        while (namespaceMatcher.find()) {
-            namespaceMatcher.appendReplacement(rewritten, "const " + namespaceMatcher.group(1) + " = require('" + namespaceMatcher.group(2) + "');");
+    private record ModuleProgram(String source,Map<String,String> exports) {}
+
+    private ModuleProgram preprocessModule(String source) {
+        Map<String,String> exports=new LinkedHashMap<>();
+        java.util.regex.Matcher declaration=java.util.regex.Pattern.compile(
+                "(?m)^\\s*export\\s+(?:const|let|var|function|class)\\s+([A-Za-z_$][\\w$]*)").matcher(source);
+        while(declaration.find())exports.put(declaration.group(1),declaration.group(1));
+
+        java.util.regex.Matcher exportList=java.util.regex.Pattern.compile(
+                "(?m)^\\s*export\\s*\\{([^}]+)}\\s*;?\\s*$").matcher(source);
+        StringBuffer exportRewritten=new StringBuffer();
+        while(exportList.find()){
+            for(String raw:exportList.group(1).split(",")){
+                String[] alias=raw.trim().split("\\s+as\\s+");
+                String local=alias[0].trim(), exported=alias.length>1?alias[1].trim():local;
+                if(!local.matches("[A-Za-z_$][\\w$]*")||!exported.matches("[A-Za-z_$][\\w$]*"))
+                    throw new IllegalArgumentException("Invalid JavaScript export: "+raw);
+                exports.put(exported,local);
+            }
+            exportList.appendReplacement(exportRewritten,"");
+        }
+        exportList.appendTail(exportRewritten);
+        source=exportRewritten.toString();
+        source=source.replaceAll("(?m)^\\s*export\\s+(?=(const|let|var|function|class)\\b)","");
+        source=source.replaceAll("(?m)^\\s*export\\s+default\\s+","exports.default = ");
+
+        java.util.regex.Pattern namespaceImport=java.util.regex.Pattern.compile(
+                "(?m)^\\s*import\\s+\\*\\s+as\\s+([A-Za-z_$][\\w$]*)\\s+from\\s+['\"]([^'\"]+)['\"];?\\s*$");
+        java.util.regex.Matcher namespaceMatcher=namespaceImport.matcher(source);
+        StringBuffer rewritten=new StringBuffer();
+        while(namespaceMatcher.find()){
+            String statement="const "+namespaceMatcher.group(1)+" = require("+jsonQuote(namespaceMatcher.group(2))+");";
+            namespaceMatcher.appendReplacement(rewritten,java.util.regex.Matcher.quoteReplacement(statement));
         }
         namespaceMatcher.appendTail(rewritten);
-        source = rewritten.toString();
+        source=rewritten.toString();
 
-        java.util.regex.Pattern namedImport = java.util.regex.Pattern.compile(
-                "(?m)^\\s*import\\s*\\{([^}]+)}\\s*from\\s*['\"](@minecraft/server(?:-ui)?)['\"];?\\s*$");
-        java.util.regex.Matcher namedMatcher = namedImport.matcher(source);
-        rewritten = new StringBuffer();
-        while (namedMatcher.find()) {
-            StringBuilder declarations = new StringBuilder();
-            for (String raw : namedMatcher.group(1).split(",")) {
-                String[] alias = raw.trim().split("\\s+as\\s+");
-                String exported = alias[0].trim();
-                String local = alias.length > 1 ? alias[1].trim() : exported;
-                if (!exported.matches("[A-Za-z_$][\\w$]*") || !local.matches("[A-Za-z_$][\\w$]*"))
-                    throw new IllegalArgumentException("Invalid @minecraft/server import: " + raw);
-                if (!local.equals(exported)) declarations.append("const ").append(local).append(" = ").append(exported).append(";\n");
+        java.util.regex.Pattern namedImport=java.util.regex.Pattern.compile(
+                "(?m)^\\s*import\\s*\\{([^}]+)}\\s*from\\s*['\"]([^'\"]+)['\"];?\\s*$");
+        java.util.regex.Matcher namedMatcher=namedImport.matcher(source);
+        rewritten=new StringBuffer();
+        int importIndex=0;
+        while(namedMatcher.find()){
+            String moduleVariable="__powertodium_import_"+(importIndex++);
+            StringBuilder declarations=new StringBuilder("const "+moduleVariable+" = require("+jsonQuote(namedMatcher.group(2))+");\\n");
+            for(String raw:namedMatcher.group(1).split(",")){
+                String[] alias=raw.trim().split("\\s+as\\s+");
+                String imported=alias[0].trim(),local=alias.length>1?alias[1].trim():imported;
+                if(!imported.matches("[A-Za-z_$][\\w$]*")||!local.matches("[A-Za-z_$][\\w$]*"))
+                    throw new IllegalArgumentException("Invalid JavaScript import: "+raw);
+                declarations.append("const ").append(local).append(" = ").append(moduleVariable).append(".").append(imported).append(";\\n");
             }
-            namedMatcher.appendReplacement(rewritten, java.util.regex.Matcher.quoteReplacement(declarations.toString()));
+            namedMatcher.appendReplacement(rewritten,java.util.regex.Matcher.quoteReplacement(declarations.toString()));
         }
         namedMatcher.appendTail(rewritten);
-        source = rewritten.toString();
-        source = source.replaceAll("(?m)^\\s*import\\s*['\"]@minecraft/server(?:-ui)?['\"];?\\s*$", "");
-        source = source.replaceAll("(?m)^\\s*export\\s+(?=(const|let|var|function|class)\\b)", "");
-        source = source.replaceAll("(?m)^\\s*export\\s+default\\s+", "");
-        source = source.replaceAll("(?m)^\\s*export\\s*\\{[^}]*}\\s*;?\\s*$", "");
-        return source;
+        source=rewritten.toString();
+
+        java.util.regex.Pattern defaultImport=java.util.regex.Pattern.compile(
+                "(?m)^\\s*import\\s+([A-Za-z_$][\\w$]*)\\s+from\\s+['\"]([^'\"]+)['\"];?\\s*$");
+        java.util.regex.Matcher defaultMatcher=defaultImport.matcher(source);
+        rewritten=new StringBuffer();
+        while(defaultMatcher.find()){
+            String statement="const "+defaultMatcher.group(1)+" = require("+jsonQuote(defaultMatcher.group(2))+").default;";
+            defaultMatcher.appendReplacement(rewritten,java.util.regex.Matcher.quoteReplacement(statement));
+        }
+        defaultMatcher.appendTail(rewritten);
+        source=rewritten.toString();
+
+        java.util.regex.Pattern sideEffectImport=java.util.regex.Pattern.compile(
+                "(?m)^\\s*import\\s+['\"]([^'\"]+)['\"];?\\s*$");
+        java.util.regex.Matcher sideEffectMatcher=sideEffectImport.matcher(source);
+        rewritten=new StringBuffer();
+        while(sideEffectMatcher.find()){
+            sideEffectMatcher.appendReplacement(rewritten,java.util.regex.Matcher.quoteReplacement("require("+jsonQuote(sideEffectMatcher.group(1))+");"));
+        }
+        sideEffectMatcher.appendTail(rewritten);
+        return new ModuleProgram(sideEffectMatcher.replaceAll(""),exports);
+    }
+
+    private Path moduleRoot(Path entryPoint) {
+        Path cursor=entryPoint.getParent();
+        while(cursor!=null){
+            if(Files.isRegularFile(cursor.resolve("manifest.json")))return cursor;
+            cursor=cursor.getParent();
+        }
+        return entryPoint.getParent();
+    }
+
+    private Object requireModule(String specifier,Path importer,Path root,int depth) throws Exception {
+        if("@minecraft/server".equals(specifier)||"@minecraft/server-ui".equals(specifier))return scope;
+        if(depth>64)throw new IllegalStateException("JavaScript module dependency depth exceeded");
+        if(specifier==null||!specifier.startsWith("."))
+            throw new IllegalArgumentException("Unsupported behavior-pack module: "+specifier);
+        Path requested=importer.getParent().resolve(specifier).normalize();
+        if(!requested.startsWith(root))throw new SecurityException("JavaScript import escapes its behavior pack: "+specifier);
+        Path resolved=requested;
+        if(!Files.isRegularFile(resolved)&&!resolved.toString().endsWith(".js"))resolved=Path.of(resolved+".js");
+        if(!Files.isRegularFile(resolved)&&Files.isDirectory(requested))resolved=requested.resolve("index.js");
+        if(!Files.isRegularFile(resolved))throw new IllegalArgumentException("JavaScript module not found: "+specifier);
+        return loadModuleInternal(resolved,root,depth+1);
+    }
+
+    private Scriptable loadModuleInternal(Path entryPoint,Path root,int depth) throws Exception {
+        Path absolute=entryPoint.toAbsolutePath().normalize();
+        Path normalizedRoot=root.toAbsolutePath().normalize();
+        if(!absolute.startsWith(normalizedRoot))throw new SecurityException("JavaScript module is outside its behavior pack");
+        Scriptable cached=moduleCache.get(absolute);
+        if(cached!=null)return cached;
+        if(!Files.isRegularFile(absolute))throw new IllegalArgumentException("Script entry does not exist: "+absolute);
+        String source=Files.readString(absolute);
+        if(source.length()>2*1024*1024)throw new IllegalArgumentException("Script exceeds 2 MiB");
+        ModuleProgram program=preprocessModule(source);
+        Context cx=Context.getCurrentContext();
+        boolean entered=false;
+        if(cx==null){cx=Context.enter();entered=true;}
+        Scriptable exports=object();
+        moduleCache.put(absolute,exports);
+        try{
+            cx.setOptimizationLevel(-1);
+            cx.setLanguageVersion(Context.VERSION_ES6);
+            cx.setClassShutter(name->false);
+            Scriptable moduleScope=cx.newObject(scope);
+            moduleScope.setPrototype(scope);
+            moduleScope.setParentScope(null);
+            put(moduleScope,"exports",exports);
+            Scriptable module=object();
+            put(module,"exports",exports);
+            put(moduleScope,"module",module);
+            put(moduleScope,"require",function(args->{
+                if(args.length==0)throw new IllegalArgumentException("require needs a module specifier");
+                try{return requireModule(Context.toString(args[0]),absolute,normalizedRoot,depth);}
+                catch(RuntimeException error){throw error;}
+                catch(Exception error){throw new IllegalStateException("Could not load JavaScript dependency: "+error.getMessage(),error);}
+            }));
+            cx.evaluateString(moduleScope,program.source(),absolute.toString(),1,null);
+            for(Map.Entry<String,String> exported:program.exports().entrySet()){
+                Object value=ScriptableObject.getProperty(moduleScope,exported.getValue());
+                if(value==Scriptable.NOT_FOUND)throw new IllegalStateException("Export was not defined: "+exported.getValue()+" in "+absolute);
+                put(exports,exported.getKey(),value);
+            }
+            modules.add(absolute.toString());
+            return exports;
+        }catch(Exception error){
+            moduleCache.remove(absolute);
+            throw error;
+        }finally{
+            if(entered)Context.exit();
+        }
     }
 
     @Override public void loadModule(Path entryPoint) throws Exception {
         ensureOpen();
-        if (!Files.isRegularFile(entryPoint)) throw new IllegalArgumentException("Script entry does not exist: " + entryPoint);
-        String source = preprocessModule(Files.readString(entryPoint));
-
-        if (source.length() > 2 * 1024 * 1024) throw new IllegalArgumentException("Script exceeds 2 MiB");
-        Context cx = Context.enter();
-        try {
-            cx.setOptimizationLevel(-1);
-            cx.setLanguageVersion(Context.VERSION_ES6);
-            cx.setClassShutter(name -> false);
-            Scriptable moduleScope = cx.newObject(scope);
-            moduleScope.setPrototype(scope);
-            moduleScope.setParentScope(null);
-            cx.evaluateString(moduleScope, source, entryPoint.toString(), 1, null);
-            modules.add(entryPoint.toString());
-        } finally { Context.exit(); }
+        Path absolute=entryPoint.toAbsolutePath().normalize();
+        if(!Files.isRegularFile(absolute))throw new IllegalArgumentException("Script entry does not exist: "+entryPoint);
+        loadModuleInternal(absolute,moduleRoot(absolute),0);
     }
 
     /** Dispatches a cancellable gameplay event through the matching official before-event signal. */
