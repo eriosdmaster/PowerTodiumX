@@ -128,6 +128,7 @@ public final class PowerTodiumServer {
             loaded.warnings().forEach(w->LOG.warning("Behavior pack: "+w));
         }
         try(GameplayWorld world=new GameplayWorld(worldFile);PhpPluginManager pluginManager=new PhpPluginManager(pluginData)){
+            StructureManager structureManager=new StructureManager(worldFile.resolveSibling("structures"));
             java.util.concurrent.atomic.AtomicReference<RhinoBedrockScriptRuntime> scriptRuntimeRef=new java.util.concurrent.atomic.AtomicReference<>();
             GameplayRuntime gameplay=new GameplayRuntime(world,new GameplayRuntime.Events(){
                 @Override public boolean cancel(String event,Map<String,Object> payload){
@@ -580,6 +581,23 @@ public final class PowerTodiumServer {
                                 } catch(Exception ignored) {}
                             });
                             return java.util.Map.copyOf(result);
+                        }
+                        @Override public boolean createStructure(String id,String dimension,int fromX,int fromY,int fromZ,int toX,int toY,int toZ) {
+                            if(!"minecraft:overworld".equals(dimension)&&!"overworld".equals(dimension))return false;
+                            try{return structureManager.createFromWorld(id,world,new GameplayRuntime.BlockPosition(fromX,fromY,fromZ),new GameplayRuntime.BlockPosition(toX,toY,toZ));}
+                            catch(java.io.IOException|IllegalArgumentException invalid){return false;}
+                        }
+                        @Override public boolean placeStructure(String id,String dimension,int x,int y,int z,String rotation,String mirror) {
+                            if(!"minecraft:overworld".equals(dimension)&&!"overworld".equals(dimension))return false;
+                            try{return structureManager.place(id,world,new GameplayRuntime.BlockPosition(x,y,z),rotation,mirror);}
+                            catch(IllegalArgumentException invalid){return false;}
+                        }
+                        @Override public boolean deleteStructure(String id,String dimension) {
+                            if(!"minecraft:overworld".equals(dimension)&&!"overworld".equals(dimension))return false;
+                            try{return structureManager.delete(id);}catch(java.io.IOException|IllegalArgumentException invalid){return false;}
+                        }
+                        @Override public java.util.List<String> structureIds(String dimension) {
+                            return "minecraft:overworld".equals(dimension)||"overworld".equals(dimension)?structureManager.ids().stream().sorted().toList():java.util.List.of();
                         }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> blockInventory(String dimension,int x,int y,int z) {
                             if(!"minecraft:overworld".equals(dimension))return java.util.List.of();
