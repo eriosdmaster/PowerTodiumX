@@ -63,6 +63,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean setEntityDynamicProperty(String id,String propertyId,Object value){return false;}
         default List<String> entityDynamicPropertyIds(String id){return List.of();}
         default void clearEntityDynamicProperties(String id){}
+        default Object playerDynamicProperty(String id,String propertyId){return null;}
+        default boolean setPlayerDynamicProperty(String id,String propertyId,Object value){return false;}
+        default List<String> playerDynamicPropertyIds(String id){return List.of();}
+        default void clearPlayerDynamicProperties(String id){}
         default Object worldDynamicProperty(String propertyId){return null;}
         default boolean setWorldDynamicProperty(String propertyId,Object value){return false;}
         default List<String> worldDynamicPropertyIds(){return List.of();}
@@ -1347,10 +1351,11 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return true;
     }
 
-    private int dynamicPropertyByteCount(String entityId) {
+    private int dynamicPropertyByteCount(String entityId,boolean player) {
         int total=0;
-        for(String identifier:host.entityDynamicPropertyIds(entityId)){
-            Object value=host.entityDynamicProperty(entityId,identifier);
+        List<String> identifiers=player?host.playerDynamicPropertyIds(entityId):host.entityDynamicPropertyIds(entityId);
+        for(String identifier:identifiers){
+            Object value=player?host.playerDynamicProperty(entityId,identifier):host.entityDynamicProperty(entityId,identifier);
             total+=identifier.getBytes(java.nio.charset.StandardCharsets.UTF_8).length+1;
             if(value instanceof String text)total+=text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
             else if(value instanceof Boolean)total+=1;
@@ -1512,10 +1517,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             return a;
         }));
         put(wrapped,"triggerEvent",function(args -> args.length>0&&host.triggerEntityEvent(entity.id(),Context.toString(args[0]))));
-        put(wrapped,"getDynamicProperty",function(args -> args.length==0?null:toScriptValue(host.entityDynamicProperty(entity.id(),Context.toString(args[0])))));
-        put(wrapped,"setDynamicProperty",function(args -> args.length<2?false:host.setEntityDynamicProperty(entity.id(),Context.toString(args[0]),toJavaValue(args[1]))));
-        put(wrapped,"getDynamicPropertyIds",function(args -> stringArray(host.entityDynamicPropertyIds(entity.id()))));
-        put(wrapped,"clearDynamicProperties",function(args -> {host.clearEntityDynamicProperties(entity.id());return Undefined.instance;}));
+        put(wrapped,"getDynamicProperty",function(args -> args.length==0?null:toScriptValue(entity.player()?host.playerDynamicProperty(entity.id(),Context.toString(args[0])):host.entityDynamicProperty(entity.id(),Context.toString(args[0])))));
+        put(wrapped,"setDynamicProperty",function(args -> args.length<2?false:(entity.player()?host.setPlayerDynamicProperty(entity.id(),Context.toString(args[0]),toJavaValue(args[1])):host.setEntityDynamicProperty(entity.id(),Context.toString(args[0]),toJavaValue(args[1])))));
+        put(wrapped,"getDynamicPropertyIds",function(args -> stringArray(entity.player()?host.playerDynamicPropertyIds(entity.id()):host.entityDynamicPropertyIds(entity.id()))));
+        put(wrapped,"clearDynamicProperties",function(args -> {if(entity.player())host.clearPlayerDynamicProperties(entity.id());else host.clearEntityDynamicProperties(entity.id());return Undefined.instance;}));
         put(wrapped,"getProperty",function(args -> {
             if(args.length==0)return null;String propertyId=Context.toString(args[0]);Object current=host.entityProperty(entity.id(),propertyId);
             return toScriptValue(current!=null?current:entity.properties().get(propertyId));
@@ -1572,7 +1577,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(args.length==0||!(args[0] instanceof Scriptable supplied))throw new IllegalArgumentException("matches requires EntityQueryOptions");
             return entityMatchesQuery(entity,supplied);
         }));
-        put(wrapped,"getDynamicPropertyTotalByteCount",function(args -> dynamicPropertyByteCount(entity.id())));
+        put(wrapped,"getDynamicPropertyTotalByteCount",function(args -> dynamicPropertyByteCount(entity.id(),entity.player())));
         put(wrapped,"getPropertyIds",function(args -> stringArray(host.entityPropertyIds(entity.id()).isEmpty()?entity.properties().keySet():host.entityPropertyIds(entity.id()))));
         put(wrapped,"getComponentGroups",function(args -> stringArray(entity.componentGroups())));
         put(wrapped,"hasComponent",function(args -> {
