@@ -644,6 +644,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(after, "playerSpawn", signal("afterEvents.playerSpawn"));
         put(after,"playerJoin",signal("afterEvents.playerJoin"));
         put(after,"playerLeave",signal("afterEvents.playerLeave"));
+        put(after,"chatSend",signal("afterEvents.chatSend"));
         put(after,"playerBreakBlock",signal("afterEvents.playerBreakBlock"));
         put(after,"playerPlaceBlock",signal("afterEvents.playerPlaceBlock"));
         put(after,"playerHotbarSelectedSlotChange",signal("afterEvents.playerHotbarSelectedSlotChange"));
@@ -2051,6 +2052,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             case "block.break"->"beforeEvents.playerBreakBlock";
             case "block.place"->"beforeEvents.playerPlaceBlock";
             case "player.quit"->"beforeEvents.playerLeave";
+            case "player.chat"->"beforeEvents.chatSend";
             default->null;
         };
         if(key==null)return false;
@@ -2079,6 +2081,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             case "entity.hurt","entity.damage"->"afterEvents.entityHurt";
             case "player.join"->"afterEvents.playerJoin";
             case "player.quit"->"afterEvents.playerLeave";
+            case "player.chat"->"afterEvents.chatSend";
             case "block.break"->"afterEvents.playerBreakBlock";
             case "block.place"->"afterEvents.playerPlaceBlock";
             case "player.death"->"afterEvents.entityDie";
