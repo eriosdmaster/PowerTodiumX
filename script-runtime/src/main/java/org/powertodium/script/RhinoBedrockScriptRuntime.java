@@ -53,6 +53,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default List<Item> playerInventory(Player player){return List.of();}
         default List<Item> blockInventory(String dimension,int x,int y,int z){return List.of();}
         default int itemMaxDurability(String typeId){return 0;}
+        default Map<String,Object> itemComponents(String typeId){return Map.of();}
         default boolean setBlockInventorySlot(String dimension,int x,int y,int z,int slot,String typeId,int amount,int damage){return false;}
         default List<String> entityTags(String id){return List.of();}
         default boolean addEntityTag(String id,String tag){return false;}
@@ -1696,16 +1697,22 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             String otherType=stringOption(other,"typeId");int otherDamage=(int)numberOption(other,"damage",0);
             return typeId.equals(otherType)&&currentDamage[0]==otherDamage;
         }));
-        put(stack,"hasComponent",function(args -> args.length>0&&maxDurability>0&&normalizeIdentifier(Context.toString(args[0])).equals("minecraft:durability")));
+        put(stack,"hasComponent",function(args -> {if(args.length==0)return false;String id=normalizeIdentifier(Context.toString(args[0]));return id.equals("minecraft:durability")&&maxDurability>0||host.itemComponents(typeId).containsKey(id);}));
         put(stack,"getComponent",function(args -> {
-            if(args.length==0||maxDurability==0||!normalizeIdentifier(Context.toString(args[0])).equals("minecraft:durability"))return null;
-            Scriptable durability=object();put(durability,"typeId","minecraft:durability");put(durability,"maxDurability",maxDurability);
-            ((ScriptableObject)durability).defineProperty("damage",()->currentDamage[0],value->{double numeric=Context.toNumber(value);if(!Double.isFinite(numeric)||numeric!=Math.rint(numeric)||numeric<0||numeric>maxDurability)throw Context.reportRuntimeError("Durability damage out of range");currentDamage[0]=(int)numeric;},ScriptableObject.EMPTY);
-            put(durability,"isValid",true);return durability;
+            if(args.length==0)return null;String id=normalizeIdentifier(Context.toString(args[0]));
+            if(id.equals("minecraft:durability")&&maxDurability>0){
+                Scriptable durability=object();put(durability,"typeId",id);put(durability,"maxDurability",maxDurability);
+                ((ScriptableObject)durability).defineProperty("damage",()->currentDamage[0],value->{double numeric=Context.toNumber(value);if(!Double.isFinite(numeric)||numeric!=Math.rint(numeric)||numeric<0||numeric>maxDurability)throw Context.reportRuntimeError("Durability damage out of range");currentDamage[0]=(int)numeric;},ScriptableObject.EMPTY);
+                put(durability,"isValid",true);return durability;
+            }
+            Object raw=host.itemComponents(typeId).get(id);if(!(raw instanceof Map<?,?> values))return null;
+            Scriptable component=object();put(component,"typeId",id);put(component,"isValid",true);
+            values.forEach((key,value)->put(component,String.valueOf(key),toScriptValue(value)));return component;
         }));
         put(stack,"getComponents",function(args -> {
-            Scriptable result=Context.getCurrentContext().newArray(scope,0);
-            if(maxDurability>0){Object durability=ScriptableObject.getProperty(stack,"getComponent");if(durability instanceof Function getter){Object value=getter.call(Context.getCurrentContext(),scope,stack,new Object[]{"minecraft:durability"});result.put(0,result,value);}}
+            Scriptable result=Context.getCurrentContext().newArray(scope,0);int index=0;
+            if(maxDurability>0){Object getterValue=ScriptableObject.getProperty(stack,"getComponent");if(getterValue instanceof Function getter){Object value=getter.call(Context.getCurrentContext(),scope,stack,new Object[]{"minecraft:durability"});result.put(index++,result,value);}}
+            for(String id:host.itemComponents(typeId).keySet()){Object getterValue=ScriptableObject.getProperty(stack,"getComponent");if(getterValue instanceof Function getter){Object value=getter.call(Context.getCurrentContext(),scope,stack,new Object[]{id});if(value!=null)result.put(index++,result,value);}}
             return result;
         }));
         return stack;
