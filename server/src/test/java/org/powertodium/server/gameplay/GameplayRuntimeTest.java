@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class GameplayRuntimeTest {
     static final class World implements GameplayRuntime.WorldAccess {
         final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new HashMap<>();
+        java.util.function.BiConsumer<UUID,String> chatRecorder=(player,message)->{};
+        void setChatRecorder(java.util.function.BiConsumer<UUID,String> sink){chatRecorder=sink;}
+        @Override public void broadcastChat(UUID player,String message){chatRecorder.accept(player,message);}
         public boolean isChunkLoaded(int x,int z){return true;}
         public boolean isInsideBuildHeight(int y){return y>=-64&&y<=320;}
         public boolean isSolid(GameplayRuntime.BlockPosition p){return !block(p).identifier().equals("minecraft:air");}
@@ -68,6 +71,29 @@ class GameplayRuntimeTest {
         assertTrue(game.quit(id,"bye"));
         assertEquals(List.of("player.join","player.hotbar_select","player.quit"),events);
     }
+    @Test void chatUsesAuthenticatedSessionAndHonorsCancellableEvents(){
+        World world=new World();
+        List<String> broadcasts=new ArrayList<>(),scriptEvents=new ArrayList<>();
+        worldChatSink(world,broadcasts);
+        GameplayRuntime game=new GameplayRuntime(world,new GameplayRuntime.Events(){
+            @Override public boolean cancel(String event,Map<String,Object> payload){
+                return event.equals("player.chat")&&"blocked".equals(payload.get("message"));
+            }
+        },null);
+        game.setScriptEventSink((event,payload)->scriptEvents.add(event));
+        UUID id=UUID.randomUUID();
+        assertNotNull(game.join(id,"xuid","Alex",new GameplayRuntime.Position(0,64,0,0,0),false));
+        assertFalse(game.chat(id,"blocked"));
+        assertTrue(game.chat(id,"hello"));
+        assertFalse(game.chat(UUID.randomUUID(),"forged"));
+        assertEquals(List.of("Alex:hello"),broadcasts);
+        assertEquals(List.of("player.join","player.chat"),scriptEvents);
+    }
+
+    private static void worldChatSink(World world,List<String> broadcasts){
+        world.setChatRecorder((player,message)->broadcasts.add("Alex:"+message));
+    }
+
     @Test void permissionsAndQuitAreSessionScoped(){
         World world=new World();GameplayRuntime game=new GameplayRuntime(world,null,null);
         UUID id=UUID.randomUUID();var p=game.join(id,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
