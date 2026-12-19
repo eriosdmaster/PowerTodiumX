@@ -105,6 +105,8 @@ public final class BedrockGameplayPacketAdapter {
     }
 
     private boolean chat(Object packet)throws ReflectiveOperationException {
+        Object type=first(packet,"getType");
+        if(type!=null&&!type.toString().equalsIgnoreCase("CHAT"))return false;
         Object raw=first(packet,"getMessage");
         return raw instanceof String message&&gameplay.chat(playerId,message);
     }
