@@ -40,7 +40,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 |---|---|
 | `world` | Player enumeration, broadcast, dimension lookup, persistent typed dynamic properties and byte count, scoreboard, world clocks, absolute/day/time counters, before/after event signal containers |
 | `Dimension` | Identifier, player/entity queries, block reads and vertical searches (`getBlockAbove`, `getBlockBelow`, `getTopmostBlock`), height-range metadata, loaded-chunk checks, sky/total light queries, entity spawning, command execution |
-| `Block` | Type, location, air/solid flags, permutation view, identifier matching, type/permutation mutation |
+| `Block` | Type, location, air/solid flags, state-aware permutation, identifier/state matching, block tags, type/permutation mutation |\n| `BlockPermutation` | Palette-backed `resolve`, `getAllStates`, `getState`, `getTags`, `matches` and validated `withState`; block writes resolve to real Bedrock palette runtime IDs |
 | `Entity` | Identifier, type, location, health and supported data-driven components including mutable health/movement, A* navigation and timed status effects, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, scoreboard identity, AABB geometry, standing-block queries, query matching, damage, kill, tag operations |
 | `Player` | Identifier, name, location, message/command, health, teleport, inventory and tag operations |
 | `Container` | 36-slot player inventory reads/writes, dynamic empty-slot count, add/remove/contains; ItemStack snapshots support validated mutable amounts, cloning, stackability/empty/valid flags and type/damage matching |
@@ -59,7 +59,7 @@ This is the explicit remaining work, not an implied claim of support:
 - Complete `@minecraft/server` 2.11.0 class, enum, type and method surface.
 - Complete `@minecraft/server` 2.11.0 class, enum, type and method surface remains outstanding; the current list is a connected subset.
 - Complete component class parity and mutable component operations; current behavior-entity components are snapshots from the active Behavior Pack component data. Effects, full attribute mutation, equipment, navigation and full damage source parity remain outstanding.
-- Block components, block inventories, permutation state serialization, ray casts, block utilities, structure APIs, particles, explosions, weather, biome and height APIs.
+- Block components and inventories, block utilities, structure APIs, explosions, weather, biome queries and advanced height APIs. Block raycasts, entity raycasts and particle emission are already implemented.
 - Nether and End world adapters; current live world storage is the Overworld only.
 - Entity dynamic properties are serialized by UUID in world metadata v8; entity actor identity restoration is not yet implemented, so a respawned actor with a newly generated UUID will not automatically inherit an earlier actor’s properties. World and player dynamic properties are persisted as well.
 - Container semantics still need complete Bedrock slot rules, item metadata/NBT, item components and transactional slot validation. The current ItemStack surface is a partial inventory value model, not full Bedrock ItemStack parity.
