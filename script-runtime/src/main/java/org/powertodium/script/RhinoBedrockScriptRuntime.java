@@ -31,6 +31,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default Collection<Entity> entities(String dimension){return List.of();}
         default Entity spawnEntity(String dimension,String typeId,double x,double y,double z){return null;}
         default boolean spawnXp(String dimension,double x,double y,double z,int amount){return false;}
+        default ExplosionResult createExplosion(String dimension,double x,double y,double z,double power,boolean breaksBlocks,String sourceEntityId){return null;}
         default boolean damageEntity(String id,double amount,String cause){return false;}
         default Double entityHealth(String id){return null;}
         default boolean setEntityHealth(String id,double value){return false;}
@@ -131,6 +132,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 throw new IllegalArgumentException("Invalid script inventory item snapshot");
         }
     }
+    public record ExplosionResult(int affectedBlocks,int damagedPlayers,int damagedEntities) {}
     public record WorldClockSnapshot(long time,boolean paused) {}
     public record EntityEffectSnapshot(String typeId,int amplifier,int durationTicks,boolean ambient,boolean showParticles) {}
     public record ScoreboardObjectiveSnapshot(String id,String displayName,Map<String,Integer> scores) {
@@ -1112,7 +1114,16 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if (args.length == 0) throw new IllegalArgumentException("runCommandAsync requires a command");
             host.runCommand(Context.toString(args[0])); return commandResult();
         }));
-        put(result, "createExplosion", function(args -> { throw new UnsupportedOperationException("Explosion simulation is not implemented by the world engine"); }));
+        put(result, "createExplosion", function(args -> {
+            if(args.length<2||!(args[0] instanceof Scriptable location))throw new IllegalArgumentException("createExplosion requires a location and power");
+            double power=Context.toNumber(args[1]);Scriptable options=args.length>2&&args[2] instanceof Scriptable value?value:null;
+            Object breakOption=options==null?Scriptable.NOT_FOUND:ScriptableObject.getProperty(options,"breaksBlocks");
+            boolean breaksBlocks=breakOption==Scriptable.NOT_FOUND||Context.toBoolean(breakOption);
+            String source=options==null?"":stringOption(options,"source");
+            ExplosionResult explosion=host.createExplosion(dimensionId,coord(location,"x"),coord(location,"y"),coord(location,"z"),power,breaksBlocks,source);
+            if(explosion==null)throw new IllegalStateException("Could not create explosion in "+dimensionId);
+            Scriptable resultObject=object();put(resultObject,"affectedBlocks",explosion.affectedBlocks());put(resultObject,"damagedPlayers",explosion.damagedPlayers());put(resultObject,"damagedEntities",explosion.damagedEntities());return resultObject;
+        }));
         return result;
     }
 
