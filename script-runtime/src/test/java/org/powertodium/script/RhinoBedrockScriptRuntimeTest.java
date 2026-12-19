@@ -229,6 +229,30 @@ final class RhinoBedrockScriptRuntimeTest {
         }finally{runtime.close();}
     }
 
+    @Test void dispatchesCancellableAndAfterChatSendEvents() throws Exception {
+        java.util.List<String> messages=new java.util.ArrayList<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public void log(String level,String message){messages.add(message);}
+        });
+        try{
+            Path script=temp.resolve("chat-events.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                world.beforeEvents.chatSend.subscribe(event => {
+                    if(event.sender.name === "Alex" && event.message === "blocked") event.cancel = true;
+                });
+                world.afterEvents.chatSend.subscribe(event => console.log(event.sender.name + ":" + event.message));
+                """);
+            runtime.loadModule(script);
+            assertTrue(runtime.emitCancellableEvent("player.chat",Map.of("sender",Map.of("name","Alex"),"message","blocked")));
+            assertFalse(runtime.emitCancellableEvent("player.chat",Map.of("sender",Map.of("name","Alex"),"message","hello")));
+            runtime.emitEvent("player.chat",Map.of("sender",Map.of("name","Alex"),"message","hello"));
+            assertEquals(List.of("Alex:hello"),messages);
+        }finally{runtime.close();}
+    }
+
     @Test void dispatchesGameplayAfterEventsIntoScriptSubscriptions() throws Exception {
         java.util.List<String> received=new java.util.ArrayList<>();
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
