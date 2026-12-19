@@ -242,7 +242,7 @@ final class RhinoBedrockScriptRuntimeTest {
             assertTrue(logs.contains("action:false:1"),logs.toString());
             assertTrue(logs.contains("message:false:true"),logs.toString());
             assertTrue(logs.contains("custom:false:[\"Alex\",true,1,5]"),logs.toString());
-            assertTrue(logs.contains("cancelled:true"),logs.toString());
+            assertTrue(logs.contains("cancelled:true:UserClosed"),logs.toString());
         }finally{runtime.close();}
     }
 
