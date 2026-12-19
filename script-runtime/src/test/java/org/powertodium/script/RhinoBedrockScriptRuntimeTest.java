@@ -15,6 +15,62 @@ import static org.junit.jupiter.api.Assertions.*;
 final class RhinoBedrockScriptRuntimeTest {
     @TempDir Path temp;
 
+    @Test void entityTeleportUsesTheAuthoritativeHostOperation() throws Exception {
+        java.util.List<String> teleports=new java.util.ArrayList<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension){
+                return List.of(new RhinoBedrockScriptRuntime.Entity("00000000-0000-0000-0000-000000000001","minecraft:zombie",1,64,2,20,20,false));
+            }
+            @Override public boolean teleportEntity(String id,double x,double y,double z){
+                teleports.add(id+":"+x+","+y+","+z);return true;
+            }
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("entity-teleport.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const entity=world.getEntity("00000000-0000-0000-0000-000000000001");
+                if(!entity.teleport({x:12,y:70,z:-8}))throw new Error("entity teleport failed");
+                """);
+            runtime.loadModule(script);
+            assertEquals(List.of("00000000-0000-0000-0000-000000000001:12.0,70.0,-8.0"),teleports);
+        }finally{runtime.close();}
+    }
+
+    @Test void playerDynamicPropertiesUsePlayerScopedStorage() throws Exception {
+        Map<String,Object> values=new java.util.LinkedHashMap<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension){
+                return List.of(new RhinoBedrockScriptRuntime.Entity("player-1","minecraft:player",0,64,0,20,20,true));
+            }
+            @Override public Object playerDynamicProperty(String id,String key){return values.get(key);}
+            @Override public boolean setPlayerDynamicProperty(String id,String key,Object value){values.put(key,value);return true;}
+            @Override public List<String> playerDynamicPropertyIds(String id){return List.copyOf(values.keySet());}
+            @Override public void clearPlayerDynamicProperties(String id){values.clear();}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("player-dynamic-properties.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const player=world.getEntity("player-1");
+                player.setDynamicProperty("profile:coins",125);
+                if(player.getDynamicProperty("profile:coins")!==125)throw new Error("player property read failed");
+                if(!player.getDynamicPropertyIds().includes("profile:coins"))throw new Error("player property ids failed");
+                if(player.getDynamicPropertyTotalByteCount()<=0)throw new Error("player property byte count failed");
+                player.clearDynamicProperties();
+                if(player.getDynamicProperty("profile:coins")!==null)throw new Error("player property clear failed");
+                """);
+            runtime.loadModule(script);
+            assertTrue(values.isEmpty());
+        }finally{runtime.close();}
+    }
+
     @Test void exposesVectorBlockDimensionAndTickApisAgainstHost() throws Exception {
         AtomicInteger writes = new AtomicInteger();
         AtomicInteger messages = new AtomicInteger();
