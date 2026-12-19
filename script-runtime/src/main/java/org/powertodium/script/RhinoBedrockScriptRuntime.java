@@ -1234,9 +1234,14 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         for(Object key:expected.getIds()){
             String name=String.valueOf(key);
             Object raw=key instanceof Number n?ScriptableObject.getProperty(expected,n.intValue()):ScriptableObject.getProperty(expected,name);
-            if(!Objects.equals(actual.get(name),toJavaValue(raw)))return false;
+            if(!sameBlockStateValue(actual.get(name),toJavaValue(raw)))return false;
         }
         return true;
+    }
+
+    private static boolean sameBlockStateValue(Object left,Object right) {
+        if(left instanceof Number a&&right instanceof Number b)return Double.compare(a.doubleValue(),b.doubleValue())==0;
+        return Objects.equals(left,right);
     }
 
     private Scriptable queryEntities(String dimension,Object optionsValue) {
