@@ -1796,6 +1796,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         exportList.appendTail(exportRewritten);
         source=exportRewritten.toString();
         source=source.replaceAll("(?m)^\\s*export\\s+(?=(const|let|var|function|class)\\b)","");
+        source=source.replaceAll("(?m)^\\s*(?:const|let)\\s+(?=[A-Za-z_$])","var ");
         source=source.replaceAll("(?m)^\\s*export\\s+default\\s+","exports.default = ");
 
         java.util.regex.Pattern namespaceImport=java.util.regex.Pattern.compile(
