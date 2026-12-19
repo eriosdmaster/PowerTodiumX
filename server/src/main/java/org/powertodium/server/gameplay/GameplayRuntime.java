@@ -63,6 +63,7 @@ public final class GameplayRuntime {
         private final ItemStack[] inventory=new ItemStack[36];
         private final int[] inventoryNetIds=new int[36];
         private double health=20, maxHealth=20, food=20;
+        private double velocityX,velocityY,velocityZ;
         private boolean connected=true, operator, sprinting, sneaking;
         private int selectedHotbarSlot;
         private final Set<String> permissions=new HashSet<>();
@@ -73,6 +74,7 @@ public final class GameplayRuntime {
         }
         public UUID id(){return id;} public String xuid(){return xuid;} public String name(){return name;}
         public Position position(){return position;} public double health(){return health;}
+        public EntityActor.Velocity velocity(){return new EntityActor.Velocity(velocityX,velocityY,velocityZ);}
         public double food(){return food;} public boolean connected(){return connected;}
         public boolean operator(){return operator;}
         public boolean sprinting(){return sprinting;} public boolean sneaking(){return sneaking;}
@@ -106,6 +108,12 @@ public final class GameplayRuntime {
     public void setPlayerStateSink(java.util.function.Consumer<PlayerSession> sink){this.playerStateSink=sink==null?player->{}:sink;}
     public void setScriptEventSink(BiConsumer<String,Map<String,Object>> sink){this.scriptEventSink=sink==null?(event,data)->{}:sink;}
     public void syncPlayerState(UUID id){PlayerSession p=players.get(id);if(p!=null)playerStateSink.accept(p);}
+    public synchronized boolean applyPlayerImpulse(UUID id,double x,double y,double z){
+        PlayerSession player=players.get(id);if(player==null||!player.connected||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||Math.abs(x)>100||Math.abs(y)>100||Math.abs(z)>100)return false;
+        double vx=player.velocityX+x,vy=player.velocityY+y,vz=player.velocityZ+z;if(Math.abs(vx)>100||Math.abs(vy)>100||Math.abs(vz)>100)return false;
+        player.velocityX=vx;player.velocityY=vy;player.velocityZ=vz;return true;
+    }
+    public synchronized boolean clearPlayerVelocity(UUID id){PlayerSession player=players.get(id);if(player==null)return false;player.velocityX=player.velocityY=player.velocityZ=0;return true;}
     public synchronized boolean setHealth(UUID id,double health){PlayerSession p=players.get(id);if(p==null||!Double.isFinite(health))return false;p.health=Math.max(0,Math.min(p.maxHealth,health));playerStateSink.accept(p);return true;}
     public synchronized boolean setFood(UUID id,double food){PlayerSession p=players.get(id);if(p==null||!Double.isFinite(food))return false;p.food=Math.max(0,Math.min(20,food));playerStateSink.accept(p);return true;}
 
@@ -287,7 +295,7 @@ public final class GameplayRuntime {
             if(!player.connected||player.health<=0)continue;
             double dx=player.position.x()-center.x(),dy=player.position.y()-center.y(),dz=player.position.z()-center.z(),distance=Math.sqrt(dx*dx+dy*dy+dz*dz);
             if(distance>radius)continue;double impact=1.0-distance/radius;double damage=((impact*impact+impact)/2.0)*7.0*radius+1.0;
-            if(damagePlayer(player.id,damage,source,"explosion")){damagedPlayers++;double magnitude=Math.sqrt(dx*dx+dy*dy+dz*dz);if(magnitude<0.0001){dx=0;dy=1;dz=0;magnitude=1;}double strength=impact*1.5;Position pushed=new Position(player.position.x()+dx/magnitude*strength,player.position.y()+dy/magnitude*strength+0.25,player.position.z()+dz/magnitude*strength,player.position.yaw(),player.position.pitch());if(world.canMove(player.position,pushed)){player.position=pushed;world.broadcastPosition(player.id,pushed);}}
+            if(damagePlayer(player.id,damage,source,"explosion")){damagedPlayers++;double magnitude=Math.sqrt(dx*dx+dy*dy+dz*dz);if(magnitude<0.0001){dx=0;dy=1;dz=0;magnitude=1;}double strength=impact*1.5;applyPlayerImpulse(player.id,dx/magnitude*strength,dy/magnitude*strength+0.25,dz/magnitude*strength);}
         }
         for(EntityState entity:new ArrayList<>(entities.values())){
             if(!entity.alive())continue;double dx=entity.position().x()-center.x(),dy=entity.position().y()-center.y(),dz=entity.position().z()-center.z(),distance=Math.sqrt(dx*dx+dy*dy+dz*dz);
@@ -299,7 +307,17 @@ public final class GameplayRuntime {
     public EntityState entity(UUID id){return entities.get(id);}
     public Collection<EntityState> entities(){return List.copyOf(entities.values());}
 
-    public synchronized void tick(){tick++;}
+    public synchronized void tick(){
+        tick++;
+        for(PlayerSession player:players.values()){
+            if(!player.connected||(player.velocityX==0&&player.velocityY==0&&player.velocityZ==0))continue;
+            Position from=player.position,to=new Position(from.x()+player.velocityX,from.y()+player.velocityY,from.z()+player.velocityZ,from.yaw(),from.pitch());
+            if(world.canMove(from,to)){player.position=to;world.broadcastPosition(player.id,to);}
+            else player.velocityX=player.velocityY=player.velocityZ=0;
+            player.velocityX*=0.91;player.velocityY*=0.98;player.velocityZ*=0.91;
+            if(Math.abs(player.velocityX)<0.001)player.velocityX=0;if(Math.abs(player.velocityY)<0.001)player.velocityY=0;if(Math.abs(player.velocityZ)<0.001)player.velocityZ=0;
+        }
+    }
     public long currentTick(){return tick;}
     public void dispatchPluginEvent(String event,Map<String,Object> data){phpEvents.accept(event,Map.copyOf(data));}
     private Map<String,Object> playerPayload(PlayerSession p){
