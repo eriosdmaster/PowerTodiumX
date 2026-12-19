@@ -138,7 +138,6 @@ public final class PowerTodiumServer {
                 case "minecraft:the_end","the_end","end"->endWorld;
                 default->null;
             };
-            java.util.function.IntPredicate dimensionHeight=y->y>=-64&&y<=320;
             StructureManager structureManager=new StructureManager(worldFile.resolveSibling("structures"));
             java.util.concurrent.atomic.AtomicReference<RhinoBedrockScriptRuntime> scriptRuntimeRef=new java.util.concurrent.atomic.AtomicReference<>();
             GameplayRuntime gameplay=new GameplayRuntime(world,new GameplayRuntime.Events(){
@@ -480,7 +479,8 @@ public final class PowerTodiumServer {
                         @Override public java.util.List<String> worldDynamicPropertyIds() { return new java.util.ArrayList<>(world.dynamicPropertyIds()); }
                         @Override public void clearWorldDynamicProperties() { world.clearDynamicProperties(); }
                         @Override public boolean playSound(String dimension,String soundId,double x,double y,double z,double volume,double pitch) {
-                            try{world.playSound(dimension,soundId,x,y,z,volume,pitch);return true;}
+                            GameplayWorld dimensionWorld=worldForDimension.apply(dimension);if(dimensionWorld==null)return false;
+                            try{dimensionWorld.playSound(dimension,soundId,x,y,z,volume,pitch);return true;}
                             catch(IllegalArgumentException invalid){return false;}
                         }
                         @Override public void stopSound(String soundId) { world.stopSound(soundId); }
@@ -512,7 +512,8 @@ public final class PowerTodiumServer {
                             }catch(IllegalArgumentException invalid){return null;}
                         }
                         @Override public boolean spawnParticle(String dimension,String effectName,double x,double y,double z,String molangJson) {
-                            try{world.spawnParticle(dimension,x,y,z,effectName,molangJson);return true;}
+                            GameplayWorld dimensionWorld=worldForDimension.apply(dimension);if(dimensionWorld==null)return false;
+                            try{dimensionWorld.spawnParticle(dimension,x,y,z,effectName,molangJson);return true;}
                             catch(IllegalArgumentException invalid){return false;}
                         }
                         @Override public boolean openForm(String playerId,int formId,String json) {
@@ -611,18 +612,18 @@ public final class PowerTodiumServer {
                             return "minecraft:overworld".equals(dimension)||"overworld".equals(dimension)?structureManager.ids().stream().sorted().toList():java.util.List.of();
                         }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> blockInventory(String dimension,int x,int y,int z) {
-                            if(!"minecraft:overworld".equals(dimension))return java.util.List.of();
+                            GameplayWorld dimensionWorld=worldForDimension.apply(dimension);if(dimensionWorld==null)return java.util.List.of();
                             var pos=new GameplayRuntime.BlockPosition(x,y,z);
                             java.util.List<RhinoBedrockScriptRuntime.Item> result=new java.util.ArrayList<>();
-                            java.util.List<GameplayRuntime.ItemStack> slots=world.blockInventory(pos);
+                            java.util.List<GameplayRuntime.ItemStack> slots=dimensionWorld.blockInventory(pos);
                             for(int slot=0;slot<slots.size();slot++){var stack=slots.get(slot);if(stack!=null)result.add(new RhinoBedrockScriptRuntime.Item(stack.identifier(),stack.count(),slot,64,stack.damage()));}
                             return result;
                         }
                         @Override public boolean setBlockInventorySlot(String dimension,int x,int y,int z,int slot,String typeId,int amount,int damage) {
-                            if(!"minecraft:overworld".equals(dimension)||amount<0||amount>64||damage<0)return false;
+                            GameplayWorld dimensionWorld=worldForDimension.apply(dimension);if(dimensionWorld==null||amount<0||amount>64||damage<0)return false;
                             try {
                                 var item=amount==0?null:new GameplayRuntime.ItemStack(typeId,amount,damage);
-                                return world.setBlockInventorySlot(new GameplayRuntime.BlockPosition(x,y,z),slot,item);
+                                return dimensionWorld.setBlockInventorySlot(new GameplayRuntime.BlockPosition(x,y,z),slot,item);
                             } catch(IllegalArgumentException invalid) { return false; }
                         }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
