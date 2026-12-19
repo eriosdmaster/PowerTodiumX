@@ -778,4 +778,26 @@ final class RhinoBedrockScriptRuntimeTest {
             assertEquals(List.of("create:demo:house:overworld:0:64:0:1:65:1","place:demo:house:overworld:10:64:10:Rotate90:None","delete:demo:house:minecraft:overworld"),calls);
         }finally{runtime.close();}
     }
+
+    @Test void dimensionBiomeQueriesExposeRegistryClimateAndTags()throws Exception{
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public RhinoBedrockScriptRuntime.BiomeSnapshot biomeAt(String dimension,int x,int z){return new RhinoBedrockScriptRuntime.BiomeSnapshot("minecraft:plains",0.8,0.4,List.of("overworld","plains"));}
+            @Override public List<RhinoBedrockScriptRuntime.BiomeSnapshot> biomeTypes(){return List.of(new RhinoBedrockScriptRuntime.BiomeSnapshot("minecraft:plains",0.8,0.4,List.of("plains")),new RhinoBedrockScriptRuntime.BiomeSnapshot("minecraft:desert",2.0,0,List.of("desert")));}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("dimension-biome.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const dimension=world.getDimension("overworld");
+                const biome=dimension.getBiome({x:10,y:64,z:-20});
+                if(biome.id!=="minecraft:plains"||biome.temperature!==0.8||biome.downfall!==0.4)throw new Error("biome data missing");
+                if(!biome.hasTag("plains")||!biome.getTags().includes("overworld"))throw new Error("biome tags missing");
+                if(dimension.getBiomeTypes().length!==2)throw new Error("biome registry enumeration missing");
+                """);
+            runtime.loadModule(script);
+        }finally{runtime.close();}
+    }
 }
