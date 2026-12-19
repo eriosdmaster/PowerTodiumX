@@ -813,7 +813,7 @@ final class RhinoBedrockScriptRuntimeTest {
         try{
             Path script=temp.resolve("dimension-weather.js");
             Files.writeString(script,"""
-                import { world } from "@minecraft/server";
+                const world=require("@minecraft/server").world;
                 const d=world.getDimension("overworld");
                 if(d.getWeather()!=="rain")throw new Error("weather query");
                 if(!d.setWeather("thunder",2400))throw new Error("weather update");
