@@ -252,12 +252,12 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
             if(p.y()==0||p.y()==127)return BEDROCK;
             if(p.y()>surface)return AIR;
             if(isCave(p.x(),p.y(),p.z(),surface))return AIR;
-            return new GameplayRuntime.BlockState("minecraft:netherrack",2);
+            return new GameplayRuntime.BlockState("minecraft:netherrack",0);
         }
         if(dimensionType==DimensionType.END){
             if(p.y()==0)return BEDROCK;
             if(p.y()>surface)return AIR;
-            return new GameplayRuntime.BlockState("minecraft:end_stone",3);
+            return new GameplayRuntime.BlockState("minecraft:end_stone",0);
         }
         if(p.y()==-64)return BEDROCK;
         if(p.y()>surface)return AIR;
