@@ -40,7 +40,8 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 |---|---|
 | `world` | Player enumeration, broadcast, dimension lookup, persistent typed dynamic properties and byte count, scoreboard, world clocks, absolute/day/time counters, before/after event signal containers |
 | `Dimension` | Identifier, player/entity queries, block reads and vertical searches (`getBlockAbove`, `getBlockBelow`, `getTopmostBlock`), height-range metadata, loaded-chunk checks, sky/total light queries, entity spawning, command execution |
-| `Block` | Type, location, air/solid flags, state-aware permutation, identifier/state matching, block tags, type/permutation mutation |\n| `BlockPermutation` | Palette-backed `resolve`, `getAllStates`, `getState`, `getTags`, `matches` and validated `withState`; block writes resolve to real Bedrock palette runtime IDs |
+| `Block` | Type, location, air/solid flags, state-aware permutation, identifier/state matching, block tags, type/permutation mutation |
+| `BlockPermutation` | Palette-backed `resolve`, `getAllStates`, `getState`, `getTags`, `matches` and validated `withState`; block writes resolve to real Bedrock palette runtime IDs |
 | `Entity` | Identifier, type, location, health and supported data-driven components including mutable health/movement, A* navigation and timed status effects, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, scoreboard identity, AABB geometry, standing-block queries, query matching, damage, kill, tag operations |
 | `Player` | Identifier, name, location, message/command, health, teleport, inventory and tag operations |
 | `Container` | 36-slot player inventory reads/writes, dynamic empty-slot count, add/remove/contains; ItemStack snapshots support validated mutable amounts, cloning, stackability/empty/valid flags and type/damage matching |
