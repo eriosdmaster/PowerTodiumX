@@ -1781,7 +1781,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 for(int i=0;i<values.size();i++)a.put(i,a,values.get(i));return a;
             }));
             put(wrapped,"getDynamicProperty",function(args -> {
-                if(args.length==0)return Undefined.instance;Object value=host.entityDynamicProperty(player.id(),Context.toString(args[0]));
+                if(args.length==0)return Undefined.instance;Object value=host.playerDynamicProperty(player.id(),Context.toString(args[0]));
                 if(value instanceof Map<?,?> map)return vector(((Number)map.get("x")).doubleValue(),((Number)map.get("y")).doubleValue(),((Number)map.get("z")).doubleValue());
                 return value==null?Undefined.instance:value;
             }));
@@ -1789,20 +1789,20 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 if(args.length<2)throw new IllegalArgumentException("setDynamicProperty requires an identifier and value");
                 String id=Context.toString(args[0]);Object value=toJavaValue(args[1]);
                 if(!(value==null||value instanceof String||value instanceof Number||value instanceof Boolean||value instanceof Map<?,?>))throw new IllegalArgumentException("Unsupported player dynamic property value");
-                if(!host.setEntityDynamicProperty(player.id(),id,value))throw new IllegalArgumentException("Could not set player dynamic property: "+id);
+                if(!host.setPlayerDynamicProperty(player.id(),id,value))throw new IllegalArgumentException("Could not set player dynamic property: "+id);
                 return Undefined.instance;
             }));
             put(wrapped,"setDynamicProperties",function(args -> {
                 if(args.length==0||!(args[0] instanceof Scriptable values))throw new IllegalArgumentException("setDynamicProperties requires a record");
                 for(Object key:values.getIds()){
                     String id=String.valueOf(key);Object raw=key instanceof Number n?ScriptableObject.getProperty(values,n.intValue()):ScriptableObject.getProperty(values,id);
-                    if(!host.setEntityDynamicProperty(player.id(),id,toJavaValue(raw)))throw new IllegalArgumentException("Could not set player dynamic property: "+id);
+                    if(!host.setPlayerDynamicProperty(player.id(),id,toJavaValue(raw)))throw new IllegalArgumentException("Could not set player dynamic property: "+id);
                 }
                 return Undefined.instance;
             }));
-            put(wrapped,"getDynamicPropertyIds",function(args -> stringArray(host.entityDynamicPropertyIds(player.id()))));
-            put(wrapped,"getDynamicPropertyTotalByteCount",function(args -> dynamicPropertyByteCount(player.id())));
-            put(wrapped,"clearDynamicProperties",function(args -> {host.clearEntityDynamicProperties(player.id());return Undefined.instance;}));
+            put(wrapped,"getDynamicPropertyIds",function(args -> stringArray(host.playerDynamicPropertyIds(player.id()))));
+            put(wrapped,"getDynamicPropertyTotalByteCount",function(args -> dynamicPropertyByteCount(player.id(),true)));
+            put(wrapped,"clearDynamicProperties",function(args -> {host.clearPlayerDynamicProperties(player.id());return Undefined.instance;}));
             put(wrapped,"getComponent",function(args -> {
                 if(args.length==0)return null;String component=Context.toString(args[0]);
                 if(component.equals("minecraft:health")||component.equals("health")){
