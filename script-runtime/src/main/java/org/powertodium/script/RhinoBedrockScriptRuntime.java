@@ -32,6 +32,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default Entity spawnEntity(String dimension,String typeId,double x,double y,double z){return null;}
         default boolean spawnXp(String dimension,double x,double y,double z,int amount){return false;}
         default ExplosionResult createExplosion(String dimension,double x,double y,double z,double power,boolean breaksBlocks,String sourceEntityId){return null;}
+        default BiomeSnapshot biomeAt(String dimension,int x,int z){return null;}
+        default List<BiomeSnapshot> biomeTypes(){return List.of();}
         default boolean damageEntity(String id,double amount,String cause){return false;}
         default Double entityHealth(String id){return null;}
         default boolean setEntityHealth(String id,double value){return false;}
@@ -137,6 +139,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }
     }
     public record ExplosionResult(int affectedBlocks,int damagedPlayers,int damagedEntities) {}
+    public record BiomeSnapshot(String id,double temperature,double downfall,List<String> tags){public BiomeSnapshot{tags=List.copyOf(tags);}}
     public record WorldClockSnapshot(long time,boolean paused) {}
     public record EntityEffectSnapshot(String typeId,int amplifier,int durationTicks,boolean ambient,boolean showParticles) {}
     public record ScoreboardObjectiveSnapshot(String id,String displayName,Map<String,Integer> scores) {
@@ -642,6 +645,13 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(scope, "system", system);
     }
 
+    private Scriptable wrapBiome(BiomeSnapshot biome){
+        Scriptable value=object();put(value,"id",biome.id());put(value,"temperature",biome.temperature());put(value,"downfall",biome.downfall());
+        put(value,"getTags",function(args -> stringArray(biome.tags())));
+        put(value,"hasTag",function(args -> args.length>0&&biome.tags().contains(Context.toString(args[0]))));
+        return value;
+    }
+
     private Scriptable structureManager(){
         Scriptable manager=object();
         put(manager,"getWorldStructureIds",function(args -> stringArray(host.structureIds("minecraft:overworld"))));
@@ -1066,6 +1076,15 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             Scriptable all=queryEntities(dimensionId,null);Scriptable matches=Context.getCurrentContext().newArray(scope,0);int index=0;
             for(Object key:all.getIds()){Object value=ScriptableObject.getProperty(all,String.valueOf(key));if(!(value instanceof Scriptable entity))continue;Scriptable pos=(Scriptable)ScriptableObject.getProperty(entity,"location");if((int)Math.floor(coord(pos,"x"))==x&&(int)Math.floor(coord(pos,"y"))==y&&(int)Math.floor(coord(pos,"z"))==z)matches.put(index++,matches,entity);}
             return matches;
+        }));
+        put(result,"getBiome",function(args -> {
+            Scriptable location=requireVector(args,0);BiomeSnapshot biome=host.biomeAt(dimensionId,(int)Math.floor(coord(location,"x")),(int)Math.floor(coord(location,"z")));
+            return biome==null?null:wrapBiome(biome);
+        }));
+        put(result,"getBiomeTypes",function(args -> {
+            List<BiomeSnapshot> types=host.biomeTypes();Scriptable resultArray=Context.getCurrentContext().newArray(scope,types.size());
+            for(int index=0;index<types.size();index++)resultArray.put(index,resultArray,wrapBiome(types.get(index)));
+            return resultArray;
         }));
         put(result, "getBlock", function(args -> {
             if(args.length==0 || !(args[0] instanceof Scriptable location)) throw new IllegalArgumentException("getBlock requires a Vector3 location");
