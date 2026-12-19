@@ -19,6 +19,7 @@ import java.util.random.RandomGenerator;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayServices;
+import org.powertodium.server.gameplay.StructureManager;
 import org.powertodium.server.net.NetherNetTransport;
 import org.powertodium.server.plugin.PhpPluginManager;
 import org.powertodium.server.console.ServerConsole;
