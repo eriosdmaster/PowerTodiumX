@@ -31,7 +31,7 @@ public final class EntityActor {
     public String identifier(){return instance.identifier();}
     public double x(){return x;} public double y(){return y;} public double z(){return z;}
     public synchronized Velocity velocity(){return new Velocity(velocityX,velocityY,velocityZ);}
-    public synchronized void velocity(double x,double y,double z){if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))throw new IllegalArgumentException("Entity velocity must be finite");velocityX=x;velocityY=y;velocityZ=z;}
+    public synchronized void velocity(double x,double y,double z){if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||Math.abs(x)>100||Math.abs(y)>100||Math.abs(z)>100)throw new IllegalArgumentException("Entity velocity must be finite and within +/-100");velocityX=x;velocityY=y;velocityZ=z;}
     public synchronized void applyImpulse(double x,double y,double z){velocity(velocityX+x,velocityY+y,velocityZ+z);}
     public synchronized void clearVelocity(){velocityX=velocityY=velocityZ=0;}
     public double health(){return health;}
