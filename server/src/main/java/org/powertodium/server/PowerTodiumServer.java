@@ -547,6 +547,19 @@ public final class PowerTodiumServer {
                             var definition=pluginManager.customItems().get(typeId);
                             return definition==null?0:definition.maxDamage();
                         }
+                        @Override public java.util.Map<String,Object> itemComponents(String typeId) {
+                            var definition=pluginManager.customItems().get(typeId);
+                            if(definition==null)return java.util.Map.of();
+                            java.util.Map<String,Object> result=new java.util.LinkedHashMap<>();
+                            definition.components().forEach((id,raw)->{
+                                try {
+                                    JsonNode node=SCRIPT_JSON.readTree(raw);
+                                    Object value=scriptJsonValue(node);
+                                    if(value instanceof java.util.Map<?,?> map){java.util.Map<String,Object> component=new java.util.LinkedHashMap<>();map.forEach((key,item)->component.put(String.valueOf(key),item));result.put(id,component);}
+                                } catch(Exception ignored) {}
+                            });
+                            return java.util.Map.copyOf(result);
+                        }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> blockInventory(String dimension,int x,int y,int z) {
                             if(!"minecraft:overworld".equals(dimension))return java.util.List.of();
                             var pos=new GameplayRuntime.BlockPosition(x,y,z);
