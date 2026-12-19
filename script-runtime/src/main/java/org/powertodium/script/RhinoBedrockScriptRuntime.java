@@ -1956,13 +1956,14 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return new ModuleProgram(rewritten.toString(),exports);
     }
 
-    private Path moduleRoot(Path entryPoint) {
-        Path cursor=entryPoint.getParent();
+    private Path moduleRoot(Path entryPoint) throws java.io.IOException {
+        Path realEntry=entryPoint.toRealPath();
+        Path cursor=realEntry.getParent();
         while(cursor!=null){
-            if(Files.isRegularFile(cursor.resolve("manifest.json")))return cursor;
+            if(Files.isRegularFile(cursor.resolve("manifest.json")))return cursor.toRealPath();
             cursor=cursor.getParent();
         }
-        return entryPoint.getParent();
+        return realEntry.getParent();
     }
 
     private Object requireModule(String specifier,Path importer,Path root,int depth) throws Exception {
@@ -1976,13 +1977,17 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         if(!Files.isRegularFile(resolved)&&!resolved.toString().endsWith(".js"))resolved=Path.of(resolved+".js");
         if(!Files.isRegularFile(resolved)&&Files.isDirectory(requested))resolved=requested.resolve("index.js");
         if(!Files.isRegularFile(resolved))throw new IllegalArgumentException("JavaScript module not found: "+specifier);
-        return loadModuleInternal(resolved,root,depth+1);
+        Path realRoot=root.toRealPath(),realResolved=resolved.toRealPath();
+        if(!realResolved.startsWith(realRoot))throw new SecurityException("JavaScript import resolves outside its behavior pack: "+specifier);
+        return loadModuleInternal(realResolved,realRoot,depth+1);
     }
 
     private Scriptable loadModuleInternal(Path entryPoint,Path root,int depth) throws Exception {
-        Path absolute=entryPoint.toAbsolutePath().normalize();
-        Path normalizedRoot=root.toAbsolutePath().normalize();
+        if(!Files.isRegularFile(entryPoint))throw new IllegalArgumentException("Script entry does not exist: "+entryPoint);
+        Path absolute=entryPoint.toRealPath();
+        Path normalizedRoot=root.toRealPath();
         if(!absolute.startsWith(normalizedRoot))throw new SecurityException("JavaScript module is outside its behavior pack");
+        if(moduleCache.size()>=512&&!moduleCache.containsKey(absolute))throw new IllegalStateException("Behavior pack module limit exceeded");
         Scriptable cached=moduleCache.get(absolute);
         if(cached!=null)return cached;
         if(!Files.isRegularFile(absolute))throw new IllegalArgumentException("Script entry does not exist: "+absolute);
