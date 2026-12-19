@@ -1,6 +1,7 @@
 package org.powertodium.server.gameplay;
 
 import org.junit.jupiter.api.Test;
+import org.cloudburstmc.protocol.bedrock.packet.ChatPacket;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,6 +28,25 @@ public class BedrockGameplayPacketAdapterTest {
         public Vec3 getPosition(){return position;}
         public Rotation getRotation(){return new Rotation();}
         public Set<String> getInputData(){return inputData;}
+    }
+
+    @Test void signedChatPacketUsesSessionIdentityAndGameplayEvents(){
+        class ChatWorld extends World {
+            final List<String> broadcasts=new ArrayList<>();
+            @Override public void broadcastChat(UUID player,String message){broadcasts.add(player+":"+message);}
+        }
+        ChatWorld world=new ChatWorld();
+        List<String> events=new ArrayList<>();
+        GameplayRuntime game=new GameplayRuntime(world,null,null);
+        UUID id=UUID.randomUUID();
+        game.join(id,"xuid","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
+        game.setScriptEventSink((event,payload)->events.add(event+":"+payload.get("message")));
+        BedrockGameplayPacketAdapter adapter=new BedrockGameplayPacketAdapter(game,id,null,null,null);
+        ChatPacket packet=new ChatPacket();
+        packet.getSignedChat().setScanText("hello from Bedrock");
+        assertTrue(adapter.handle(packet));
+        assertEquals(List.of(id+":hello from Bedrock"),world.broadcasts);
+        assertEquals(List.of("player.chat:hello from Bedrock"),events);
     }
 
     @Test void playerAuthInputAppliesMovementAndCurrentSprintSneakState(){
