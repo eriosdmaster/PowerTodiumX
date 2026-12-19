@@ -52,6 +52,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean removePlayerItem(Player player,String typeId,int amount){return false;}
         default List<Item> playerInventory(Player player){return List.of();}
         default List<Item> blockInventory(String dimension,int x,int y,int z){return List.of();}
+        default int itemMaxDurability(String typeId){return 0;}
         default boolean setBlockInventorySlot(String dimension,int x,int y,int z,int slot,String typeId,int amount,int damage){return false;}
         default List<String> entityTags(String id){return List.of();}
         default boolean addEntityTag(String id,String tag){return false;}
@@ -1669,10 +1670,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
 
     private Scriptable itemStack(String typeId,int amount,int maxAmount,int damage) {
-        if(typeId==null||typeId.isBlank()||maxAmount<1||maxAmount>99||amount<0||amount>maxAmount||damage<0)
+        int maxDurability=Math.max(0,host.itemMaxDurability(typeId));
+        if(typeId==null||typeId.isBlank()||maxAmount<1||maxAmount>99||amount<0||amount>maxAmount||damage<0||(maxDurability>0&&damage>maxDurability))
             throw new IllegalArgumentException("Invalid ItemStack data");
-        Scriptable stack=object();
-        int[] currentAmount={amount};
+        Scriptable stack=object();int[] currentAmount={amount},currentDamage={damage};
         put(stack,"typeId",typeId);
         ((ScriptableObject)stack).defineProperty("amount",()->currentAmount[0],value->{
             double numeric=Context.toNumber(value);
@@ -1680,22 +1681,37 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
                 throw Context.reportRuntimeError("ItemStack amount must be an integer between 0 and maxAmount");
             currentAmount[0]=(int)numeric;
         },ScriptableObject.EMPTY);
-        put(stack,"maxAmount",maxAmount);
-        put(stack,"isStackable",maxAmount>1);
+        ((ScriptableObject)stack).defineProperty("damage",()->currentDamage[0],value->{
+            double numeric=Context.toNumber(value);
+            if(!Double.isFinite(numeric)||numeric!=Math.rint(numeric)||numeric<0||(maxDurability>0&&numeric>maxDurability))
+                throw Context.reportRuntimeError("ItemStack damage is outside the item's durability range");
+            currentDamage[0]=(int)numeric;
+        },ScriptableObject.EMPTY);
+        put(stack,"maxAmount",maxAmount);put(stack,"isStackable",maxAmount>1);
         ((ScriptableObject)stack).defineProperty("isEmpty",()->currentAmount[0]==0,null,ScriptableObject.EMPTY);
         ((ScriptableObject)stack).defineProperty("isValid",()->currentAmount[0]>0,null,ScriptableObject.EMPTY);
-        put(stack,"clone",function(args -> itemStack(typeId,currentAmount[0],maxAmount,damage)));
+        put(stack,"clone",function(args -> itemStack(typeId,currentAmount[0],maxAmount,currentDamage[0])));
         put(stack,"matches",function(args -> {
             if(args.length==0||!(args[0] instanceof Scriptable other))return false;
-            String otherType=stringOption(other,"typeId");
-            int otherDamage=(int)numberOption(other,"damage",0);
-            return typeId.equals(otherType)&&damage==otherDamage;
+            String otherType=stringOption(other,"typeId");int otherDamage=(int)numberOption(other,"damage",0);
+            return typeId.equals(otherType)&&currentDamage[0]==otherDamage;
         }));
-        put(stack,"hasComponent",function(args -> false));
-        put(stack,"getComponent",function(args -> null));
-        put(stack,"getComponents",function(args -> Context.getCurrentContext().newArray(scope,0)));
+        put(stack,"hasComponent",function(args -> args.length>0&&maxDurability>0&&normalizeIdentifier(Context.toString(args[0])).equals("minecraft:durability")));
+        put(stack,"getComponent",function(args -> {
+            if(args.length==0||maxDurability==0||!normalizeIdentifier(Context.toString(args[0])).equals("minecraft:durability"))return null;
+            Scriptable durability=object();put(durability,"typeId","minecraft:durability");put(durability,"maxDurability",maxDurability);
+            ((ScriptableObject)durability).defineProperty("damage",()->currentDamage[0],value->{double numeric=Context.toNumber(value);if(!Double.isFinite(numeric)||numeric!=Math.rint(numeric)||numeric<0||numeric>maxDurability)throw Context.reportRuntimeError("Durability damage out of range");currentDamage[0]=(int)numeric;},ScriptableObject.EMPTY);
+            put(durability,"isValid",true);return durability;
+        }));
+        put(stack,"getComponents",function(args -> {
+            Scriptable result=Context.getCurrentContext().newArray(scope,0);
+            if(maxDurability>0){Object durability=ScriptableObject.getProperty(stack,"getComponent");if(durability instanceof Function getter){Object value=getter.call(Context.getCurrentContext(),scope,stack,new Object[]{"minecraft:durability"});result.put(0,result,value);}}
+            return result;
+        }));
         return stack;
     }
+
+    private static String normalizeIdentifier(String id){return id.contains(":")?id:"minecraft:"+id;}
 
     private Object toJavaValue(Object value){
         if(value==null||value==Undefined.instance)return null;
