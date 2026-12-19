@@ -113,6 +113,26 @@ public final class BedrockRuntimeRegistries {
         return Map.copyOf(result);
     }
 
+    /** Returns the vanilla block tags that contain the requested block identifier. */
+    public List<String> blockTags(String identifier) {
+        JsonNode root=json.get("blockTags");
+        if(root==null||identifier==null||identifier.isBlank())return List.of();
+        List<String> result=new java.util.ArrayList<>();
+        if(root.isObject()){
+            root.fields().forEachRemaining(entry->{
+                JsonNode members=entry.getValue().isArray()?entry.getValue():entry.getValue().path("blocks");
+                if(members.isArray())for(JsonNode member:members)if(identifier.equals(member.asText())){result.add(entry.getKey());break;}
+            });
+        }else if(root.isArray()){
+            for(JsonNode tag:root){
+                String name=tag.path("name").asText(tag.path("id").asText(""));
+                JsonNode members=tag.path("blocks");
+                if(!name.isBlank()&&members.isArray())for(JsonNode member:members)if(identifier.equals(member.asText())){result.add(name);break;}
+            }
+        }
+        return List.copyOf(result);
+    }
+
     /** Resolves an identifier plus a subset of state values to its actual palette runtime ID. */
     public int resolveBlockRuntimeId(String identifier,Map<String,Object> requestedStates) {
         if(identifier==null||identifier.isBlank())return -1;
