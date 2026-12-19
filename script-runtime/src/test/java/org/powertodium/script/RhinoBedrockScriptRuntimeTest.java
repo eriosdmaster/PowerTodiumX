@@ -43,7 +43,11 @@ final class RhinoBedrockScriptRuntimeTest {
     @Test void playerDynamicPropertiesUsePlayerScopedStorage() throws Exception {
         Map<String,Object> values=new java.util.LinkedHashMap<>();
         RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
-            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of(new RhinoBedrockScriptRuntime.Player(){
+                @Override public String name(){return "Alex";}
+                @Override public String id(){return "player-1";}
+                @Override public void sendMessage(String message){}
+            });}
             @Override public void runCommand(String command){}
             @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension){
                 return List.of(new RhinoBedrockScriptRuntime.Entity("player-1","minecraft:player",0,64,0,20,20,true));
@@ -58,12 +62,14 @@ final class RhinoBedrockScriptRuntimeTest {
             Path script=temp.resolve("player-dynamic-properties.js");
             Files.writeString(script,"""
                 import { world } from "@minecraft/server";
-                const player=world.getEntity("player-1");
+                const player=world.getPlayers()[0];
                 player.setDynamicProperty("profile:coins",125);
                 if(player.getDynamicProperty("profile:coins")!==125)throw new Error("player property read failed");
                 if(!player.getDynamicPropertyIds().includes("profile:coins"))throw new Error("player property ids failed");
                 if(player.getDynamicPropertyTotalByteCount()<=0)throw new Error("player property byte count failed");
-                player.clearDynamicProperties();
+                const entity=world.getEntity("player-1");
+                if(entity.getDynamicProperty("profile:coins")!==125)throw new Error("Entity player view did not share player storage");
+                entity.clearDynamicProperties();
                 if(player.getDynamicProperty("profile:coins")!==null)throw new Error("player property clear failed");
                 """);
             runtime.loadModule(script);
