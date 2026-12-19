@@ -131,8 +131,8 @@ public final class PowerTodiumServer {
             loaded.warnings().forEach(w->LOG.warning("Behavior pack: "+w));
         }
         try(GameplayWorld world=new GameplayWorld(worldFile);
-            GameplayWorld netherWorld=new GameplayWorld(worldFile.resolveSibling("DIM-1/world.dat"));
-            GameplayWorld endWorld=new GameplayWorld(worldFile.resolveSibling("DIM1/world.dat"));
+            GameplayWorld netherWorld=new GameplayWorld(worldFile.resolveSibling("DIM-1/world.dat"),GameplayWorld.DimensionType.NETHER);
+            GameplayWorld endWorld=new GameplayWorld(worldFile.resolveSibling("DIM1/world.dat"),GameplayWorld.DimensionType.END);
             PhpPluginManager pluginManager=new PhpPluginManager(pluginData)){
             java.util.function.Function<String,GameplayWorld> worldForDimension=dimension->switch(dimension){
                 case "minecraft:overworld","overworld"->world;
