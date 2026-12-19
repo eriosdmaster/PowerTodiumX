@@ -105,7 +105,13 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             componentGroups=componentGroups==null?List.of():List.copyOf(componentGroups);properties=properties==null?Map.of():Map.copyOf(properties);
         }
     }
-    public record Item(String typeId,int amount,int slot) {}
+    public record Item(String typeId,int amount,int slot,int maxAmount,int damage) {
+        public Item(String typeId,int amount,int slot){this(typeId,amount,slot,64,0);}
+        public Item {
+            if(typeId==null||typeId.isBlank()||amount<1||slot<0||maxAmount<1||maxAmount>99||amount>maxAmount||damage<0)
+                throw new IllegalArgumentException("Invalid script inventory item snapshot");
+        }
+    }
     public record WorldClockSnapshot(long time,boolean paused) {}
     public record EntityEffectSnapshot(String typeId,int amplifier,int durationTicks,boolean ambient,boolean showParticles) {}
     public record ScoreboardObjectiveSnapshot(String id,String displayName,Map<String,Integer> scores) {
@@ -1533,11 +1539,12 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Scriptable component=object();
         Scriptable container=object();
         put(container,"size",36);
-        put(container,"emptySlotsCount",36-host.playerInventory(player).size());
+        ((ScriptableObject)container).defineProperty("emptySlotsCount",
+                ()->Math.max(0,36-host.playerInventory(player).size()),null,ScriptableObject.EMPTY);
         put(container,"getItem",function(args -> {
             if(args.length==0)return null;int slot=(int)Context.toNumber(args[0]);
             Item item=host.playerInventory(player).stream().filter(value->value.slot()==slot).findFirst().orElse(null);
-            return item==null?null:itemStack(item.typeId(),item.amount());
+            return item==null?null:itemStack(item.typeId(),item.amount(),item.maxAmount(),item.damage());
         }));
         put(container,"setItem",function(args -> {
             if(args.length<2||!(args[1] instanceof Scriptable stack))return false;
@@ -1559,15 +1566,40 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             String type=stringOption(stack,"typeId");int amount=(int)numberOption(stack,"amount",1);
             return host.playerInventory(player).stream().filter(item->item.typeId().equals(type)).mapToInt(Item::amount).sum()>=amount;
         }));
-        put(container,"emptySlotsCount",36-host.playerInventory(player).size());
         put(component,"container",container);
         return component;
     }
 
     private Scriptable itemStack(String typeId,int amount) {
-        Scriptable stack=object();put(stack,"typeId",typeId);put(stack,"amount",amount);put(stack,"isStackable",true);
-        put(stack,"maxAmount",64);put(stack,"clone",function(args -> itemStack(typeId,amount)));
+        return itemStack(typeId,amount,64,0);
+    }
+
+    private Scriptable itemStack(String typeId,int amount,int maxAmount,int damage) {
+        if(typeId==null||typeId.isBlank()||maxAmount<1||maxAmount>99||amount<0||amount>maxAmount||damage<0)
+            throw new IllegalArgumentException("Invalid ItemStack data");
+        Scriptable stack=object();
+        int[] currentAmount={amount};
+        put(stack,"typeId",typeId);
+        ((ScriptableObject)stack).defineProperty("amount",()->currentAmount[0],value->{
+            double numeric=Context.toNumber(value);
+            if(!Double.isFinite(numeric)||numeric!=Math.rint(numeric)||numeric<0||numeric>maxAmount)
+                throw new IllegalArgumentException("ItemStack amount must be an integer between 0 and maxAmount");
+            currentAmount[0]=(int)numeric;
+        },ScriptableObject.EMPTY);
+        put(stack,"maxAmount",maxAmount);
+        put(stack,"isStackable",maxAmount>1);
+        ((ScriptableObject)stack).defineProperty("isEmpty",()->currentAmount[0]==0,null,ScriptableObject.EMPTY);
+        ((ScriptableObject)stack).defineProperty("isValid",()->currentAmount[0]>0,null,ScriptableObject.EMPTY);
+        put(stack,"clone",function(args -> itemStack(typeId,currentAmount[0],maxAmount,damage)));
+        put(stack,"matches",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable other))return false;
+            String otherType=stringOption(other,"typeId");
+            int otherDamage=(int)numberOption(other,"damage",0);
+            return typeId.equals(otherType)&&damage==otherDamage;
+        }));
+        put(stack,"hasComponent",function(args -> false));
         put(stack,"getComponent",function(args -> null));
+        put(stack,"getComponents",function(args -> Context.getCurrentContext().newArray(scope,0)));
         return stack;
     }
 
