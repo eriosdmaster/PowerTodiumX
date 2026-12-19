@@ -1848,13 +1848,16 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         rewritten=new StringBuffer();
         int importIndex=0;
         while(namedMatcher.find()){
+            String moduleSpecifier=namedMatcher.group(2);
             String moduleVariable="__powertodium_import_"+(importIndex++);
-            StringBuilder declarations=new StringBuilder("const "+moduleVariable+" = require("+jsonQuote(namedMatcher.group(2))+");\n");
+            StringBuilder declarations=new StringBuilder("const "+moduleVariable+" = require("+jsonQuote(moduleSpecifier)+");\n");
+            boolean builtIn=moduleSpecifier.startsWith("@minecraft/");
             for(String raw:namedMatcher.group(1).split(",")){
                 String[] alias=raw.trim().split("\\s+as\\s+");
                 String imported=alias[0].trim(),local=alias.length>1?alias[1].trim():imported;
                 if(!imported.matches("[A-Za-z_$][\\w$]*")||!local.matches("[A-Za-z_$][\\w$]*"))
                     throw new IllegalArgumentException("Invalid JavaScript import: "+raw);
+                if(builtIn&&local.equals(imported))continue;
                 declarations.append("const ").append(local).append(" = ").append(moduleVariable).append(".").append(imported).append(";\n");
             }
             namedMatcher.appendReplacement(rewritten,java.util.regex.Matcher.quoteReplacement(declarations.toString()));
