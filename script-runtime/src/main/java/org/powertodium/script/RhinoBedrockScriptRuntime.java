@@ -51,6 +51,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean removeEntity(String id){return false;}
         default boolean teleportEntity(String id,double x,double y,double z){return false;}
         default boolean teleportPlayer(Player player,double x,double y,double z){return false;}
+        default Vector3Snapshot entityVelocity(String id){return new Vector3Snapshot(0,0,0);}
+        default boolean applyEntityImpulse(String id,double x,double y,double z){return false;}
+        default boolean clearEntityVelocity(String id){return false;}
         default boolean setPlayerHealth(Player player,double health){return false;}
         default boolean givePlayerItem(Player player,String typeId,int amount){return false;}
         default boolean setPlayerSlot(Player player,int slot,String typeId,int amount){return false;}
@@ -141,6 +144,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         }
     }
     public record ExplosionResult(int affectedBlocks,int damagedPlayers,int damagedEntities) {}
+    public record Vector3Snapshot(double x,double y,double z) {}
     public record BiomeSnapshot(String id,double temperature,double downfall,List<String> tags){public BiomeSnapshot{tags=List.copyOf(tags);}}
     public record WorldClockSnapshot(long time,boolean paused) {}
     public record EntityEffectSnapshot(String typeId,int amplifier,int durationTicks,boolean ambient,boolean showParticles) {}
@@ -1680,6 +1684,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(wrapped,"applyDamage",function(args -> args.length>0&&host.damageEntity(entity.id(),Context.toNumber(args[0]),"entity_attack")));
         put(wrapped,"kill",function(args -> host.damageEntity(entity.id(),entity.health()+entity.maxHealth(),"override")));
         put(wrapped,"teleport",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable pos))throw new IllegalArgumentException("teleport requires a destination");return host.teleportEntity(entity.id(),coord(pos,"x"),coord(pos,"y"),coord(pos,"z"));}));
+        put(wrapped,"getVelocity",function(args -> {Vector3Snapshot velocity=host.entityVelocity(entity.id());return vector(velocity.x(),velocity.y(),velocity.z());}));
+        put(wrapped,"applyImpulse",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable impulse))throw new IllegalArgumentException("applyImpulse requires a vector");return host.applyEntityImpulse(entity.id(),coord(impulse,"x"),coord(impulse,"y"),coord(impulse,"z"));}));
+        put(wrapped,"clearVelocity",function(args -> host.clearEntityVelocity(entity.id())));
         return wrapped;
     }
 
