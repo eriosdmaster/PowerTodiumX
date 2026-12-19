@@ -407,14 +407,14 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                 seed=in.readLong();int count=in.readInt();
                 if(count<0||count>1_000_000)throw new IOException("Invalid chunk count in world metadata");
                 for(int i=0;i<count;i++){int cx=in.readInt(),cz=in.readInt();loadedChunks.add(key(cx,cz));readChunk(cx,cz,chunkDirectory.resolve(chunkName(cx,cz)));}
-                if(magic==MAGIC_V4||magic==MAGIC_V5||magic==MAGIC_V6||magic==MAGIC_V7||magic==MAGIC_V8||magic==MAGIC_V9){
+                if(magic==MAGIC_V4||magic==MAGIC_V5||magic==MAGIC_V6||magic==MAGIC_V7||magic==MAGIC_V8||magic==MAGIC_V10||magic==MAGIC_V9){
                     int propertyCount=in.readInt();if(propertyCount<0||propertyCount>10000)throw new IOException("Invalid world dynamic property count");
                     for(int i=0;i<propertyCount;i++){
                         String id=in.readUTF();Object value=readDynamicPropertyValue(in);
                         if(id.isBlank()||dynamicProperties.putIfAbsent(id,value)!=null)throw new IOException("Invalid or duplicate world dynamic property "+id);
                     }
                 }
-                if(magic==MAGIC_V5||magic==MAGIC_V6||magic==MAGIC_V7||magic==MAGIC_V8||magic==MAGIC_V9){
+                if(magic==MAGIC_V5||magic==MAGIC_V6||magic==MAGIC_V7||magic==MAGIC_V8||magic==MAGIC_V10||magic==MAGIC_V9){
                     int clockCount=in.readInt();if(clockCount<0||clockCount>256)throw new IOException("Invalid world clock count");
                     for(int i=0;i<clockCount;i++){
                         String name=in.readUTF();long time=in.readLong();boolean paused=in.readBoolean();
@@ -422,7 +422,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                             throw new IOException("Invalid or duplicate world clock "+name);
                     }
                 }
-                if(magic==MAGIC_V6||magic==MAGIC_V7||magic==MAGIC_V8||magic==MAGIC_V9){
+                if(magic==MAGIC_V6||magic==MAGIC_V7||magic==MAGIC_V8||magic==MAGIC_V10||magic==MAGIC_V9){
                     int playerCount=in.readInt();if(playerCount<0||playerCount>100000)throw new IOException("Invalid player dynamic property owner count");
                     for(int i=0;i<playerCount;i++){
                         java.util.UUID playerId;
@@ -436,7 +436,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                         if(playerDynamicProperties.putIfAbsent(playerId,values)!=null)throw new IOException("Duplicate player dynamic property owner "+playerId);
                     }
                 }
-                if(magic==MAGIC_V7||magic==MAGIC_V8||magic==MAGIC_V9){
+                if(magic==MAGIC_V7||magic==MAGIC_V8||magic==MAGIC_V10||magic==MAGIC_V9){
                     int objectiveCount=in.readInt();if(objectiveCount<0||objectiveCount>1000)throw new IOException("Invalid scoreboard objective count");
                     for(int i=0;i<objectiveCount;i++){
                         String id=in.readUTF(),displayName=in.readUTF();int scoreCount=in.readInt();
@@ -450,7 +450,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                     int displayCount=in.readInt();if(displayCount<0||displayCount>3)throw new IOException("Invalid scoreboard display slot count");
                     for(int i=0;i<displayCount;i++){String slot=in.readUTF(),objective=in.readUTF(),order=in.readUTF();if(!Set.of("list","sidebar","belowname").contains(slot)||!scoreboardObjectives.containsKey(objective)||scoreboardDisplaySlots.putIfAbsent(slot,new ScoreboardDisplayData(objective,order))!=null)throw new IOException("Invalid scoreboard display slot "+slot);}
                 }
-                if(magic==MAGIC_V8||magic==MAGIC_V9){
+                if(magic==MAGIC_V8||magic==MAGIC_V10||magic==MAGIC_V9){
                     int entityCount=in.readInt();if(entityCount<0||entityCount>1000000)throw new IOException("Invalid entity dynamic property owner count");
                     for(int i=0;i<entityCount;i++){
                         java.util.UUID entityId;
