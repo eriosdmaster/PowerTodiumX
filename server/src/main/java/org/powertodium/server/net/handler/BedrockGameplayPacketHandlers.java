@@ -16,6 +16,9 @@ public final class BedrockGameplayPacketHandlers {
     }
 
     public boolean dispatch(BedrockPacket packet) {
+        if (packet instanceof ChatPacket value) {
+            new ChatPacketHandler(gameplay::handle).handle(value); return true;
+        }
         if (packet instanceof PlayerAuthInputPacket value) {
             new PlayerAuthInputPacketHandler(gameplay::handle).handle(value); return true;
         }
