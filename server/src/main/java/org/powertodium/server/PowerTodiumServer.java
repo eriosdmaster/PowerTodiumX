@@ -499,7 +499,8 @@ public final class PowerTodiumServer {
                             }catch(RuntimeException error){return false;}
                         }
                         @Override public RhinoBedrockScriptRuntime.ExplosionResult createExplosion(String dimension,double x,double y,double z,double power,boolean breaksBlocks,String sourceEntityId) {
-                            if(!"minecraft:overworld".equals(dimension)&&!"overworld".equals(dimension))return null;
+                            GameplayWorld dimensionWorld=worldForDimension.apply(dimension);if(dimensionWorld==null||!Double.isFinite(power)||power<=0||power>32)return null;
+                            if(dimensionWorld!=world){int affected=dimensionWorld.explodeBlocks(new GameplayRuntime.BlockPosition((int)Math.floor(x),(int)Math.floor(y),(int)Math.floor(z)),power,breaksBlocks);return new RhinoBedrockScriptRuntime.ExplosionResult(affected,0,0);}
                             try{
                                 java.util.UUID source=null;try{if(sourceEntityId!=null&&!sourceEntityId.isBlank())source=java.util.UUID.fromString(sourceEntityId);}catch(IllegalArgumentException ignored){}
                                 var result=gameplay.explode(new GameplayRuntime.Position(x,y,z,0,0),power,breaksBlocks,source);
