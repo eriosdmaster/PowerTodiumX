@@ -16,7 +16,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 - Block reads and writes use the authoritative `GameplayWorld`; writes are broadcast to connected clients.
 - Entity spawning, damage, removal, health reads, and entity/player tags use `EntityRuntime` and `GameplayRuntime`.
 - Behavior-entity component snapshots, active component groups, declared properties (including reset-to-definition-default), declared entity-event dispatch, and entity/player dynamic properties are connected to `EntityInstance` / `EntityRuntime` / live player sessions. Entity dynamic properties support bulk writes and byte-count inspection.
-- Player health, teleport, inventory reads/writes, add/remove item and tag operations are connected to the live player session.
+- Player health, teleport, inventory reads/writes, add/remove item, tag operations and player-scoped dynamic properties are connected to the live player session. Player dynamic properties are shared consistently between Player objects and Entity views and use persistent player metadata.
 - `Vector3` math helpers, `Direction`, `GameMode`, and `EquipmentSlot` constants are exposed.
 - Entity queries support type, name, family, tag, excluded family/tag/type/name, namespace, location, distance, cuboid volume, closest/farthest, result limit, behavior-property comparisons and scoreboard score ranges.
 - World, player and entity dynamic-property values are stored in authoritative world metadata v8 and survive world-file reloads; supported values are strings, finite numbers, booleans and Vector3 values. Entity actors themselves are not yet restored from persistent entity records.
@@ -42,8 +42,8 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 | `Dimension` | Identifier, player/entity queries, block reads and vertical searches (`getBlockAbove`, `getBlockBelow`, `getTopmostBlock`), height-range metadata, loaded-chunk checks, sky/total light queries, entity spawning, command execution |
 | `Block` | Type, location, air/solid flags, state-aware permutation, identifier/state matching, block tags, type/permutation mutation |
 | `BlockPermutation` | Palette-backed `resolve`, `getAllStates`, `getState`, `getTags`, `matches` and validated `withState`; block writes resolve to real Bedrock palette runtime IDs |
-| `Entity` | Identifier, type, location, health and supported data-driven components including mutable health/movement, A* navigation and timed status effects, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, scoreboard identity, AABB geometry, standing-block queries, query matching, damage, kill, tag operations |
-| `Player` | Identifier, name, location, message/command, health, teleport, inventory and tag operations |
+| `Entity` | Identifier, type, location, health and supported data-driven components including mutable health/movement, A* navigation and timed status effects, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, scoreboard identity, AABB geometry, standing-block queries, query matching, damage, kill, teleport, tag operations |
+| `Player` | Identifier, name, location, message/command, health, teleport, inventory, tag operations, player-scoped dynamic property read/write/list/clear and byte-count APIs |
 | `Container` | 36-slot player inventory reads/writes, dynamic empty-slot count, add/remove/contains; ItemStack snapshots support validated mutable amounts, cloning, stackability/empty/valid flags and type/damage matching |
 | `Vector3` | create, add, subtract, scale, floor, ceil, round, magnitude, distance and normalize |
 | `system` | Tick counter and bounded scheduled callbacks |
