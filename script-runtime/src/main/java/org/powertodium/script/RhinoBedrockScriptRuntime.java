@@ -401,7 +401,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         StringBuilder out=new StringBuilder("\"");
         for(int i=0;i<value.length();i++){
             char c=value.charAt(i);
-            switch(c){case '"'->out.append("\\\"");case '\\'->out.append("\\\\");case '\n'->out.append("\\n");case '\r'->out.append("\\r");case '\t'->out.append("\\t");default->{if(c<0x20)out.append(String.format("\\u%04x",(int)c));else out.append(c);}}
+            switch(c){case '"'->out.append("\\\"");case '\\'->out.append("\\\\");case '\n'->out.append("\n");case '\r'->out.append("\\r");case '\t'->out.append("\\t");default->{if(c<0x20)out.append(String.format("\\u%04x",(int)c));else out.append(c);}}
         }
         return out.append('"').toString();
     }
@@ -1817,13 +1817,13 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         int importIndex=0;
         while(namedMatcher.find()){
             String moduleVariable="__powertodium_import_"+(importIndex++);
-            StringBuilder declarations=new StringBuilder("const "+moduleVariable+" = require("+jsonQuote(namedMatcher.group(2))+");\\n");
+            StringBuilder declarations=new StringBuilder("const "+moduleVariable+" = require("+jsonQuote(namedMatcher.group(2))+");\n");
             for(String raw:namedMatcher.group(1).split(",")){
                 String[] alias=raw.trim().split("\\s+as\\s+");
                 String imported=alias[0].trim(),local=alias.length>1?alias[1].trim():imported;
                 if(!imported.matches("[A-Za-z_$][\\w$]*")||!local.matches("[A-Za-z_$][\\w$]*"))
                     throw new IllegalArgumentException("Invalid JavaScript import: "+raw);
-                declarations.append("const ").append(local).append(" = ").append(moduleVariable).append(".").append(imported).append(";\\n");
+                declarations.append("const ").append(local).append(" = ").append(moduleVariable).append(".").append(imported).append(";\n");
             }
             namedMatcher.appendReplacement(rewritten,java.util.regex.Matcher.quoteReplacement(declarations.toString()));
         }
