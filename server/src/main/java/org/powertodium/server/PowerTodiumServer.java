@@ -330,7 +330,7 @@ public final class PowerTodiumServer {
                         @Override public boolean damageEntity(String id,double amount,String cause) {
                             try {
                                 var uuid=java.util.UUID.fromString(id);
-                                if(gameplay.player(uuid)!=null)return gameplay.damagePlayer(uuid,amount,null);
+                                if(gameplay.player(uuid)!=null)return gameplay.damagePlayer(uuid,amount,null,cause);
                                 return entityRuntime.damage(uuid,amount,entityWorld,cause);
                             } catch(IllegalArgumentException ignored) { return false; }
                         }
