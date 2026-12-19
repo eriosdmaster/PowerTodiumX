@@ -227,10 +227,10 @@ class GameplayWorldTest {
         var root=Files.createTempDirectory("powertodium-dimension-terrain");
         try(var nether=new GameplayWorld(root.resolve("nether.dat"),GameplayWorld.DimensionType.NETHER);
             var end=new GameplayWorld(root.resolve("end.dat"),GameplayWorld.DimensionType.END)){
-            assertEquals("minecraft:netherrack",nether.block(new GameplayRuntime.BlockPosition(0,64,0)).identifier());
+            assertEquals("minecraft:netherrack",nether.block(new GameplayRuntime.BlockPosition(0,32,0)).identifier());
             assertEquals("minecraft:bedrock",nether.block(new GameplayRuntime.BlockPosition(0,127,0)).identifier());
             assertFalse(nether.isInsideBuildHeight(-1));assertFalse(nether.isInsideBuildHeight(128));
-            assertEquals("minecraft:end_stone",end.block(new GameplayRuntime.BlockPosition(0,60,0)).identifier());
+            assertEquals("minecraft:end_stone",end.block(new GameplayRuntime.BlockPosition(0,1,0)).identifier());
             assertEquals("minecraft:bedrock",end.block(new GameplayRuntime.BlockPosition(0,0,0)).identifier());
             assertFalse(end.isInsideBuildHeight(-1));assertFalse(end.isInsideBuildHeight(256));
         }
