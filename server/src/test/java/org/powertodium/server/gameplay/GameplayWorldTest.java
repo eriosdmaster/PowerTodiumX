@@ -175,4 +175,20 @@ class GameplayWorldTest {
             assertEquals(actor,restored);
         }
     }
+
+    @Test void blockContainerSlotsPersistAcrossWorldReload()throws Exception{
+        var file=Files.createTempDirectory("powertodium-block-inventory").resolve("world.dat");
+        var pos=new GameplayRuntime.BlockPosition(4,70,9);
+        try(var world=new GameplayWorld(file)){
+            world.setBlock(pos,new GameplayRuntime.BlockState("minecraft:chest",1));
+            assertTrue(world.setBlockInventorySlot(pos,0,new GameplayRuntime.ItemStack("minecraft:diamond",12,3)));
+            world.save();
+        }
+        try(var world=new GameplayWorld(file)){
+            var slots=world.blockInventory(pos);assertEquals(27,slots.size());
+            assertEquals(new GameplayRuntime.ItemStack("minecraft:diamond",12,3),slots.get(0));assertNull(slots.get(1));
+            assertTrue(world.setBlockInventorySlot(pos,0,null));world.save();
+        }
+        try(var world=new GameplayWorld(file)){assertTrue(world.blockInventory(pos).stream().allMatch(java.util.Objects::isNull));}
+    }
 }
