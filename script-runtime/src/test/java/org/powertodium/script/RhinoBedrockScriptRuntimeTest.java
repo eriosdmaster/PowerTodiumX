@@ -822,4 +822,30 @@ final class RhinoBedrockScriptRuntimeTest {
             assertEquals(List.of("minecraft:overworld:thunder:2400"),changes);
         }finally{runtime.close();}
     }
+
+    @Test void entityVelocityAndImpulseMethodsUseHostPhysics()throws Exception{
+        List<String> calls=new ArrayList<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public Collection<RhinoBedrockScriptRuntime.Entity> entities(String dimension){return List.of(new RhinoBedrockScriptRuntime.Entity("entity-1","demo:mob",0,64,0,20,20,false));}
+            @Override public RhinoBedrockScriptRuntime.Vector3Snapshot entityVelocity(String id){return new RhinoBedrockScriptRuntime.Vector3Snapshot(0.1,0.2,0.3);}
+            @Override public boolean applyEntityImpulse(String id,double x,double y,double z){calls.add("impulse:"+id+":"+x+":"+y+":"+z);return true;}
+            @Override public boolean clearEntityVelocity(String id){calls.add("clear:"+id);return true;}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("entity-velocity.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const entity=world.getDimension("overworld").getEntities()[0];
+                const velocity=entity.getVelocity();
+                if(velocity.x!==0.1||velocity.y!==0.2||velocity.z!==0.3)throw new Error("velocity query failed");
+                if(!entity.applyImpulse({x:1,y:0.5,z:-1}))throw new Error("impulse failed");
+                if(!entity.clearVelocity())throw new Error("clear velocity failed");
+                """);
+            runtime.loadModule(script);
+            assertEquals(List.of("impulse:entity-1:1.0:0.5:-1.0","clear:entity-1"),calls);
+        }finally{runtime.close();}
+    }
 }
