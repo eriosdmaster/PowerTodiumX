@@ -44,6 +44,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default List<EntityEffectSnapshot> entityEffects(String id){return List.of();}
         default boolean removeEntityEffect(String id,String typeId){return false;}
         default boolean removeEntity(String id){return false;}
+        default boolean teleportEntity(String id,double x,double y,double z){return false;}
         default boolean teleportPlayer(Player player,double x,double y,double z){return false;}
         default boolean setPlayerHealth(Player player,double health){return false;}
         default boolean givePlayerItem(Player player,String typeId,int amount){return false;}
@@ -1600,7 +1601,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(wrapped,"removeEffect",function(args -> args.length>0&&host.removeEntityEffect(entity.id(),Context.toString(args[0]))));
         put(wrapped,"applyDamage",function(args -> args.length>0&&host.damageEntity(entity.id(),Context.toNumber(args[0]),"entity_attack")));
         put(wrapped,"kill",function(args -> host.damageEntity(entity.id(),entity.health()+entity.maxHealth(),"override")));
-        put(wrapped,"teleport",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable pos))return false;return host.teleportPlayer(new Player(){public String name(){return entity.id();}public String id(){return entity.id();}public void sendMessage(String m){}},coord(pos,"x"),coord(pos,"y"),coord(pos,"z"));}));
+        put(wrapped,"teleport",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable pos))throw new IllegalArgumentException("teleport requires a destination");return host.teleportEntity(entity.id(),coord(pos,"x"),coord(pos,"y"),coord(pos,"z"));}));
         return wrapped;
     }
 
