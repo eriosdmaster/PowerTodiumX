@@ -538,7 +538,7 @@ public final class PowerTodiumServer {
                                     if(distance>radius)continue;double impact=1.0-distance/radius;double damage=((impact*impact+impact)/2.0)*7.0*radius+1.0;
                                     if(entityRuntime.damage(actor.id(),damage,entityWorld,"explosion")){
                                         damagedActors++;double magnitude=Math.sqrt(dx*dx+dy*dy+dz*dz);if(magnitude<0.0001){dx=0;dy=1;dz=0;magnitude=1;}
-                                        double strength=impact*1.5;entityRuntime.teleport(actor.id(),actor.x()+dx/magnitude*strength,actor.y()+dy/magnitude*strength+0.25,actor.z()+dz/magnitude*strength);
+                                        double strength=impact*1.5;entityRuntime.applyImpulse(actor.id(),dx/magnitude*strength,dy/magnitude*strength+0.25,dz/magnitude*strength);
                                     }
                                 }
                                 if(damagedActors>0)entityWorld.syncActors();
