@@ -257,18 +257,20 @@ public final class GameplayRuntime {
         EntityState entity=new EntityState(id,identifier,pos,maxHealth,maxHealth,true);entities.put(id,entity);world.entityChanged(entity);
         emit("entity.spawn",Map.of("id",id.toString(),"type",identifier));return true;
     }
-    public synchronized boolean damagePlayer(UUID id,double amount,UUID attacker){
+    public synchronized boolean damagePlayer(UUID id,double amount,UUID attacker){return damagePlayer(id,amount,attacker,"entity_attack");}
+    public synchronized boolean damagePlayer(UUID id,double amount,UUID attacker,String cause){
         PlayerSession player=players.get(id);if(player==null||!player.connected||!Double.isFinite(amount)||amount<=0||player.health<=0)return false;
         Map<String,Object> event=new LinkedHashMap<>();event.put("entity",playerPayload(player));event.put("damage",amount);
-        event.put("attacker",attacker==null?"":attacker.toString());event.put("cause","entity_attack");
+        event.put("attacker",attacker==null?"":attacker.toString());event.put("cause",cause==null?"custom":cause);
         if(events.cancel("entity.damage",event))return false;
         player.health=Math.max(0,player.health-amount);playerStateSink.accept(player);emit("entity.damage",event);
         if(player.health==0)emit("player.death",Map.of("player",playerPayload(player)));
         return true;
     }
-    public synchronized boolean damageEntity(UUID target,double amount,UUID attacker){
+    public synchronized boolean damageEntity(UUID target,double amount,UUID attacker){return damageEntity(target,amount,attacker,"custom");}
+    public synchronized boolean damageEntity(UUID target,double amount,UUID attacker,String cause){
         EntityState e=entities.get(target);if(e==null||!e.alive()||!Double.isFinite(amount)||amount<=0)return false;
-        Map<String,Object> event=new LinkedHashMap<>();event.put("entity",Map.of("id",e.id().toString(),"type",e.identifier(),"health",e.health()));event.put("damage",amount);event.put("attacker",attacker==null?"":attacker.toString());event.put("cause","custom");
+        Map<String,Object> event=new LinkedHashMap<>();event.put("entity",Map.of("id",e.id().toString(),"type",e.identifier(),"health",e.health()));event.put("damage",amount);event.put("attacker",attacker==null?"":attacker.toString());event.put("cause",cause==null?"custom":cause);
         if(events.cancel("entity.damage",event))return false;
         double hp=Math.max(0,e.health()-amount);EntityState updated=new EntityState(e.id(),e.identifier(),e.position(),hp,e.maxHealth(),hp>0);
         entities.put(target,updated);world.entityChanged(updated);emit("entity.damage",event);
@@ -285,12 +287,12 @@ public final class GameplayRuntime {
             if(!player.connected||player.health<=0)continue;
             double dx=player.position.x()-center.x(),dy=player.position.y()-center.y(),dz=player.position.z()-center.z(),distance=Math.sqrt(dx*dx+dy*dy+dz*dz);
             if(distance>radius)continue;double impact=1.0-distance/radius;double damage=((impact*impact+impact)/2.0)*7.0*radius+1.0;
-            if(damagePlayer(player.id,damage,source)){damagedPlayers++;double magnitude=Math.sqrt(dx*dx+dy*dy+dz*dz);if(magnitude<0.0001){dx=0;dy=1;dz=0;magnitude=1;}double strength=impact*1.5;Position pushed=new Position(player.position.x()+dx/magnitude*strength,player.position.y()+dy/magnitude*strength+0.25,player.position.z()+dz/magnitude*strength,player.position.yaw(),player.position.pitch());if(world.canMove(player.position,pushed)){player.position=pushed;world.broadcastPosition(player.id,pushed);}}
+            if(damagePlayer(player.id,damage,source,"explosion")){damagedPlayers++;double magnitude=Math.sqrt(dx*dx+dy*dy+dz*dz);if(magnitude<0.0001){dx=0;dy=1;dz=0;magnitude=1;}double strength=impact*1.5;Position pushed=new Position(player.position.x()+dx/magnitude*strength,player.position.y()+dy/magnitude*strength+0.25,player.position.z()+dz/magnitude*strength,player.position.yaw(),player.position.pitch());if(world.canMove(player.position,pushed)){player.position=pushed;world.broadcastPosition(player.id,pushed);}}
         }
         for(EntityState entity:new ArrayList<>(entities.values())){
             if(!entity.alive())continue;double dx=entity.position().x()-center.x(),dy=entity.position().y()-center.y(),dz=entity.position().z()-center.z(),distance=Math.sqrt(dx*dx+dy*dy+dz*dz);
             if(distance>radius)continue;double impact=1.0-distance/radius;double damage=((impact*impact+impact)/2.0)*7.0*radius+1.0;
-            if(damageEntity(entity.id(),damage,source)){damagedEntities++;double magnitude=Math.sqrt(dx*dx+dy*dy+dz*dz);if(magnitude<0.0001){dx=0;dy=1;dz=0;magnitude=1;}double strength=impact*1.5;EntityState current=entities.get(entity.id());if(current!=null&&current.alive()){Position pushed=new Position(current.position().x()+dx/magnitude*strength,current.position().y()+dy/magnitude*strength+0.25,current.position().z()+dz/magnitude*strength,current.position().yaw(),current.position().pitch());EntityState moved=new EntityState(current.id(),current.identifier(),pushed,current.health(),current.maxHealth(),true);entities.put(moved.id(),moved);world.entityChanged(moved);}}
+            if(damageEntity(entity.id(),damage,source,"explosion")){damagedEntities++;double magnitude=Math.sqrt(dx*dx+dy*dy+dz*dz);if(magnitude<0.0001){dx=0;dy=1;dz=0;magnitude=1;}double strength=impact*1.5;EntityState current=entities.get(entity.id());if(current!=null&&current.alive()){Position pushed=new Position(current.position().x()+dx/magnitude*strength,current.position().y()+dy/magnitude*strength+0.25,current.position().z()+dz/magnitude*strength,current.position().yaw(),current.position().pitch());EntityState moved=new EntityState(current.id(),current.identifier(),pushed,current.health(),current.maxHealth(),true);entities.put(moved.id(),moved);world.entityChanged(moved);}}
         }
         emit("block.explode",event);return new ExplosionResult(affected,damagedPlayers,damagedEntities);
     }
