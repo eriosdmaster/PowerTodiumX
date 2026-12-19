@@ -51,6 +51,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default boolean setPlayerSlot(Player player,int slot,String typeId,int amount){return false;}
         default boolean removePlayerItem(Player player,String typeId,int amount){return false;}
         default List<Item> playerInventory(Player player){return List.of();}
+        default List<Item> blockInventory(String dimension,int x,int y,int z){return List.of();}
+        default boolean setBlockInventorySlot(String dimension,int x,int y,int z,int slot,String typeId,int amount,int damage){return false;}
         default List<String> entityTags(String id){return List.of();}
         default boolean addEntityTag(String id,String tag){return false;}
         default boolean removeEntityTag(String id,String tag){return false;}
@@ -1197,7 +1199,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(args.length>1&&args[1] instanceof Scriptable states&&!matchesBlockStates(data.states(),states))return false;
             return true;
         }));
-        put(block,"getComponent",function(args -> null));
+        put(block,"getComponent",function(args -> {if(args.length==0)return null;String component=Context.toString(args[0]);if(!component.contains(":"))component="minecraft:"+component;if(!component.equals("minecraft:inventory"))return null;int size=blockContainerSize(data.typeId());return size==0?null:blockInventoryComponent(dimension,x,y,z,size);}));
         put(block,"getTags",function(args -> stringArray(data.tags())));
         return block;
     }
@@ -1609,6 +1611,20 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(wrapped,"kill",function(args -> host.damageEntity(entity.id(),entity.health()+entity.maxHealth(),"override")));
         put(wrapped,"teleport",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable pos))throw new IllegalArgumentException("teleport requires a destination");return host.teleportEntity(entity.id(),coord(pos,"x"),coord(pos,"y"),coord(pos,"z"));}));
         return wrapped;
+    }
+
+    private static int blockContainerSize(String typeId){return switch(typeId){case "minecraft:chest","minecraft:trapped_chest","minecraft:barrel"->27;case "minecraft:hopper"->5;case "minecraft:dispenser","minecraft:dropper"->9;case "minecraft:furnace","minecraft:blast_furnace","minecraft:smoker"->3;case "minecraft:brewing_stand"->5;default->0;};}
+
+    private Scriptable blockInventoryComponent(String dimension,int x,int y,int z,int size){
+        Scriptable component=object(),container=object();put(component,"typeId","minecraft:inventory");put(component,"isValid",true);put(container,"size",size);
+        java.util.function.Supplier<List<Item>> contents=()->host.blockInventory(dimension,x,y,z);
+        ((ScriptableObject)container).defineProperty("emptySlotsCount",()->Math.max(0,size-(int)contents.get().stream().filter(item->item.amount()>0).count()),null,ScriptableObject.EMPTY);
+        put(container,"getItem",function(args->{if(args.length==0)return null;int slot=(int)Context.toNumber(args[0]);if(slot<0||slot>=size)return null;Item item=contents.get().stream().filter(value->value.slot()==slot).findFirst().orElse(null);return item==null?null:itemStack(item.typeId(),item.amount(),item.maxAmount(),item.damage());}));
+        put(container,"setItem",function(args->{if(args.length<2||!(args[1] instanceof Scriptable stack))return false;int slot=(int)Context.toNumber(args[0]);String type=stringOption(stack,"typeId");int amount=(int)numberOption(stack,"amount",1),damage=(int)numberOption(stack,"damage",0);if(amount==0)return host.setBlockInventorySlot(dimension,x,y,z,slot,"minecraft:air",0,0);return !type.isBlank()&&host.setBlockInventorySlot(dimension,x,y,z,slot,type,amount,damage);}));
+        put(container,"addItem",function(args->{if(args.length==0||!(args[0] instanceof Scriptable stack))return null;String type=stringOption(stack,"typeId");int amount=(int)numberOption(stack,"amount",1),damage=(int)numberOption(stack,"damage",0);if(type.isBlank()||amount<1)return args[0];for(Item existing:contents.get()){if(existing.typeId().equals(type)&&existing.damage()==damage&&existing.amount()+amount<=existing.maxAmount()){if(host.setBlockInventorySlot(dimension,x,y,z,existing.slot(),type,existing.amount()+amount,damage))return null;}}for(int slot=0;slot<size;slot++){final int target=slot;if(contents.get().stream().noneMatch(item->item.slot()==target))return host.setBlockInventorySlot(dimension,x,y,z,slot,type,Math.min(amount,64),damage)?(amount>64?itemStack(type,amount-64,64,damage):null):args[0];}return args[0];}));
+        put(container,"removeItem",function(args->{if(args.length<2)return false;int slot=(int)Context.toNumber(args[0]),amount=(int)Context.toNumber(args[1]);Item item=contents.get().stream().filter(value->value.slot()==slot).findFirst().orElse(null);if(item==null||amount<1||amount>item.amount())return false;return host.setBlockInventorySlot(dimension,x,y,z,slot,item.typeId(),item.amount()-amount,item.damage());}));
+        put(container,"contains",function(args->{if(args.length==0||!(args[0] instanceof Scriptable stack))return false;String type=stringOption(stack,"typeId");int amount=(int)numberOption(stack,"amount",1);return contents.get().stream().filter(item->item.typeId().equals(type)).mapToInt(Item::amount).sum()>=amount;}));
+        put(component,"container",container);return component;
     }
 
     private Scriptable inventoryComponent(Player player) {
