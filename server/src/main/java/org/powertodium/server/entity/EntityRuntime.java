@@ -28,6 +28,17 @@ public final class EntityRuntime {
             Map.entry("minecraft:fatal_poison",25),Map.entry("minecraft:conduit_power",26),Map.entry("minecraft:slow_falling",27),
             Map.entry("minecraft:bad_omen",28),Map.entry("minecraft:village_hero",29),Map.entry("minecraft:darkness",30)
     );
+    public record PersistedEntity(UUID id,String identifier,double x,double y,double z,double health,List<String> tags,
+                                   Map<String,Object> dynamicProperties,Map<String,Map<String,Object>> componentOverrides,
+                                   List<EntityActor.EffectState> effects) {
+        public PersistedEntity {
+            tags=tags==null?List.of():List.copyOf(tags);
+            dynamicProperties=dynamicProperties==null?Map.of():Map.copyOf(dynamicProperties);
+            if(componentOverrides==null)componentOverrides=Map.of();
+            else {Map<String,Map<String,Object>> copy=new LinkedHashMap<>();componentOverrides.forEach((key,value)->copy.put(key,Map.copyOf(value)));componentOverrides=Map.copyOf(copy);}
+            effects=effects==null?List.of():List.copyOf(effects);
+        }
+    }
     private LootTableRegistry lootTables;
 
     public EntityRuntime(EntityRegistry registry,RandomGenerator random){this.registry=registry;this.random=random;}
@@ -123,6 +134,33 @@ public final class EntityRuntime {
         world.entityDespawned(actor);return true;
     }
     public boolean remove(UUID id,EntityWorldAccess world){EntityActor removed=entities.remove(id);if(removed==null)return false;world.entityRemoved(removed);return true;}
+    public List<PersistedEntity> snapshots(){
+        return entities.values().stream().filter(EntityActor::alive).sorted(Comparator.comparing(actor->actor.id().toString()))
+                .map(actor->new PersistedEntity(actor.id(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),
+                        List.copyOf(actor.tags()),actor.dynamicProperties(),actor.componentOverrides(),actor.effects())).toList();
+    }
+    /** Restores behavior-pack actors without replaying spawn events or loot. Unknown definitions are skipped safely. */
+    public int restoreSnapshots(java.util.Collection<PersistedEntity> snapshots){
+        if(snapshots==null)return 0;int restored=0;
+        for(PersistedEntity snapshot:snapshots){
+            if(snapshot==null||snapshot.id()==null||snapshot.identifier()==null||snapshot.identifier().isBlank()
+                    ||!Double.isFinite(snapshot.x())||!Double.isFinite(snapshot.y())||!Double.isFinite(snapshot.z())
+                    ||!Double.isFinite(snapshot.health())||snapshot.health()<=0||entities.containsKey(snapshot.id()))continue;
+            try{
+                EntityInstance instance=registry.createForSpawn(snapshot.identifier());
+                EntityActor actor=new EntityActor(snapshot.id(),instance,snapshot.x(),snapshot.y(),snapshot.z());
+                actor.setHealth(snapshot.health());
+                for(String tag:snapshot.tags())actor.addTag(tag);
+                snapshot.dynamicProperties().forEach((key,value)->{try{actor.setDynamicProperty(key,value);}catch(IllegalArgumentException ignored){}});
+                snapshot.componentOverrides().forEach((component,properties)->properties.forEach((property,value)->{
+                    if(value instanceof Number number)actor.setComponentValue(component,property,number.doubleValue());
+                }));
+                for(EntityActor.EffectState effect:snapshot.effects())if(effect!=null&&effect.durationTicks()>0)actor.addEffect(effect);
+                entities.put(actor.id(),actor);restored++;
+            }catch(IllegalArgumentException|IllegalStateException unknownDefinition){/* Definition was removed from the loaded behavior packs. */}
+        }
+        return restored;
+    }
     public List<EntityActor> entities(){return List.copyOf(entities.values());}
     public EntityActor entity(UUID id){return entities.get(id);}
     public int count(String identifier){return (int)entities.values().stream().filter(e->e.alive()&&e.identifier().equals(identifier)).count();}
