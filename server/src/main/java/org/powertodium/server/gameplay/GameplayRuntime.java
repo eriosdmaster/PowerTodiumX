@@ -46,6 +46,7 @@ public final class GameplayRuntime {
         default void broadcastInventory(UUID player,List<ItemStack> contents,int[] netIds){broadcastInventory(player,contents);}
         default void broadcastHeldItem(UUID player,int slot,ItemStack item,int netId){}
         default void entityChanged(EntityState entity){}
+        default void broadcastChat(UUID player,String message){}
     }
     public interface Events {
         default boolean cancel(String event,Map<String,Object> data){return false;}
@@ -102,6 +103,20 @@ public final class GameplayRuntime {
     public void syncPlayerState(UUID id){PlayerSession p=players.get(id);if(p!=null)playerStateSink.accept(p);}
     public synchronized boolean setHealth(UUID id,double health){PlayerSession p=players.get(id);if(p==null||!Double.isFinite(health))return false;p.health=Math.max(0,Math.min(p.maxHealth,health));playerStateSink.accept(p);return true;}
     public synchronized boolean setFood(UUID id,double food){PlayerSession p=players.get(id);if(p==null||!Double.isFinite(food))return false;p.food=Math.max(0,Math.min(20,food));playerStateSink.accept(p);return true;}
+
+    /** Validates, dispatches cancellable chat hooks, then broadcasts an authenticated player's message. */
+    public synchronized boolean chat(UUID id,String message) {
+        PlayerSession player=players.get(id);
+        if(player==null||!player.connected||message==null||message.isBlank()||message.length()>512)return false;
+        String normalized=message.replaceAll("[\\p{Cntrl}&&[^\\t]]","");
+        if(normalized.isBlank())return false;
+        Map<String,Object> payload=new LinkedHashMap<>();
+        payload.put("player",playerPayload(player));payload.put("message",normalized);
+        if(events.cancel("player.chat",payload))return false;
+        world.broadcastChat(id,normalized);
+        emit("player.chat",payload);
+        return true;
+    }
     public synchronized PlayerSession join(UUID id,String xuid,String name,Position spawn,boolean operator){
         Objects.requireNonNull(id);if(name==null||name.isBlank())throw new IllegalArgumentException("Player name is required");
         if(players.size()>=1000)throw new IllegalStateException("Player capacity reached");
