@@ -223,7 +223,7 @@ public final class PowerTodiumServer {
                             var paletteState=registries.blockState(state.runtimeId());
                             java.util.Map<String,Object> blockStates=paletteState!=null&&state.identifier().equals(paletteState.get("name"))
                                     ?registries.blockStateValues(state.runtimeId()):java.util.Map.of();
-                            return new RhinoBedrockScriptRuntime.Block(state.identifier(),state.runtimeId(),!air&&world.isSolid(pos),air,blockStates,java.util.List.of());
+                            return new RhinoBedrockScriptRuntime.Block(state.identifier(),state.runtimeId(),!air&&world.isSolid(pos),air,blockStates,registries.blockTags(state.identifier()));
                         }
                         @Override public boolean isChunkLoaded(String dimension,int x,int z) {
                             return "minecraft:overworld".equals(dimension)&&world.isChunkLoaded(x,z);
@@ -246,8 +246,8 @@ public final class PowerTodiumServer {
                             int runtimeId=registries.resolveBlockRuntimeId(typeId,states);
                             if(runtimeId<0)return null;
                             boolean air="minecraft:air".equals(typeId);
-                            return new RhinoBedrockScriptRuntime.Block(typeId,runtimeId,!air,false==air,
-                                    registries.blockStateValues(runtimeId),java.util.List.of());
+                            return new RhinoBedrockScriptRuntime.Block(typeId,runtimeId,!air,air,
+                                    registries.blockStateValues(runtimeId),registries.blockTags(typeId));
                         }
                         @Override public boolean setBlockPermutationAt(String dimension,int x,int y,int z,String typeId,java.util.Map<String,Object> states) {
                             if(!"minecraft:overworld".equals(dimension)||!world.isInsideBuildHeight(y))return false;
