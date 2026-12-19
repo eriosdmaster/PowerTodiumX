@@ -54,4 +54,30 @@ final class RhinoBedrockScriptBlockPermutationTest {
             runtime.close();
         }
     }
+
+    @Test void blockInventoryComponentReadsAndWritesAuthoritativeSlots()throws Exception{
+        java.util.concurrent.atomic.AtomicReference<RhinoBedrockScriptRuntime.Item> written=new java.util.concurrent.atomic.AtomicReference<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public boolean isChunkLoaded(String dimension,int x,int z){return true;}
+            @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z){return new RhinoBedrockScriptRuntime.Block("minecraft:chest",1,true,false);}
+            @Override public List<RhinoBedrockScriptRuntime.Item> blockInventory(String dimension,int x,int y,int z){return List.of(new RhinoBedrockScriptRuntime.Item("minecraft:diamond",3,0));}
+            @Override public boolean setBlockInventorySlot(String dimension,int x,int y,int z,int slot,String typeId,int amount,int damage){written.set(amount==0?null:new RhinoBedrockScriptRuntime.Item(typeId,amount,slot,64,damage));return true;}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            java.nio.file.Path script=java.nio.file.Files.createTempFile("powertodium-block-inventory-",".js");
+            java.nio.file.Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const block=world.getDimension("overworld").getBlock({x:4,y:65,z:-2});
+                const inventory=block.getComponent("minecraft:inventory");
+                if(!inventory||inventory.container.size!==27)throw new Error("chest inventory missing");
+                if(inventory.container.getItem(0).amount!==3)throw new Error("item read failed");
+                if(!inventory.container.setItem(2,{typeId:"minecraft:emerald",amount:5}))throw new Error("slot write failed");
+                """);
+            runtime.loadModule(script);
+            assertEquals(new RhinoBedrockScriptRuntime.Item("minecraft:emerald",5,2,64,0),written.get());
+        }finally{runtime.close();}
+    }
 }
