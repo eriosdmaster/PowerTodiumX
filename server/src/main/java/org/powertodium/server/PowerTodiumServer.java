@@ -439,6 +439,23 @@ public final class PowerTodiumServer {
                                 var actor=entityRuntime.entity(uuid);if(actor!=null)actor.clearDynamicProperties();
                             } catch(IllegalArgumentException ignored) {}
                         }
+                        @Override public Object playerDynamicProperty(String id,String propertyId) {
+                            try { return world.playerDynamicProperty(java.util.UUID.fromString(id),propertyId); }
+                            catch(IllegalArgumentException ignored) { return null; }
+                        }
+                        @Override public boolean setPlayerDynamicProperty(String id,String propertyId,Object value) {
+                            try { return gameplay.player(java.util.UUID.fromString(id))!=null
+                                    &&world.setPlayerDynamicProperty(java.util.UUID.fromString(id),propertyId,value); }
+                            catch(IllegalArgumentException ignored) { return false; }
+                        }
+                        @Override public java.util.List<String> playerDynamicPropertyIds(String id) {
+                            try { return new java.util.ArrayList<>(world.playerDynamicPropertyIds(java.util.UUID.fromString(id))); }
+                            catch(IllegalArgumentException ignored) { return java.util.List.of(); }
+                        }
+                        @Override public void clearPlayerDynamicProperties(String id) {
+                            try { world.clearPlayerDynamicProperties(java.util.UUID.fromString(id)); }
+                            catch(IllegalArgumentException ignored) {}
+                        }
                         @Override public Object worldDynamicProperty(String propertyId) { return world.dynamicProperty(propertyId); }
                         @Override public boolean setWorldDynamicProperty(String propertyId,Object value) { return world.setDynamicProperty(propertyId,value); }
                         @Override public java.util.List<String> worldDynamicPropertyIds() { return new java.util.ArrayList<>(world.dynamicPropertyIds()); }
