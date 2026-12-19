@@ -53,4 +53,53 @@ final class RhinoBedrockScriptItemStackTest {
         assertThrows(IllegalArgumentException.class,()->new RhinoBedrockScriptRuntime.Item("minecraft:stone",65,0,64,0));
         assertThrows(IllegalArgumentException.class,()->new RhinoBedrockScriptRuntime.Item("minecraft:stone",1,0,0,0));
     }
+
+    @Test void exposesCustomItemDurabilityComponentAndMutableDamage()throws Exception{
+        RhinoBedrockScriptRuntime.Player player=new RhinoBedrockScriptRuntime.Player(){
+            @Override public String name(){return "DurabilityTester";}@Override public String id(){return "durability-player";}@Override public void sendMessage(String message){}
+        };
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of(player);}
+            @Override public List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player ignored){return List.of(new RhinoBedrockScriptRuntime.Item("test:durable_tool",1,0,1,12));}
+            @Override public int itemMaxDurability(String typeId){return "test:durable_tool".equals(typeId)?250:0;}
+            @Override public void runCommand(String command){}@Override public void log(String level,String message){}
+        });
+        try{
+            java.nio.file.Path script=java.nio.file.Files.createTempFile("powertodium-item-durability-",".js");
+            java.nio.file.Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const stack=world.getPlayers()[0].getComponent("inventory").container.getItem(0);
+                if(stack.damage!==12||!stack.hasComponent("minecraft:durability"))throw new Error("durability metadata missing");
+                const durability=stack.getComponent("minecraft:durability");
+                if(durability.maxDurability!==250||durability.damage!==12)throw new Error("durability values incorrect");
+                durability.damage=40;if(stack.damage!==40)throw new Error("damage mutation failed");
+                const clone=stack.clone();if(clone.damage!==40||clone.getComponent("durability").maxDurability!==250)throw new Error("clone lost durability");
+                let rejected=false;try{durability.damage=251;}catch(error){rejected=true;}if(!rejected)throw new Error("invalid damage accepted");
+                """);
+            runtime.loadModule(script);
+        }finally{runtime.close();}
+    }
+    @Test void exposesRegisteredCustomItemComponentMetadata()throws Exception{
+        RhinoBedrockScriptRuntime.Player player=new RhinoBedrockScriptRuntime.Player(){
+            @Override public String name(){return "ComponentTester";}@Override public String id(){return "component-player";}@Override public void sendMessage(String message){}
+        };
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of(player);}
+            @Override public List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player ignored){return List.of(new RhinoBedrockScriptRuntime.Item("test:food_item",1,0));}
+            @Override public Map<String,Object> itemComponents(String typeId){return "test:food_item".equals(typeId)?Map.of("minecraft:food",Map.of("nutrition",4,"saturationModifier",0.6)):Map.of();}
+            @Override public void runCommand(String command){}@Override public void log(String level,String message){}
+        });
+        try{
+            java.nio.file.Path script=java.nio.file.Files.createTempFile("powertodium-item-components-",".js");
+            java.nio.file.Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const stack=world.getPlayers()[0].getComponent("inventory").container.getItem(0);
+                if(!stack.hasComponent("minecraft:food"))throw new Error("food component missing");
+                const food=stack.getComponent("minecraft:food");
+                if(food.nutrition!==4||food.saturationModifier!==0.6)throw new Error("component values incorrect");
+                if(stack.getComponents().length!==1)throw new Error("component enumeration incorrect");
+                """);
+            runtime.loadModule(script);
+        }finally{runtime.close();}
+    }
 }
