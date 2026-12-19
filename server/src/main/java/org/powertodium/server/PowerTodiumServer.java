@@ -543,6 +543,21 @@ public final class PowerTodiumServer {
                             if(previous!=null&&"sidebar".equals(slot))for(var player:gameplay.onlinePlayers())services.clearObjective(player.id());
                             return previous;
                         }
+                        @Override public java.util.List<RhinoBedrockScriptRuntime.Item> blockInventory(String dimension,int x,int y,int z) {
+                            if(!"minecraft:overworld".equals(dimension))return java.util.List.of();
+                            var pos=new GameplayRuntime.BlockPosition(x,y,z);
+                            java.util.List<RhinoBedrockScriptRuntime.Item> result=new java.util.ArrayList<>();
+                            java.util.List<GameplayRuntime.ItemStack> slots=world.blockInventory(pos);
+                            for(int slot=0;slot<slots.size();slot++){var stack=slots.get(slot);if(stack!=null)result.add(new RhinoBedrockScriptRuntime.Item(stack.identifier(),stack.count(),slot,64,stack.damage()));}
+                            return result;
+                        }
+                        @Override public boolean setBlockInventorySlot(String dimension,int x,int y,int z,int slot,String typeId,int amount,int damage) {
+                            if(!"minecraft:overworld".equals(dimension)||amount<0||amount>64||damage<0)return false;
+                            try {
+                                var item=amount==0?null:new GameplayRuntime.ItemStack(typeId,amount,damage);
+                                return world.setBlockInventorySlot(new GameplayRuntime.BlockPosition(x,y,z),slot,item);
+                            } catch(IllegalArgumentException invalid) { return false; }
+                        }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> playerInventory(RhinoBedrockScriptRuntime.Player player) {
                             try {
                                 var session=gameplay.player(java.util.UUID.fromString(player.id()));
