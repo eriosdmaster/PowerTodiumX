@@ -1163,7 +1163,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(args.length<2) throw new IllegalArgumentException("spawnEntity requires typeId and location");
             String type=Context.toString(args[0]); Scriptable pos=(Scriptable)args[1];
             Entity spawned=host.spawnEntity(dimensionId,type,coord(pos,"x"),coord(pos,"y"),coord(pos,"z"));
-            return spawned==null?null:wrapEntity(spawned);
+            return spawned==null?null:wrapEntity(spawned,dimensionId);
         }));
         put(result, "runCommand", function(args -> {
             if (args.length == 0) throw new IllegalArgumentException("runCommand requires a command");
@@ -1387,7 +1387,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             if(farthest>0)Collections.reverse(candidates);
         }
         int count=Math.min(candidates.size(),Math.max(0,Math.min(limit,closest>0?closest:farthest>0?farthest:limit)));
-        for(int i=0;i<count;i++)array.put(index++,array,wrapEntity(candidates.get(i)));
+        for(int i=0;i<count;i++)array.put(index++,array,wrapEntity(candidates.get(i),dimension));
         return array;
     }
 
@@ -1511,7 +1511,8 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         return null;
     }
 
-    private Scriptable wrapEntity(Entity entity) {
+    private Scriptable wrapEntity(Entity entity){return wrapEntity(entity,"minecraft:overworld");}
+    private Scriptable wrapEntity(Entity entity,String dimensionId) {
         Scriptable wrapped=object();put(wrapped,"id",entity.id());put(wrapped,"typeId",entity.typeId());put(wrapped,"isValid",true);put(wrapped,"scoreboardIdentity",scoreboardIdentity(entity.id(),entity.typeId()));
         String visibleName=entity.player()?host.players().stream().filter(player->player.id().equals(entity.id())).map(Player::name).findFirst().orElse("Player"):entity.typeId();
         put(wrapped,"nameTag",visibleName);put(wrapped,"location",vector(entity.x(),entity.y(),entity.z()));
@@ -1530,7 +1531,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             List<String> values=host.entityTags(entity.id());Scriptable a=Context.getCurrentContext().newArray(scope,values.size());
             for(int i=0;i<values.size();i++)a.put(i,a,values.get(i));return a;
         }));
-        put(wrapped,"dimension",dimensions.computeIfAbsent("minecraft:overworld",this::createDimension));
+        put(wrapped,"dimension",dimensions.computeIfAbsent(dimensionId,this::createDimension));
         put(wrapped,"getComponent",function(args -> {
             if(args.length==0)return null;String component=Context.toString(args[0]);
             if(!component.contains(":"))component="minecraft:"+component;
