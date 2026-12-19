@@ -1849,7 +1849,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             sideEffectMatcher.appendReplacement(rewritten,java.util.regex.Matcher.quoteReplacement("require("+jsonQuote(sideEffectMatcher.group(1))+");"));
         }
         sideEffectMatcher.appendTail(rewritten);
-        return new ModuleProgram(sideEffectMatcher.replaceAll(""),exports);
+        return new ModuleProgram(rewritten.toString(),exports);
     }
 
     private Path moduleRoot(Path entryPoint) {
