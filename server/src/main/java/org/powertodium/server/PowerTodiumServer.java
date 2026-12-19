@@ -19,6 +19,7 @@ import java.util.random.RandomGenerator;
 import org.powertodium.server.gameplay.GameplayRuntime;
 import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayServices;
+import org.powertodium.server.gameplay.BiomeRuntime;
 import org.powertodium.server.gameplay.StructureManager;
 import org.powertodium.server.net.NetherNetTransport;
 import org.powertodium.server.plugin.PhpPluginManager;
@@ -143,6 +144,7 @@ public final class PowerTodiumServer {
                 case "minecraft:the_end","the_end","end"->y>=0&&y<256;
                 default->y>=-64&&y<=320;
             };
+            BiomeRuntime biomeRuntime=new BiomeRuntime(registries.get("biomes"),world.seed());
             StructureManager structureManager=new StructureManager(worldFile.resolveSibling("structures"));
             java.util.concurrent.atomic.AtomicReference<RhinoBedrockScriptRuntime> scriptRuntimeRef=new java.util.concurrent.atomic.AtomicReference<>();
             GameplayRuntime gameplay=new GameplayRuntime(world,new GameplayRuntime.Events(){
@@ -238,6 +240,13 @@ public final class PowerTodiumServer {
                         }
                         @Override public void runCommand(String command) { behaviorCommands.accept(command); }
                         @Override public void runPlayerCommand(RhinoBedrockScriptRuntime.Player player,String command) { behaviorCommands.execute(command,player.name()); }
+                        @Override public RhinoBedrockScriptRuntime.BiomeSnapshot biomeAt(String dimension,int x,int z) {
+                            var biome=biomeRuntime.at(dimension,x,z);
+                            return new RhinoBedrockScriptRuntime.BiomeSnapshot(biome.id(),biome.temperature(),biome.downfall(),biome.tags());
+                        }
+                        @Override public java.util.List<RhinoBedrockScriptRuntime.BiomeSnapshot> biomeTypes() {
+                            return biomeRuntime.types().stream().map(biome->new RhinoBedrockScriptRuntime.BiomeSnapshot(biome.id(),biome.temperature(),biome.downfall(),biome.tags())).toList();
+                        }
                         @Override public RhinoBedrockScriptRuntime.Block blockAt(String dimension,int x,int y,int z) {
                             GameplayWorld dimensionWorld=worldForDimension.apply(dimension);if(dimensionWorld==null)return null;
                             var pos=new GameplayRuntime.BlockPosition(x,y,z);
