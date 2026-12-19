@@ -22,7 +22,7 @@ public final class WeatherRuntime {
     public synchronized boolean tick()throws IOException{
         if(state.remainingTicks()<=0)return false;
         int remaining=state.remainingTicks()-1;
-        state=new State(remaining==0?"clear":state.type(),remaining);if(remaining==0)save();return remaining==0;
+        state=new State(remaining==0?"clear":state.type(),remaining);if(remaining==0||remaining%20==0)save();return remaining==0;
     }
     private void load()throws IOException{
         if(!Files.isRegularFile(file))return;
