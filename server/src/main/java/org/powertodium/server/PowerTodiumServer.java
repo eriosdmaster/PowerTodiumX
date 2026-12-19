@@ -372,6 +372,16 @@ public final class PowerTodiumServer {
                             try { return entityRuntime.remove(java.util.UUID.fromString(id),entityWorld); }
                             catch(IllegalArgumentException ignored) { return false; }
                         }
+                        @Override public RhinoBedrockScriptRuntime.Vector3Snapshot entityVelocity(String id) {
+                            try{var actor=entityRuntime.entity(java.util.UUID.fromString(id));if(actor==null)return new RhinoBedrockScriptRuntime.Vector3Snapshot(0,0,0);var velocity=actor.velocity();return new RhinoBedrockScriptRuntime.Vector3Snapshot(velocity.x(),velocity.y(),velocity.z());}
+                            catch(IllegalArgumentException invalid){return new RhinoBedrockScriptRuntime.Vector3Snapshot(0,0,0);}
+                        }
+                        @Override public boolean applyEntityImpulse(String id,double x,double y,double z) {
+                            try{return entityRuntime.applyImpulse(java.util.UUID.fromString(id),x,y,z);}catch(IllegalArgumentException invalid){return false;}
+                        }
+                        @Override public boolean clearEntityVelocity(String id) {
+                            try{return entityRuntime.clearVelocity(java.util.UUID.fromString(id));}catch(IllegalArgumentException invalid){return false;}
+                        }
                         @Override public boolean teleportEntity(String id,double x,double y,double z) {
                             try {
                                 java.util.UUID entityId=java.util.UUID.fromString(id);
