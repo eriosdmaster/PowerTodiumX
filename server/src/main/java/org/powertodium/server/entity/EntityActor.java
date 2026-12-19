@@ -8,6 +8,8 @@ public final class EntityActor {
     private final UUID id;
     private final EntityInstance instance;
     private double x, y, z, health;
+    private double velocityX,velocityY,velocityZ;
+    public record Velocity(double x,double y,double z) {}
     private UUID target;
     private final java.util.Set<String> tags = new java.util.LinkedHashSet<>();
     private final java.util.Map<String,Object> dynamicProperties = new java.util.LinkedHashMap<>();
@@ -28,6 +30,10 @@ public final class EntityActor {
     public EntityInstance instance(){return instance;}
     public String identifier(){return instance.identifier();}
     public double x(){return x;} public double y(){return y;} public double z(){return z;}
+    public synchronized Velocity velocity(){return new Velocity(velocityX,velocityY,velocityZ);}
+    public synchronized void velocity(double x,double y,double z){if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))throw new IllegalArgumentException("Entity velocity must be finite");velocityX=x;velocityY=y;velocityZ=z;}
+    public synchronized void applyImpulse(double x,double y,double z){velocity(velocityX+x,velocityY+y,velocityZ+z);}
+    public synchronized void clearVelocity(){velocityX=velocityY=velocityZ=0;}
     public double health(){return health;}
     public boolean alive(){return health>0;}
     public UUID target(){return target;}
