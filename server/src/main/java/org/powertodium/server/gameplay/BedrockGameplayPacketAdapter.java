@@ -39,6 +39,7 @@ public final class BedrockGameplayPacketAdapter {
                 case "PlayerAuthInputPacket" -> playerAuthInput(packet);
                 case "MovePlayerPacket" -> movement(packet);
                 case "PlayerActionPacket" -> playerAction(packet);
+                case "ChatPacket" -> chat(packet);
                 case "CommandRequestPacket" -> command(packet);
                 case "InventoryTransactionPacket" -> inventoryTransaction(packet);
                 case "InteractPacket" -> interact(packet);
@@ -101,6 +102,11 @@ public final class BedrockGameplayPacketAdapter {
         // owns mining progress/tool-speed validation, do not acknowledge it as a
         // completed gameplay action.
         return false;
+    }
+
+    private boolean chat(Object packet)throws ReflectiveOperationException {
+        Object raw=first(packet,"getMessage");
+        return raw instanceof String message&&gameplay.chat(playerId,message);
     }
 
     private boolean command(Object packet)throws ReflectiveOperationException {
