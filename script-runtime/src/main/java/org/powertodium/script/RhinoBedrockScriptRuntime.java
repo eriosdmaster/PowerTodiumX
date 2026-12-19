@@ -1505,9 +1505,9 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
     }
 
     private Scriptable entityById(String id) {
-        for(Entity entity:host.entities("minecraft:overworld"))if(entity.id().equals(id))return wrapEntity(entity);
-        for(Entity entity:host.entities("minecraft:nether"))if(entity.id().equals(id))return wrapEntity(entity);
-        for(Entity entity:host.entities("minecraft:the_end"))if(entity.id().equals(id))return wrapEntity(entity);
+        for(Entity entity:host.entities("minecraft:overworld"))if(entity.id().equals(id))return wrapEntity(entity,"minecraft:overworld");
+        for(Entity entity:host.entities("minecraft:nether"))if(entity.id().equals(id))return wrapEntity(entity,"minecraft:nether");
+        for(Entity entity:host.entities("minecraft:the_end"))if(entity.id().equals(id))return wrapEntity(entity,"minecraft:the_end");
         return null;
     }
 
