@@ -727,4 +727,27 @@ final class RhinoBedrockScriptRuntimeTest {
         }
     }
 
+
+    @Test void dimensionCreateExplosionCallsAuthoritativeHost()throws Exception{
+        java.util.List<String> calls=new java.util.ArrayList<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public RhinoBedrockScriptRuntime.ExplosionResult createExplosion(String dimension,double x,double y,double z,double power,boolean breaksBlocks,String source){
+                calls.add(dimension+":"+x+","+y+","+z+":"+power+":"+breaksBlocks+":"+source);
+                return new RhinoBedrockScriptRuntime.ExplosionResult(4,1,2);
+            }
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("dimension-explosion.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const result=world.getDimension("overworld").createExplosion({x:2,y:64,z:-3},4,{breaksBlocks:false});
+                if(result.affectedBlocks!==4||result.damagedPlayers!==1||result.damagedEntities!==2)throw new Error("explosion result missing");
+                """);
+            runtime.loadModule(script);
+            assertEquals(List.of("minecraft:overworld:2.0,64.0,-3.0:4.0:false:"),calls);
+        }finally{runtime.close();}
+    }
 }
