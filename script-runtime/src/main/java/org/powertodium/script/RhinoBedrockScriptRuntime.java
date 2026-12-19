@@ -426,7 +426,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             PendingForm pending=pendingForms.remove(key);if(pending==null)continue;
             Context cx=Context.enter();
             try{
-                Scriptable response=object();put(response,"canceled",true);put(response,"selection",Undefined.instance);put(response,"formValues",Undefined.instance);
+                Scriptable response=object();put(response,"canceled",true);put(response,"selection",Undefined.instance);put(response,"formValues",Undefined.instance);put(response,"cancelationReason","UserClosed");
                 pending.resolve().call(cx,scope,scope,new Object[]{response});
                 processPromiseJobs(cx);
             }catch(Exception error){log("WARN","Could not cancel pending form: "+error.getMessage());}
