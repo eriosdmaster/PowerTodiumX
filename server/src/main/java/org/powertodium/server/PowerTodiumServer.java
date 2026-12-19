@@ -162,6 +162,10 @@ public final class PowerTodiumServer {
                         try{pluginManager.dispatchEvent(eventClass,payload);}catch(Exception e){LOG.log(Level.WARNING,"PHP event dispatch failed: "+event,e);}
                 }
             },null);
+            world.setChatSink((playerId,message)->{
+                GameplayRuntime.PlayerSession sender=gameplay.player(playerId);
+                if(sender!=null)pluginManager.broadcastMessage("<"+sender.name()+"> "+message);
+            });
             GameplayServices services=new GameplayServices(gameplay);
             for(var objective:world.scoreboardObjectives()){
                 try{services.createObjective(objective.id());}catch(IllegalStateException ignored){}
