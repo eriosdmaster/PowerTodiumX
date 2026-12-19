@@ -750,4 +750,31 @@ final class RhinoBedrockScriptRuntimeTest {
             assertEquals(List.of("minecraft:overworld:2.0,64.0,-3.0:4.0:false:"),calls);
         }finally{runtime.close();}
     }
+
+    @Test void worldStructureManagerCallsPersistentHostOperations()throws Exception{
+        List<String> calls=new ArrayList<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public List<String> structureIds(String dimension){return List.of("demo:house");}
+            @Override public boolean createStructure(String id,String dimension,int fx,int fy,int fz,int tx,int ty,int tz){calls.add("create:"+id+":"+dimension+":"+fx+":"+fy+":"+fz+":"+tx+":"+ty+":"+tz);return true;}
+            @Override public boolean placeStructure(String id,String dimension,int x,int y,int z,String rotation,String mirror){calls.add("place:"+id+":"+dimension+":"+x+":"+y+":"+z+":"+rotation+":"+mirror);return true;}
+            @Override public boolean deleteStructure(String id,String dimension){calls.add("delete:"+id+":"+dimension);return true;}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("structure-manager.js");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const structures=world.structureManager;
+                if(!structures.getWorldStructureIds().includes("demo:house"))throw new Error("structure ids missing");
+                if(structures.get("demo:house").id!=="demo:house")throw new Error("structure lookup missing");
+                if(!structures.createFromWorld("demo:house","overworld",{x:0,y:64,z:0},{x:1,y:65,z:1}))throw new Error("structure save failed");
+                if(!structures.place("demo:house","overworld",{x:10,y:64,z:10},{rotation:"Rotate90",mirror:"None"}))throw new Error("structure placement failed");
+                if(!structures.delete("demo:house"))throw new Error("structure delete failed");
+                """);
+            runtime.loadModule(script);
+            assertEquals(List.of("create:demo:house:overworld:0:64:0:1:65:1","place:demo:house:overworld:10:64:10:Rotate90:None","delete:demo:house:minecraft:overworld"),calls);
+        }finally{runtime.close();}
+    }
 }
