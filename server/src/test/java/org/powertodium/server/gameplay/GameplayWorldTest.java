@@ -208,7 +208,7 @@ class GameplayWorldTest {
 
     @Test void overworldNetherAndEndWorldFilesRemainIsolated()throws Exception{
         var root=Files.createTempDirectory("powertodium-dimensions");
-        var overworld=root.resolve("world.dat"),nether=root.resolve("DIM-1/world.dat"),end=root.resolve("DIM1/world.dat");
+        var overworld=root.resolve("world.dat");var nether=root.resolve("DIM-1/world.dat");var end=root.resolve("DIM1/world.dat");
         var pos=new GameplayRuntime.BlockPosition(3,64,7);
         try(var ow=new GameplayWorld(overworld);var ne=new GameplayWorld(nether);var en=new GameplayWorld(end)){
             ow.setBlock(pos,new GameplayRuntime.BlockState("minecraft:stone",1));
