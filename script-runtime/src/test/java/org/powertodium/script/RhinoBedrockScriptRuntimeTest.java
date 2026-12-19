@@ -70,7 +70,7 @@ final class RhinoBedrockScriptRuntimeTest {
                 const entity=world.getEntity("player-1");
                 if(entity.getDynamicProperty("profile:coins")!==125)throw new Error("Entity player view did not share player storage");
                 entity.clearDynamicProperties();
-                if(player.getDynamicProperty("profile:coins")!==null)throw new Error("player property clear failed");
+                if(player.getDynamicProperty("profile:coins")!==undefined)throw new Error("player property clear failed");
                 """);
             runtime.loadModule(script);
             assertTrue(values.isEmpty());
@@ -340,10 +340,10 @@ final class RhinoBedrockScriptRuntimeTest {
                 @Override public String id(){return "player-id";}
                 @Override public void sendMessage(String message){}
             });}
-            @Override public Object entityDynamicProperty(String id,String propertyId){return properties.get(propertyId);}
-            @Override public boolean setEntityDynamicProperty(String id,String propertyId,Object value){if(value==null)properties.remove(propertyId);else properties.put(propertyId,value);return true;}
-            @Override public List<String> entityDynamicPropertyIds(String id){return new java.util.ArrayList<>(properties.keySet());}
-            @Override public void clearEntityDynamicProperties(String id){properties.clear();}
+            @Override public Object playerDynamicProperty(String id,String propertyId){return properties.get(propertyId);}
+            @Override public boolean setPlayerDynamicProperty(String id,String propertyId,Object value){if(value==null)properties.remove(propertyId);else properties.put(propertyId,value);return true;}
+            @Override public List<String> playerDynamicPropertyIds(String id){return new java.util.ArrayList<>(properties.keySet());}
+            @Override public void clearPlayerDynamicProperties(String id){properties.clear();}
             @Override public void runCommand(String command){}
             @Override public void log(String level,String message){}
         });
