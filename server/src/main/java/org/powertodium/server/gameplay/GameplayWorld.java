@@ -287,6 +287,27 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         blocks.put(p,state);
         loadedChunks.add(key(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));lightCache.clear();
     }
+    @Override public synchronized int explodeBlocks(GameplayRuntime.BlockPosition center,double power,boolean breaksBlocks){
+        if(!breaksBlocks)return 0;
+        int radius=(int)Math.ceil(power*2.0),affected=0;double maxRadius=power*2.0;
+        for(int x=center.x()-radius;x<=center.x()+radius;x++)for(int y=Math.max(-64,center.y()-radius);y<=Math.min(320,center.y()+radius);y++)for(int z=center.z()-radius;z<=center.z()+radius;z++){
+            double dx=x+0.5-center.x(),dy=y+0.5-center.y(),dz=z+0.5-center.z(),distance=Math.sqrt(dx*dx+dy*dy+dz*dz);
+            if(distance>maxRadius)continue;
+            GameplayRuntime.BlockPosition pos=new GameplayRuntime.BlockPosition(x,y,z);GameplayRuntime.BlockState state=block(pos);
+            if(state.identifier().equals("minecraft:air"))continue;
+            double energy=power*(1.0-distance/maxRadius);
+            double resistance=switch(state.identifier()){
+                case "minecraft:bedrock","minecraft:obsidian","minecraft:crying_obsidian","minecraft:reinforced_deepslate","minecraft:barrier"->Double.POSITIVE_INFINITY;
+                case "minecraft:water","minecraft:lava"->100.0;
+                case "minecraft:stone","minecraft:deepslate","minecraft:iron_block","minecraft:gold_block","minecraft:diamond_block"->6.0;
+                case "minecraft:dirt","minecraft:grass_block","minecraft:sand","minecraft:gravel","minecraft:glass"->0.5;
+                default->1.5;
+            };
+            if(energy<=resistance)continue;
+            setBlock(pos,AIR);blockUpdateSink.accept(pos,AIR);affected++;
+        }
+        return affected;
+    }
     public boolean canMove(GameplayRuntime.Position from,GameplayRuntime.Position to){
         int x=(int)Math.floor(to.x()),y=(int)Math.floor(to.y()),z=(int)Math.floor(to.z());
         return !isSolid(new GameplayRuntime.BlockPosition(x,y,z))&&!isSolid(new GameplayRuntime.BlockPosition(x,y+1,z));
