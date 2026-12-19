@@ -205,4 +205,18 @@ class GameplayWorldTest {
             assertEquals(actor,restored);
         }
     }
+
+    @Test void explosionRespectsResistanceAndNeverDestroysBedrock()throws Exception{
+        var file=Files.createTempDirectory("powertodium-explosion").resolve("world.dat");
+        var dirt=new GameplayRuntime.BlockPosition(1,64,0);var bedrock=new GameplayRuntime.BlockPosition(0,63,0);
+        try(var world=new GameplayWorld(file)){
+            world.setBlock(dirt,new GameplayRuntime.BlockState("minecraft:dirt",1));
+            world.setBlock(bedrock,new GameplayRuntime.BlockState("minecraft:bedrock",2));
+            java.util.List<GameplayRuntime.BlockPosition> updates=new java.util.ArrayList<>();
+            world.setBlockUpdateSink((position,state)->updates.add(position));
+            int affected=world.explodeBlocks(new GameplayRuntime.BlockPosition(0,64,0),4,true);
+            assertTrue(affected>0);assertEquals("minecraft:air",world.block(dirt).identifier());
+            assertEquals("minecraft:bedrock",world.block(bedrock).identifier());assertTrue(updates.contains(dirt));
+        }
+    }
 }
