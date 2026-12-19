@@ -97,6 +97,47 @@ public final class BedrockRuntimeRegistries {
     public NbtMap itemComponents() { return itemComponents; }
     public int blockCount() { return blockPalette.size(); }
 
+    /** Returns the real Bedrock palette entry whose index is the protocol runtime ID. */
+    public NbtMap blockState(int runtimeId) {
+        return runtimeId < 0 || runtimeId >= blockPalette.size() ? null : blockPalette.get(runtimeId);
+    }
+
+    /** Converts the state compound from a palette entry into immutable Java values. */
+    public Map<String,Object> blockStateValues(int runtimeId) {
+        NbtMap entry=blockState(runtimeId);
+        if(entry==null)return Map.of();
+        Object raw=entry.get("states");
+        if(!(raw instanceof Map<?,?> states))return Map.of();
+        Map<String,Object> result=new LinkedHashMap<>();
+        states.forEach((key,value)->result.put(String.valueOf(key),plainNbtValue(value)));
+        return Map.copyOf(result);
+    }
+
+    /** Resolves an identifier plus a subset of state values to its actual palette runtime ID. */
+    public int resolveBlockRuntimeId(String identifier,Map<String,Object> requestedStates) {
+        if(identifier==null||identifier.isBlank())return -1;
+        Map<String,Object> requested=requestedStates==null?Map.of():requestedStates;
+        for(int runtimeId=0;runtimeId<blockPalette.size();runtimeId++){
+            NbtMap entry=blockPalette.get(runtimeId);
+            if(!identifier.equals(entry.get("name")))continue;
+            Map<String,Object> available=blockStateValues(runtimeId);
+            if(requested.isEmpty()||requested.entrySet().stream().allMatch(value->available.containsKey(value.getKey())
+                    &&java.util.Objects.equals(available.get(value.getKey()),value.getValue())))return runtimeId;
+        }
+        return -1;
+    }
+
+    private static Object plainNbtValue(Object value) {
+        if(value instanceof Map<?,?> map){
+            Map<String,Object> result=new LinkedHashMap<>();
+            map.forEach((key,item)->result.put(String.valueOf(key),plainNbtValue(item)));
+            return Map.copyOf(result);
+        }
+        if(value instanceof List<?> list)return list.stream().map(BedrockRuntimeRegistries::plainNbtValue).toList();
+        if(value instanceof Number||value instanceof String||value instanceof Boolean)return value;
+        return value==null?null:String.valueOf(value);
+    }
+
     public int entryCount(String name) {
         JsonNode root = json.get(name);
         if (root == null) return 0;
