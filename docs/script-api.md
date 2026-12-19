@@ -8,7 +8,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 
 - Rhino ES6 executes behavior-pack JavaScript entry points in a restricted scope.
 - Java host classes are not exposed to scripts.
-- Supports named imports and namespace imports from `@minecraft/server` in single-line ES module import statements.
+- Supports named, namespace, default and side-effect imports from `@minecraft/server` and `@minecraft/server-ui`, plus relative `.js` imports within the same behavior pack. Modules are cached per runtime and imports escaping the pack directory are rejected. Full ECMAScript module live-binding and circular-initialization semantics are not yet implemented.
 - Supports `console.log/warn/error`.
 - `system.run`, `system.runTimeout`, `system.runInterval`, `system.clearRun`, and `system.currentTick` use the server tick scheduler.
 - `world.getPlayers()`, `world.getAllPlayers()`, `world.getEntity()`, `world.sendMessage()`, and `world.getDimension()` are connected to live server state.
@@ -66,7 +66,7 @@ This is the explicit remaining work, not an implied claim of support:
 - Complete world/system events, cancellable before-events and correct event payload object wrappers. Entity data-driven event dispatch is connected, but the full official event catalog and every payload class are not yet implemented.
 - Full persistence/restoration of entity actors and their UUID associations; the current v8 file stores entity dynamic properties by UUID, but the entity actor save/restore subsystem remains outstanding.
 - `@minecraft/server-admin`, `@minecraft/server-net`, `@minecraft/server-gametest`, `@minecraft/server-editor`, and peer modules.
-- Full ECMAScript module resolution, multi-file imports/exports and source-map support.
+- Full ECMAScript module semantics: live bindings, complete circular-initialization behavior, re-exports, package resolution and source-map support.
 - Official API conformance tests against the exact 1.26.70 type definitions and behavior pack fixtures.
 
 A method is considered implemented only when it is connected to authoritative server state and covered by tests. A placeholder that returns success is not considered implementation.
