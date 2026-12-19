@@ -54,6 +54,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default List<Item> playerInventory(Player player){return List.of();}
         default List<Item> blockInventory(String dimension,int x,int y,int z){return List.of();}
         default int itemMaxDurability(String typeId){return 0;}
+        default boolean createStructure(String id,String dimension,int fromX,int fromY,int fromZ,int toX,int toY,int toZ){return false;}
+        default boolean placeStructure(String id,String dimension,int x,int y,int z,String rotation,String mirror){return false;}
+        default boolean deleteStructure(String id,String dimension){return false;}
+        default List<String> structureIds(String dimension){return List.of();}
         default Map<String,Object> itemComponents(String typeId){return Map.of();}
         default boolean setBlockInventorySlot(String dimension,int x,int y,int z,int slot,String typeId,int amount,int damage){return false;}
         default List<String> entityTags(String id){return List.of();}
@@ -638,6 +642,26 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(scope, "system", system);
     }
 
+    private Scriptable structureManager(){
+        Scriptable manager=object();
+        put(manager,"getWorldStructureIds",function(args -> stringArray(host.structureIds("minecraft:overworld"))));
+        put(manager,"createFromWorld",function(args -> {
+            if(args.length<4||!(args[2] instanceof Scriptable from)||!(args[3] instanceof Scriptable to))throw new IllegalArgumentException("createFromWorld requires id, dimension, from and to");
+            String id=Context.toString(args[0]),dimension=Context.toString(args[1]);
+            return host.createStructure(id,dimension,(int)Math.floor(coord(from,"x")),(int)Math.floor(coord(from,"y")),(int)Math.floor(coord(from,"z")),(int)Math.floor(coord(to,"x")),(int)Math.floor(coord(to,"y")),(int)Math.floor(coord(to,"z")));
+        }));
+        put(manager,"place",function(args -> {
+            if(args.length<3||!(args[2] instanceof Scriptable location))throw new IllegalArgumentException("place requires id, dimension and location");
+            String id=Context.toString(args[0]),dimension=Context.toString(args[1]);Scriptable options=args.length>3&&args[3] instanceof Scriptable value?value:null;
+            String rotation=options==null?"0":stringOption(options,"rotation"),mirror=options==null?"none":stringOption(options,"mirror");
+            return host.placeStructure(id,dimension,(int)Math.floor(coord(location,"x")),(int)Math.floor(coord(location,"y")),(int)Math.floor(coord(location,"z")),rotation,mirror);
+        }));
+        put(manager,"delete",function(args -> args.length>0&&host.deleteStructure(Context.toString(args[0]),"minecraft:overworld")));
+        put(manager,"get",function(args -> {if(args.length==0)return null;String id=Context.toString(args[0]);return host.structureIds("minecraft:overworld").contains(id)?structureDescriptor(id):null;}));
+        return manager;
+    }
+    private Scriptable structureDescriptor(String id){Scriptable value=object();put(value,"id",id);return value;}
+
     private void installWorld() {
         Scriptable world = object();
         Scriptable after = object();
@@ -670,6 +694,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(before,"worldClockOnRestart",signal("beforeEvents.worldClockOnRestart"));
         put(world, "afterEvents", after);
         put(world, "beforeEvents", before);
+        put(world,"structureManager",structureManager());
         put(world, "getAllPlayers", function(args -> players()));
         put(world,"getClock",function(args -> {
             if(args.length==0)throw new IllegalArgumentException("getClock requires a clock name");
