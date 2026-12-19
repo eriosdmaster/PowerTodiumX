@@ -21,6 +21,7 @@ import org.powertodium.server.gameplay.GameplayWorld;
 import org.powertodium.server.gameplay.GameplayServices;
 import org.powertodium.server.gameplay.BiomeRuntime;
 import org.powertodium.server.gameplay.StructureManager;
+import org.powertodium.server.gameplay.WeatherRuntime;
 import org.powertodium.server.net.NetherNetTransport;
 import org.powertodium.server.plugin.PhpPluginManager;
 import org.powertodium.server.console.ServerConsole;
@@ -146,6 +147,7 @@ public final class PowerTodiumServer {
             };
             BiomeRuntime biomeRuntime=new BiomeRuntime(registries.get("biomes"),world.seed());
             StructureManager structureManager=new StructureManager(worldFile.resolveSibling("structures"));
+            WeatherRuntime weatherRuntime=new WeatherRuntime(worldFile.resolveSibling("weather.dat"));
             java.util.concurrent.atomic.AtomicReference<RhinoBedrockScriptRuntime> scriptRuntimeRef=new java.util.concurrent.atomic.AtomicReference<>();
             GameplayRuntime gameplay=new GameplayRuntime(world,new GameplayRuntime.Events(){
                 @Override public boolean cancel(String event,Map<String,Object> payload){
@@ -240,6 +242,13 @@ public final class PowerTodiumServer {
                         }
                         @Override public void runCommand(String command) { behaviorCommands.accept(command); }
                         @Override public void runPlayerCommand(RhinoBedrockScriptRuntime.Player player,String command) { behaviorCommands.execute(command,player.name()); }
+                        @Override public String weather(String dimension) {
+                            return "minecraft:overworld".equals(dimension)||"overworld".equals(dimension)?weatherRuntime.weather():"clear";
+                        }
+                        @Override public boolean setWeather(String dimension,String weather,int durationTicks) {
+                            if(!"minecraft:overworld".equals(dimension)&&!"overworld".equals(dimension))return false;
+                            try{return weatherRuntime.setWeather(weather,durationTicks);}catch(java.io.IOException failure){LOG.log(Level.WARNING,"Could not persist weather state",failure);return false;}
+                        }
                         @Override public RhinoBedrockScriptRuntime.BiomeSnapshot biomeAt(String dimension,int x,int z) {
                             var biome=biomeRuntime.at(dimension,x,z);
                             return new RhinoBedrockScriptRuntime.BiomeSnapshot(biome.id(),biome.temperature(),biome.downfall(),biome.tags());
@@ -700,7 +709,7 @@ public final class PowerTodiumServer {
             pluginManager.customBlocks().all().forEach(block->world.registerCustomBlock(block.identifier(),block.solid()));
             pluginManager.dispatchEvent("todium\\event\\server\\ServerStartedEvent",Map.of());
             var scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"PowerTodiumX-PHP-Tick");t.setDaemon(true);return t;});
-            scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.tickItemActors();entityWorld.syncActors();if(scriptRuntime!=null)scriptRuntime.tick(scriptTick.incrementAndGet());}catch(Exception e){LOG.log(Level.WARNING,"Server tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
+            scheduler.scheduleAtFixedRate(()->{try{pluginManager.tick();weatherRuntime.tick();gameplay.tick();entityRuntime.tick(entityWorld);entityWorld.tickItemActors();entityWorld.syncActors();if(scriptRuntime!=null)scriptRuntime.tick(scriptTick.incrementAndGet());}catch(Exception e){LOG.log(Level.WARNING,"Server tick failed",e);}},50,50,TimeUnit.MILLISECONDS);
             ResourcePackCdnServer packCdn = resourcePackManager.cdnPort()>0 && !resourcePackManager.cdnBaseUrl().isBlank()
                     ? new ResourcePackCdnServer(resourcePackManager,resourcePackManager.cdnBind(),resourcePackManager.cdnPort()) : null;
             try(packCdn; NetherNetTransport transport=new NetherNetTransport(registries,gameplay,world,pluginManager,services,entityWorld,resourcePackManager)){
