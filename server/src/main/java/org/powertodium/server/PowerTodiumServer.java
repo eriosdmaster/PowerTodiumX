@@ -543,6 +543,10 @@ public final class PowerTodiumServer {
                             if(previous!=null&&"sidebar".equals(slot))for(var player:gameplay.onlinePlayers())services.clearObjective(player.id());
                             return previous;
                         }
+                        @Override public int itemMaxDurability(String typeId) {
+                            var definition=pluginManager.customItems().get(typeId);
+                            return definition==null?0:definition.maxDamage();
+                        }
                         @Override public java.util.List<RhinoBedrockScriptRuntime.Item> blockInventory(String dimension,int x,int y,int z) {
                             if(!"minecraft:overworld".equals(dimension))return java.util.List.of();
                             var pos=new GameplayRuntime.BlockPosition(x,y,z);
