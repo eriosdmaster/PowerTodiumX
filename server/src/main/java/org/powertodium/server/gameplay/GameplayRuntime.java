@@ -46,6 +46,8 @@ public final class GameplayRuntime {
         default void broadcastInventory(UUID player,List<ItemStack> contents,int[] netIds){broadcastInventory(player,contents);}
         default void broadcastHeldItem(UUID player,int slot,ItemStack item,int netId){}
         default void entityChanged(EntityState entity){}
+        default void entityRemoved(UUID id){}
+        default Collection<EntityState> persistedEntities(){return List.of();}
         default void broadcastChat(UUID player,String message){}
     }
     public interface Events {
@@ -97,6 +99,7 @@ public final class GameplayRuntime {
     public GameplayRuntime(WorldAccess world,Events events,BiConsumer<String,Map<String,Object>> phpEvents){
         this.world=Objects.requireNonNull(world);this.events=events==null?new Events(){}:events;
         this.phpEvents=phpEvents==null?(e,d)->{}:phpEvents;
+        for(EntityState entity:this.world.persistedEntities())if(entity!=null&&entity.alive())entities.put(entity.id(),entity);
     }
     public void setPlayerStateSink(java.util.function.Consumer<PlayerSession> sink){this.playerStateSink=sink==null?player->{}:sink;}
     public void setScriptEventSink(BiConsumer<String,Map<String,Object>> sink){this.scriptEventSink=sink==null?(event,data)->{}:sink;}
@@ -267,7 +270,7 @@ public final class GameplayRuntime {
         if(events.cancel("entity.damage",event))return false;
         double hp=Math.max(0,e.health()-amount);EntityState updated=new EntityState(e.id(),e.identifier(),e.position(),hp,e.maxHealth(),hp>0);
         entities.put(target,updated);world.entityChanged(updated);emit("entity.damage",event);
-        if(hp==0){emit("entity.death",Map.of("entity",target.toString(),"type",e.identifier()));entities.remove(target);}
+        if(hp==0){emit("entity.death",Map.of("entity",target.toString(),"type",e.identifier()));entities.remove(target);world.entityRemoved(target);}
         return true;
     }
     public EntityState entity(UUID id){return entities.get(id);}
