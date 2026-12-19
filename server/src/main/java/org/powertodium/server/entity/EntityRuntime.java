@@ -14,6 +14,7 @@ import org.powertodium.server.behavior.LootTableRegistry;
 public final class EntityRuntime {
     private final EntityRegistry registry;
     private final Map<UUID,EntityActor> entities=new LinkedHashMap<>();
+    private final List<PersistedEntity> unresolvedSnapshots=new ArrayList<>();
     private final RandomGenerator random;
     private long tick;
     private static final Map<String,Integer> EFFECT_IDS=Map.ofEntries(
@@ -134,10 +135,12 @@ public final class EntityRuntime {
         world.entityDespawned(actor);return true;
     }
     public boolean remove(UUID id,EntityWorldAccess world){EntityActor removed=entities.remove(id);if(removed==null)return false;world.entityRemoved(removed);return true;}
-    public List<PersistedEntity> snapshots(){
-        return entities.values().stream().filter(EntityActor::alive).sorted(Comparator.comparing(actor->actor.id().toString()))
+    public synchronized List<PersistedEntity> snapshots(){
+        List<PersistedEntity> result=new ArrayList<>(unresolvedSnapshots);
+        result.addAll(entities.values().stream().filter(EntityActor::alive).sorted(Comparator.comparing(actor->actor.id().toString()))
                 .map(actor->new PersistedEntity(actor.id(),actor.identifier(),actor.x(),actor.y(),actor.z(),actor.health(),
-                        List.copyOf(actor.tags()),actor.dynamicProperties(),actor.componentOverrides(),actor.effects())).toList();
+                        List.copyOf(actor.tags()),actor.dynamicProperties(),actor.componentOverrides(),actor.effects())).toList());
+        result.sort(Comparator.comparing(actor->actor.id().toString()));return List.copyOf(result);
     }
     /** Restores behavior-pack actors without replaying spawn events or loot. Unknown definitions are skipped safely. */
     public int restoreSnapshots(java.util.Collection<PersistedEntity> snapshots){
@@ -157,7 +160,7 @@ public final class EntityRuntime {
                 }));
                 for(EntityActor.EffectState effect:snapshot.effects())if(effect!=null&&effect.durationTicks()>0)actor.addEffect(effect);
                 entities.put(actor.id(),actor);restored++;
-            }catch(IllegalArgumentException|IllegalStateException unknownDefinition){/* Definition was removed from the loaded behavior packs. */}
+            }catch(IllegalArgumentException|IllegalStateException unknownDefinition){unresolvedSnapshots.add(snapshot);}
         }
         return restored;
     }
