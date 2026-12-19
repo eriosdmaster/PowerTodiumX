@@ -352,7 +352,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
             }
             List<GameplayRuntime.BlockPosition> containerPositions=blockInventories.keySet().stream().sorted(Comparator.comparingInt(GameplayRuntime.BlockPosition::x).thenComparingInt(GameplayRuntime.BlockPosition::y).thenComparingInt(GameplayRuntime.BlockPosition::z)).toList();
             out.writeInt(containerPositions.size());
-            for(GameplayRuntime.BlockPosition pos:containerPositions){List<GameplayRuntime.ItemStack> slots=blockInventories.get(pos);out.writeInt(pos.x());out.writeInt(pos.y());out.writeInt(pos.z());out.writeInt(slots.size());for(GameplayRuntime.ItemStack stack:slots){out.writeBoolean(stack!=null);if(stack!=null){out.writeUTF(stack.identifier());out.writeInt(stack.count());out.writeInt(stack.damage());}}}
+            for(GameplayRuntime.BlockPosition pos:containerPositions){List<GameplayRuntime.ItemStack> inventorySlots=blockInventories.get(pos);out.writeInt(pos.x());out.writeInt(pos.y());out.writeInt(pos.z());out.writeInt(inventorySlots.size());for(GameplayRuntime.ItemStack stack:inventorySlots){out.writeBoolean(stack!=null);if(stack!=null){out.writeUTF(stack.identifier());out.writeInt(stack.count());out.writeInt(stack.damage());}}}
         }
         moveAtomically(temp,file);
     }
