@@ -112,4 +112,31 @@ class EntityRuntimeTest {
         registry.register(definition);
         assertThrows(IllegalArgumentException.class, () -> registry.register(definition));
     }
+
+    @Test void behaviorEntitySnapshotsRestoreStableIdentityHealthTagsPropertiesAndEffects()throws Exception{
+        EntityDefinition definition=EntityDefinition.fromJson(JSON.readTree("""
+            {"minecraft:entity":{"description":{"identifier":"demo:persistent"},
+             "components":{"minecraft:health":{"value":20,"max":30},"minecraft:movement":{"value":0.25}}}}
+            """));
+        EntityRegistry registry=new EntityRegistry(new EntityComponentRegistry(),new EntitySpawnRuleRegistry());registry.register(definition);
+        EntityWorldAccess world=new EntityWorldAccess(){
+            @Override public boolean isPassable(int x,int y,int z){return true;}
+            @Override public List<LivingTarget> livingTargets(double x,double y,double z,double radius){return List.of();}
+            @Override public void applyDamage(String targetId,double amount,java.util.UUID sourceEntity){}
+            @Override public boolean cancelDamage(EntityActor actor,double damage,String cause){return false;}
+        };
+        EntityRuntime first=new EntityRuntime(registry,RandomGenerator.getDefault());
+        EntityActor actor=first.spawn("demo:persistent",12.5,70,-8.25,world);
+        actor.setHealth(9);actor.addTag("quest_mob");actor.setDynamicProperty("quest:stage",3);
+        actor.setComponentValue("minecraft:movement","value",0.4);
+        assertTrue(first.addEffect(actor.id(),"speed",120,2,false,true,world));
+        EntityRuntime restored=new EntityRuntime(registry,RandomGenerator.getDefault());
+        assertEquals(1,restored.restoreSnapshots(first.snapshots()));
+        EntityActor loaded=restored.entity(actor.id());
+        assertNotNull(loaded);assertEquals(actor.id(),loaded.id());assertEquals("demo:persistent",loaded.identifier());
+        assertEquals(12.5,loaded.x());assertEquals(70,loaded.y());assertEquals(-8.25,loaded.z());assertEquals(9,loaded.health());
+        assertTrue(loaded.hasTag("quest_mob"));assertEquals(3,loaded.dynamicProperty("quest:stage"));
+        assertEquals(0.4,loaded.componentValue("minecraft:movement","value"));
+        assertEquals(120,loaded.effect("minecraft:speed").durationTicks());
+    }
 }
