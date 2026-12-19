@@ -238,7 +238,8 @@ public final class PowerTodiumServer {
                             if(!"minecraft:overworld".equals(dimension)||!world.isInsideBuildHeight(y)) return false;
                             var pos=new GameplayRuntime.BlockPosition(x,y,z);
                             int runtimeId=registries.resolveBlockRuntimeId(typeId,java.util.Map.of());
-                            var state=new GameplayRuntime.BlockState(typeId,Math.max(0,runtimeId));
+                            if(runtimeId<0)return false;
+                            var state=new GameplayRuntime.BlockState(typeId,runtimeId);
                             world.setBlock(pos,state);world.broadcastBlock(pos,state);return true;
                         }
                         @Override public RhinoBedrockScriptRuntime.Block resolveBlockPermutation(String dimension,String typeId,java.util.Map<String,Object> states) {
