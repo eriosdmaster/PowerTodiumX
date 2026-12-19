@@ -37,6 +37,7 @@ public final class EntityActor {
     public boolean hasTag(String tag){return tags.contains(tag);}
     public synchronized Object dynamicProperty(String key){return dynamicProperties.get(key);}
     public synchronized java.util.Set<String> dynamicPropertyIds(){return java.util.Set.copyOf(dynamicProperties.keySet());}
+    public synchronized java.util.Map<String,Object> dynamicProperties(){return java.util.Map.copyOf(dynamicProperties);}
     public synchronized void setDynamicProperty(String key,Object value){
         if(key==null||key.isBlank())throw new IllegalArgumentException("Dynamic property id cannot be blank");
         if(value==null){dynamicProperties.remove(key);return;}
