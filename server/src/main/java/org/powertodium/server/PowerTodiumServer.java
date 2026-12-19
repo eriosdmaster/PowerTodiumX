@@ -331,6 +331,16 @@ public final class PowerTodiumServer {
                             try { return entityRuntime.remove(java.util.UUID.fromString(id),entityWorld); }
                             catch(IllegalArgumentException ignored) { return false; }
                         }
+                        @Override public boolean teleportEntity(String id,double x,double y,double z) {
+                            try {
+                                java.util.UUID entityId=java.util.UUID.fromString(id);
+                                if(gameplay.player(entityId)!=null)
+                                    return gameplay.teleport(entityId,new GameplayRuntime.Position(x,y,z,0,0));
+                                boolean moved=entityRuntime.teleport(entityId,x,y,z);
+                                if(moved)entityWorld.syncActors();
+                                return moved;
+                            } catch(IllegalArgumentException ignored) { return false; }
+                        }
                         @Override public boolean teleportPlayer(RhinoBedrockScriptRuntime.Player player,double x,double y,double z) {
                             try { return gameplay.teleport(java.util.UUID.fromString(player.id()),new GameplayRuntime.Position(x,y,z,0,0)); }
                             catch(IllegalArgumentException ignored) { return false; }
