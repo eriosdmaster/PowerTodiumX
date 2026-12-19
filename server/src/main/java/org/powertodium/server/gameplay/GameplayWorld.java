@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Persistent authoritative overworld with deterministic seeded terrain and block edits. */
 public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoCloseable {
-    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, MAGIC_V5=0x50545735, MAGIC_V6=0x50545736, MAGIC_V7=0x50545737, MAGIC_V8=0x50545738, MAGIC_V9=0x50545739, CHUNK_MAGIC=0x50544331;
+    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, MAGIC_V5=0x50545735, MAGIC_V6=0x50545736, MAGIC_V7=0x50545737, MAGIC_V8=0x50545738, MAGIC_V9=0x50545739, MAGIC_V10=0x5054573A, CHUNK_MAGIC=0x50544331;
     private static final long DEFAULT_SEED=0x5054585F574F524CL;
     private final Set<Long> loadedChunks=ConcurrentHashMap.newKeySet();
     private final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new ConcurrentHashMap<>();
@@ -18,6 +18,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private final Map<java.util.UUID,Map<String,Object>> playerDynamicProperties=new ConcurrentHashMap<>();
     private final Map<java.util.UUID,Map<String,Object>> entityDynamicProperties=new ConcurrentHashMap<>();
     private final Map<java.util.UUID,GameplayRuntime.EntityState> persistedEntities=new ConcurrentHashMap<>();
+    private final Map<GameplayRuntime.BlockPosition,List<GameplayRuntime.ItemStack>> blockInventories=new ConcurrentHashMap<>();
     public record ScoreboardObjectiveData(String id,String displayName,Map<String,Integer> scores) {
         public ScoreboardObjectiveData { scores=Map.copyOf(scores); }
     }
@@ -209,6 +210,9 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     @Override public Collection<GameplayRuntime.EntityState> persistedEntities(){return List.copyOf(persistedEntities.values());}
     @Override public void entityChanged(GameplayRuntime.EntityState entity){if(entity!=null&&entity.alive())persistedEntities.put(entity.id(),entity);}
     @Override public void entityRemoved(java.util.UUID id){if(id!=null)persistedEntities.remove(id);}
+    public static int blockContainerSize(String typeId){return switch(typeId){case "minecraft:chest","minecraft:trapped_chest","minecraft:barrel"->27;case "minecraft:hopper"->5;case "minecraft:dispenser","minecraft:dropper"->9;case "minecraft:furnace","minecraft:blast_furnace","minecraft:smoker"->3;case "minecraft:brewing_stand"->5;default->0;};}
+    public List<GameplayRuntime.ItemStack> blockInventory(GameplayRuntime.BlockPosition pos){int size=blockContainerSize(block(pos).identifier());if(size==0)return List.of();List<GameplayRuntime.ItemStack> slots=blockInventories.getOrDefault(pos,List.of());List<GameplayRuntime.ItemStack> result=new ArrayList<>(Collections.nCopies(size,null));for(int i=0;i<Math.min(size,slots.size());i++)result.set(i,slots.get(i));return Collections.unmodifiableList(result);}
+    public synchronized boolean setBlockInventorySlot(GameplayRuntime.BlockPosition pos,int slot,GameplayRuntime.ItemStack item){int size=blockContainerSize(block(pos).identifier());if(size==0||slot<0||slot>=size)return false;List<GameplayRuntime.ItemStack> slots=new ArrayList<>(blockInventories.getOrDefault(pos,new ArrayList<>(Collections.nCopies(size,null))));while(slots.size()<size)slots.add(null);slots.set(slot,item);if(slots.stream().allMatch(Objects::isNull))blockInventories.remove(pos);else blockInventories.put(pos,slots);return true;}
     public Set<Long> loadedChunkKeys(){return Set.copyOf(loadedChunks);}
     public void setBlockUpdateSink(java.util.function.BiConsumer<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> sink){this.blockUpdateSink=sink==null?(p,s)->{}:sink;}
     public void setEntityPacketSink(java.util.function.Consumer<org.cloudburstmc.protocol.bedrock.packet.BedrockPacket> sink){this.entityPacketSink=sink==null?packet->{}:sink;}
@@ -299,7 +303,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         Path parent=file.toAbsolutePath().getParent();if(parent!=null)Files.createDirectories(parent);
         Path temp=file.resolveSibling(file.getFileName()+".tmp");
         try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temp)))){
-            out.writeInt(MAGIC_V9);out.writeLong(seed);out.writeInt(chunks.size());
+            out.writeInt(MAGIC_V10);out.writeLong(seed);out.writeInt(chunks.size());
             for(long packed:chunks){out.writeInt((int)(packed>>32));out.writeInt((int)packed);}
             List<String> propertyIds=dynamicProperties.keySet().stream().sorted().toList();
             out.writeInt(propertyIds.size());
@@ -346,6 +350,9 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                 out.writeFloat(actor.position().yaw());out.writeFloat(actor.position().pitch());
                 out.writeDouble(actor.health());out.writeDouble(actor.maxHealth());out.writeBoolean(actor.alive());
             }
+            List<GameplayRuntime.BlockPosition> containerPositions=blockInventories.keySet().stream().sorted(Comparator.comparingInt(GameplayRuntime.BlockPosition::x).thenComparingInt(GameplayRuntime.BlockPosition::y).thenComparingInt(GameplayRuntime.BlockPosition::z)).toList();
+            out.writeInt(containerPositions.size());
+            for(GameplayRuntime.BlockPosition pos:containerPositions){List<GameplayRuntime.ItemStack> slots=blockInventories.get(pos);out.writeInt(pos.x());out.writeInt(pos.y());out.writeInt(pos.z());out.writeInt(slots.size());for(GameplayRuntime.ItemStack stack:slots){out.writeBoolean(stack!=null);if(stack!=null){out.writeUTF(stack.identifier());out.writeInt(stack.count());out.writeInt(stack.damage());}}}
         }
         moveAtomically(temp,file);
     }
@@ -396,7 +403,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         if(!Files.isRegularFile(file))return;
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))){
             int magic=in.readInt();
-            if(magic==MAGIC_V9||magic==MAGIC_V8||magic==MAGIC_V7||magic==MAGIC_V6||magic==MAGIC_V5||magic==MAGIC_V4||magic==MAGIC_V3){
+            if(magic==MAGIC_V10||magic==MAGIC_V9||magic==MAGIC_V8||magic==MAGIC_V7||magic==MAGIC_V6||magic==MAGIC_V5||magic==MAGIC_V4||magic==MAGIC_V3){
                 seed=in.readLong();int count=in.readInt();
                 if(count<0||count>1_000_000)throw new IOException("Invalid chunk count in world metadata");
                 for(int i=0;i<count;i++){int cx=in.readInt(),cz=in.readInt();loadedChunks.add(key(cx,cz));readChunk(cx,cz,chunkDirectory.resolve(chunkName(cx,cz)));}
@@ -454,7 +461,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                         if(entityDynamicProperties.putIfAbsent(entityId,values)!=null)throw new IOException("Duplicate entity dynamic property owner "+entityId);
                     }
                 }
-                if(magic==MAGIC_V9){
+                if(magic==MAGIC_V9||magic==MAGIC_V10){
                     int actorCount=in.readInt();if(actorCount<0||actorCount>1000000)throw new IOException("Invalid persisted entity count");
                     for(int i=0;i<actorCount;i++){
                         java.util.UUID id;try{id=java.util.UUID.fromString(in.readUTF());}catch(IllegalArgumentException invalid){throw new IOException("Invalid persisted entity UUID",invalid);}
@@ -462,6 +469,16 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                         if(type.isBlank()||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||!Float.isFinite(yaw)||!Float.isFinite(pitch)||!Double.isFinite(health)||!Double.isFinite(maxHealth)||maxHealth<=0||health<0||health>maxHealth||!alive)throw new IOException("Invalid persisted entity record");
                         var entity=new GameplayRuntime.EntityState(id,type,new GameplayRuntime.Position(x,y,z,yaw,pitch),health,maxHealth,true);
                         if(persistedEntities.putIfAbsent(id,entity)!=null)throw new IOException("Duplicate persisted entity UUID");
+                    }
+                }
+                if(magic==MAGIC_V10){
+                    int containerCount=in.readInt();if(containerCount<0||containerCount>1000000)throw new IOException("Invalid block container count");
+                    for(int i=0;i<containerCount;i++){
+                        GameplayRuntime.BlockPosition pos=new GameplayRuntime.BlockPosition(in.readInt(),in.readInt(),in.readInt());int size=in.readInt();int expected=blockContainerSize(block(pos).identifier());
+                        if(size<1||size>54||expected==0||size!=expected)throw new IOException("Invalid block container record");
+                        List<GameplayRuntime.ItemStack> slots=new ArrayList<>(Collections.nCopies(size,null));
+                        for(int slot=0;slot<size;slot++)if(in.readBoolean()){String id=in.readUTF();int amount=in.readInt(),damage=in.readInt();try{slots.set(slot,new GameplayRuntime.ItemStack(id,amount,damage));}catch(IllegalArgumentException invalid){throw new IOException("Invalid block container item",invalid);}}
+                        if(blockInventories.putIfAbsent(pos,slots)!=null)throw new IOException("Duplicate block container position");
                     }
                 }
             }else if(magic==MAGIC_V2||magic==MAGIC_V1){
