@@ -178,6 +178,9 @@ public final class PowerTodiumServer {
             LOG.info("Gameplay recipes loaded: "+recipesLoaded);
             pluginManager.attachGameplay(gameplay,services);
             EntityRuntime entityRuntime=new EntityRuntime(entityRegistry,RandomGenerator.getDefault());
+            int restoredBehaviorEntities=entityRuntime.restoreSnapshots(world.persistedBehaviorEntities());
+            world.setBehaviorEntitySnapshotSupplier(entityRuntime::snapshots);
+            if(restoredBehaviorEntities>0)LOG.info("Restored behavior-pack entities: "+restoredBehaviorEntities);
             GameplayEntityWorldAccess entityWorld=new GameplayEntityWorldAccess(world,gameplay,entityRuntime);
             entityWorld.setEventSink((event,payload)->{
                 String eventClass=switch(event){
