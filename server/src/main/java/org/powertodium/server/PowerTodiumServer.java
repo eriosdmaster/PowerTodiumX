@@ -138,6 +138,11 @@ public final class PowerTodiumServer {
                 case "minecraft:the_end","the_end","end"->endWorld;
                 default->null;
             };
+            java.util.function.BiPredicate<String,Integer> dimensionBuildHeight=(dimension,y)->switch(dimension){
+                case "minecraft:nether","nether"->y>=0&&y<128;
+                case "minecraft:the_end","the_end","end"->y>=0&&y<256;
+                default->y>=-64&&y<=320;
+            };
             StructureManager structureManager=new StructureManager(worldFile.resolveSibling("structures"));
             java.util.concurrent.atomic.AtomicReference<RhinoBedrockScriptRuntime> scriptRuntimeRef=new java.util.concurrent.atomic.AtomicReference<>();
             GameplayRuntime gameplay=new GameplayRuntime(world,new GameplayRuntime.Events(){
@@ -253,7 +258,7 @@ public final class PowerTodiumServer {
                             GameplayWorld dimensionWorld=worldForDimension.apply(dimension);return dimensionWorld==null?0:dimensionWorld.blockLightAt(x,y,z);
                         }
                         @Override public boolean setBlockAt(String dimension,int x,int y,int z,String typeId) {
-                            GameplayWorld dimensionWorld=worldForDimension.apply(dimension);if(dimensionWorld==null||!dimensionWorld.isInsideBuildHeight(y))return false;
+                            GameplayWorld dimensionWorld=worldForDimension.apply(dimension);if(dimensionWorld==null||!dimensionBuildHeight.test(dimension,y))return false;
                             var pos=new GameplayRuntime.BlockPosition(x,y,z);
                             int runtimeId=registries.resolveBlockRuntimeId(typeId,java.util.Map.of());
                             if(runtimeId<0)return false;
