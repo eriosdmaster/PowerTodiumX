@@ -8,6 +8,10 @@ class GameplayRuntimeTest {
     static final class World implements GameplayRuntime.WorldAccess {
         final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new HashMap<>();
         java.util.function.BiConsumer<UUID,String> chatRecorder=(player,message)->{};
+        final Map<UUID,GameplayRuntime.EntityState> savedEntities=new HashMap<>();
+        @Override public Collection<GameplayRuntime.EntityState> persistedEntities(){return List.copyOf(savedEntities.values());}
+        @Override public void entityChanged(GameplayRuntime.EntityState entity){savedEntities.put(entity.id(),entity);}
+        @Override public void entityRemoved(UUID id){savedEntities.remove(id);}
         void setChatRecorder(java.util.function.BiConsumer<UUID,String> sink){chatRecorder=sink;}
         @Override public void broadcastChat(UUID player,String message){chatRecorder.accept(player,message);}
         public boolean isChunkLoaded(int x,int z){return true;}
