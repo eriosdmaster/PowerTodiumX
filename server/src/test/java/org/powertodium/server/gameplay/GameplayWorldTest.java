@@ -205,4 +205,21 @@ class GameplayWorldTest {
             assertEquals("minecraft:bedrock",world.block(bedrock).identifier());assertTrue(updates.contains(dirt));
         }
     }
+
+    @Test void overworldNetherAndEndWorldFilesRemainIsolated()throws Exception{
+        var root=Files.createTempDirectory("powertodium-dimensions");
+        var overworld=root.resolve("world.dat"),nether=root.resolve("DIM-1/world.dat"),end=root.resolve("DIM1/world.dat");
+        var pos=new GameplayRuntime.BlockPosition(3,64,7);
+        try(var ow=new GameplayWorld(overworld);var ne=new GameplayWorld(nether);var en=new GameplayWorld(end)){
+            ow.setBlock(pos,new GameplayRuntime.BlockState("minecraft:stone",1));
+            ne.setBlock(pos,new GameplayRuntime.BlockState("minecraft:netherrack",2));
+            en.setBlock(pos,new GameplayRuntime.BlockState("minecraft:end_stone",3));
+            ow.save();ne.save();en.save();
+        }
+        try(var ow=new GameplayWorld(overworld);var ne=new GameplayWorld(nether);var en=new GameplayWorld(end)){
+            assertEquals("minecraft:stone",ow.block(pos).identifier());
+            assertEquals("minecraft:netherrack",ne.block(pos).identifier());
+            assertEquals("minecraft:end_stone",en.block(pos).identifier());
+        }
+    }
 }
