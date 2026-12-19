@@ -142,7 +142,7 @@ public final class BedrockRuntimeRegistries {
             if(!identifier.equals(entry.get("name")))continue;
             Map<String,Object> available=blockStateValues(runtimeId);
             if(requested.isEmpty()||requested.entrySet().stream().allMatch(value->available.containsKey(value.getKey())
-                    &&java.util.Objects.equals(available.get(value.getKey()),value.getValue())))return runtimeId;
+                    &&sameStateValue(available.get(value.getKey()),value.getValue())))return runtimeId;
         }
         return -1;
     }
@@ -154,8 +154,16 @@ public final class BedrockRuntimeRegistries {
             return Map.copyOf(result);
         }
         if(value instanceof List<?> list)return list.stream().map(BedrockRuntimeRegistries::plainNbtValue).toList();
-        if(value instanceof Number||value instanceof String||value instanceof Boolean)return value;
+        if(value instanceof Byte number)return number.byteValue()!=0;
+        if(value instanceof Short number)return number.intValue();
+        if(value instanceof Number number)return number.doubleValue();
+        if(value instanceof String||value instanceof Boolean)return value;
         return value==null?null:String.valueOf(value);
+    }
+
+    private static boolean sameStateValue(Object left,Object right) {
+        if(left instanceof Number a&&right instanceof Number b)return Double.compare(a.doubleValue(),b.doubleValue())==0;
+        return java.util.Objects.equals(left,right);
     }
 
     public int entryCount(String name) {
