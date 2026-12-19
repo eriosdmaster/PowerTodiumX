@@ -21,6 +21,10 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default void runPlayerCommand(Player player,String command){runCommand(command);}
         default Block blockAt(String dimension,int x,int y,int z){return null;}
         default boolean setBlockAt(String dimension,int x,int y,int z,String typeId){return false;}
+        default Block resolveBlockPermutation(String dimension,String typeId,Map<String,Object> states){return null;}
+        default boolean setBlockPermutationAt(String dimension,int x,int y,int z,String typeId,Map<String,Object> states){
+            return states==null||states.isEmpty()?setBlockAt(dimension,x,y,z,typeId):false;
+        }
         default boolean isChunkLoaded(String dimension,int x,int z){return true;}
         default int skyLightAt(String dimension,int x,int y,int z){return 0;}
         default int blockLightAt(String dimension,int x,int y,int z){return 0;}
@@ -87,7 +91,13 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         default String clearScoreboardDisplayObjective(String slot){return null;}
         void log(String level, String message);
     }
-    public record Block(String typeId,int runtimeId,boolean solid,boolean air) {}
+    public record Block(String typeId,int runtimeId,boolean solid,boolean air,Map<String,Object> states,List<String> tags) {
+        public Block(String typeId,int runtimeId,boolean solid,boolean air){this(typeId,runtimeId,solid,air,Map.of(),List.of());}
+        public Block {
+            states=states==null?Map.of():Map.copyOf(states);
+            tags=tags==null?List.of():List.copyOf(tags);
+        }
+    }
     public record Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player,List<String> families,List<String> tags,
                          Map<String,Map<String,Object>> components,Map<String,Double> attributes,List<String> componentGroups,double scale,double collisionWidth,double collisionHeight,Map<String,Object> properties) {
         public Entity(String id,String typeId,double x,double y,double z,double health,double maxHealth,boolean player) {
@@ -488,6 +498,16 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(vector3,"NORTH",vector(0,0,-1));put(vector3,"SOUTH",vector(0,0,1));
         put(vector3,"EAST",vector(1,0,0));put(vector3,"WEST",vector(-1,0,0));
         put(scope,"Vector3",vector3);
+        Scriptable blockPermutationApi=object();
+        put(blockPermutationApi,"resolve",function(args -> {
+            if(args.length==0)throw new IllegalArgumentException("BlockPermutation.resolve requires a block type");
+            String typeId=Context.toString(args[0]);if(!typeId.contains(":"))typeId="minecraft:"+typeId;
+            Map<String,Object> states=args.length>1&&args[1] instanceof Scriptable values?scriptObjectMap(values):Map.of();
+            Block resolved=host.resolveBlockPermutation("minecraft:overworld",typeId,states);
+            if(resolved==null)throw new IllegalArgumentException("Unknown block permutation: "+typeId);
+            return blockPermutation("minecraft:overworld",resolved);
+        }));
+        put(scope,"BlockPermutation",blockPermutationApi);
         put(scope,"MolangVariableMap",function(args -> createMolangVariableMap()));
         Scriptable effectTypes=object();
         Map<String,String> effectNames=Map.ofEntries(Map.entry("Speed","speed"),Map.entry("Slowness","slowness"),Map.entry("Haste","haste"),Map.entry("MiningFatigue","mining_fatigue"),Map.entry("Strength","strength"),Map.entry("InstantHealth","instant_health"),Map.entry("InstantDamage","instant_damage"),Map.entry("JumpBoost","jump_boost"),Map.entry("Nausea","nausea"),Map.entry("Regeneration","regeneration"),Map.entry("Resistance","resistance"),Map.entry("FireResistance","fire_resistance"),Map.entry("WaterBreathing","water_breathing"),Map.entry("Invisibility","invisibility"),Map.entry("Blindness","blindness"),Map.entry("NightVision","night_vision"),Map.entry("Hunger","hunger"),Map.entry("Weakness","weakness"),Map.entry("Poison","poison"),Map.entry("Wither","wither"),Map.entry("HealthBoost","health_boost"),Map.entry("Absorption","absorption"),Map.entry("Saturation","saturation"),Map.entry("Levitation","levitation"),Map.entry("FatalPoison","fatal_poison"),Map.entry("ConduitPower","conduit_power"),Map.entry("SlowFalling","slow_falling"),Map.entry("BadOmen","bad_omen"),Map.entry("HeroOfTheVillage","village_hero"),Map.entry("Darkness","darkness"));
@@ -1152,27 +1172,71 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         Block data=host.blockAt(dimension,x,y,z); if(data==null)return Undefined.instance;
         Scriptable block=object(); Scriptable pos=vector(x,y,z);
         put(block,"typeId",data.typeId()); put(block,"location",pos); put(block,"isAir",data.air()); put(block,"isSolid",data.solid()); put(block,"isValid",true);
-        put(block,"permutation",blockPermutation(data.typeId()));
+        put(block,"permutation",blockPermutation(dimension,data));
         put(block,"setType",function(args -> {if(args.length==0)throw new IllegalArgumentException("setType requires a block type");return host.setBlockAt(dimension,x,y,z,Context.toString(args[0]));}));
-        put(block,"setPermutation",function(args -> {if(args.length==0||!(args[0] instanceof Scriptable perm))throw new IllegalArgumentException("setPermutation requires a permutation");Object type=ScriptableObject.getProperty(perm,"type");Object id=type instanceof Scriptable s?ScriptableObject.getProperty(s,"id"):Scriptable.NOT_FOUND;if(id==Scriptable.NOT_FOUND)throw new IllegalArgumentException("Invalid permutation");return host.setBlockAt(dimension,x,y,z,Context.toString(id));}));
+        put(block,"setPermutation",function(args -> {
+            if(args.length==0||!(args[0] instanceof Scriptable perm))throw new IllegalArgumentException("setPermutation requires a permutation");
+            String typeId=stringOption(perm,"typeId");
+            if(typeId.isBlank()){Object type=ScriptableObject.getProperty(perm,"type");Object id=type instanceof Scriptable s?ScriptableObject.getProperty(s,"id"):Scriptable.NOT_FOUND;if(id!=Scriptable.NOT_FOUND)typeId=Context.toString(id);}
+            if(typeId.isBlank())throw new IllegalArgumentException("Invalid permutation");
+            Object rawStates=ScriptableObject.getProperty(perm,"states");
+            Map<String,Object> states=rawStates instanceof Scriptable values?scriptObjectMap(values):Map.of();
+            return host.setBlockPermutationAt(dimension,x,y,z,typeId,states);
+        }));
         put(block,"matches",function(args -> {
             if(args.length==0)return false;
             String expected=Context.toString(args[0]);
             if(!expected.contains(":"))expected="minecraft:"+expected;
             if(!data.typeId().equals(expected))return false;
-            if(args.length>1&&args[1] instanceof Scriptable states&&states.getIds().length>0)return false;
+            if(args.length>1&&args[1] instanceof Scriptable states&&!matchesBlockStates(data.states(),states))return false;
             return true;
         }));
         put(block,"getComponent",function(args -> null));
-        put(block,"getTags",function(args -> Context.getCurrentContext().newArray(scope,0)));
+        put(block,"getTags",function(args -> stringArray(data.tags())));
         return block;
     }
 
-    private Scriptable blockPermutation(String typeId) {
-        Scriptable type=object();put(type,"id",typeId);
-        Scriptable permutation=object();put(permutation,"type",type);put(permutation,"typeId",typeId);
-        put(permutation,"getAllStates",function(args -> object()));
+    private Scriptable blockPermutation(String dimension,Block data) {
+        Scriptable type=object();put(type,"id",data.typeId());
+        Scriptable states=scriptObject(data.states());
+        Scriptable permutation=object();put(permutation,"type",type);put(permutation,"typeId",data.typeId());put(permutation,"states",states);
+        put(permutation,"getAllStates",function(args -> scriptObject(data.states())));
+        put(permutation,"getState",function(args -> args.length==0?Undefined.instance:data.states().getOrDefault(Context.toString(args[0]),Undefined.instance)));
+        put(permutation,"getTags",function(args -> stringArray(data.tags())));
+        put(permutation,"matches",function(args -> {
+            if(args.length==0)return false;
+            String expected=Context.toString(args[0]);if(!expected.contains(":"))expected="minecraft:"+expected;
+            return data.typeId().equals(expected)&&(args.length<2||!(args[1] instanceof Scriptable expectedStates)||matchesBlockStates(data.states(),expectedStates));
+        }));
+        put(permutation,"withState",function(args -> {
+            if(args.length<2)throw new IllegalArgumentException("withState requires a state name and value");
+            Map<String,Object> updated=new LinkedHashMap<>(data.states());updated.put(Context.toString(args[0]),toJavaValue(args[1]));
+            Block resolved=host.resolveBlockPermutation(dimension,data.typeId(),updated);
+            if(resolved==null)throw new IllegalArgumentException("Invalid block permutation state: "+args[0]);
+            return blockPermutation(dimension,resolved);
+        }));
         return permutation;
+    }
+
+    private Scriptable scriptObject(Map<String,Object> values) {
+        Scriptable result=object();values.forEach((key,value)->put(result,key,toScriptValue(value)));return result;
+    }
+    private Map<String,Object> scriptObjectMap(Scriptable values) {
+        Map<String,Object> result=new LinkedHashMap<>();
+        for(Object key:values.getIds()){
+            String name=String.valueOf(key);
+            Object raw=key instanceof Number n?ScriptableObject.getProperty(values,n.intValue()):ScriptableObject.getProperty(values,name);
+            result.put(name,toJavaValue(raw));
+        }
+        return result;
+    }
+    private boolean matchesBlockStates(Map<String,Object> actual,Scriptable expected) {
+        for(Object key:expected.getIds()){
+            String name=String.valueOf(key);
+            Object raw=key instanceof Number n?ScriptableObject.getProperty(expected,n.intValue()):ScriptableObject.getProperty(expected,name);
+            if(!Objects.equals(actual.get(name),toJavaValue(raw)))return false;
+        }
+        return true;
     }
 
     private Scriptable queryEntities(String dimension,Object optionsValue) {
