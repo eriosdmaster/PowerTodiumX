@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Persistent authoritative overworld with deterministic seeded terrain and block edits. */
 public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoCloseable {
-    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, MAGIC_V5=0x50545735, MAGIC_V6=0x50545736, MAGIC_V7=0x50545737, MAGIC_V8=0x50545738, MAGIC_V9=0x50545739, MAGIC_V10=0x5054573A, CHUNK_MAGIC=0x50544331;
+    private static final int MAGIC_V1=0x50545731, MAGIC_V2=0x50545732, MAGIC_V3=0x50545733, MAGIC_V4=0x50545734, MAGIC_V5=0x50545735, MAGIC_V6=0x50545736, MAGIC_V7=0x50545737, MAGIC_V8=0x50545738, MAGIC_V9=0x50545739, MAGIC_V10=0x5054573A, MAGIC_V11=0x5054573B, CHUNK_MAGIC=0x50544331;
     private static final long DEFAULT_SEED=0x5054585F574F524CL;
     private final Set<Long> loadedChunks=ConcurrentHashMap.newKeySet();
     private final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new ConcurrentHashMap<>();
@@ -19,6 +19,8 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     private final Map<java.util.UUID,Map<String,Object>> entityDynamicProperties=new ConcurrentHashMap<>();
     private final Map<java.util.UUID,GameplayRuntime.EntityState> persistedEntities=new ConcurrentHashMap<>();
     private final Map<GameplayRuntime.BlockPosition,List<GameplayRuntime.ItemStack>> blockInventories=new ConcurrentHashMap<>();
+    private final List<org.powertodium.server.entity.EntityRuntime.PersistedEntity> persistedBehaviorEntities=new ArrayList<>();
+    private volatile java.util.function.Supplier<List<org.powertodium.server.entity.EntityRuntime.PersistedEntity>> behaviorEntitySnapshotSupplier=List::of;
     public record ScoreboardObjectiveData(String id,String displayName,Map<String,Integer> scores) {
         public ScoreboardObjectiveData { scores=Map.copyOf(scores); }
     }
@@ -210,6 +212,8 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     @Override public Collection<GameplayRuntime.EntityState> persistedEntities(){return List.copyOf(persistedEntities.values());}
     @Override public void entityChanged(GameplayRuntime.EntityState entity){if(entity!=null&&entity.alive())persistedEntities.put(entity.id(),entity);}
     @Override public void entityRemoved(java.util.UUID id){if(id!=null)persistedEntities.remove(id);}
+    public synchronized List<org.powertodium.server.entity.EntityRuntime.PersistedEntity> persistedBehaviorEntities(){return List.copyOf(persistedBehaviorEntities);}
+    public void setBehaviorEntitySnapshotSupplier(java.util.function.Supplier<List<org.powertodium.server.entity.EntityRuntime.PersistedEntity>> supplier){behaviorEntitySnapshotSupplier=supplier==null?List::of:supplier;}
     public static int blockContainerSize(String typeId){return switch(typeId){case "minecraft:chest","minecraft:trapped_chest","minecraft:barrel"->27;case "minecraft:hopper"->5;case "minecraft:dispenser","minecraft:dropper"->9;case "minecraft:furnace","minecraft:blast_furnace","minecraft:smoker"->3;case "minecraft:brewing_stand"->5;default->0;};}
     public List<GameplayRuntime.ItemStack> blockInventory(GameplayRuntime.BlockPosition pos){int size=blockContainerSize(block(pos).identifier());if(size==0)return List.of();List<GameplayRuntime.ItemStack> slots=blockInventories.getOrDefault(pos,List.of());List<GameplayRuntime.ItemStack> result=new ArrayList<>(Collections.nCopies(size,null));for(int i=0;i<Math.min(size,slots.size());i++)result.set(i,slots.get(i));return Collections.unmodifiableList(result);}
     public synchronized boolean setBlockInventorySlot(GameplayRuntime.BlockPosition pos,int slot,GameplayRuntime.ItemStack item){int size=blockContainerSize(block(pos).identifier());if(size==0||slot<0||slot>=size)return false;List<GameplayRuntime.ItemStack> slots=new ArrayList<>(blockInventories.getOrDefault(pos,new ArrayList<>(Collections.nCopies(size,null))));while(slots.size()<size)slots.add(null);slots.set(slot,item);if(slots.stream().allMatch(Objects::isNull))blockInventories.remove(pos);else blockInventories.put(pos,slots);return true;}
@@ -303,7 +307,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
         Path parent=file.toAbsolutePath().getParent();if(parent!=null)Files.createDirectories(parent);
         Path temp=file.resolveSibling(file.getFileName()+".tmp");
         try(DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temp)))){
-            out.writeInt(MAGIC_V10);out.writeLong(seed);out.writeInt(chunks.size());
+            out.writeInt(MAGIC_V11);out.writeLong(seed);out.writeInt(chunks.size());
             for(long packed:chunks){out.writeInt((int)(packed>>32));out.writeInt((int)packed);}
             List<String> propertyIds=dynamicProperties.keySet().stream().sorted().toList();
             out.writeInt(propertyIds.size());
@@ -353,6 +357,13 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
             List<GameplayRuntime.BlockPosition> containerPositions=blockInventories.keySet().stream().sorted(Comparator.comparingInt(GameplayRuntime.BlockPosition::x).thenComparingInt(GameplayRuntime.BlockPosition::y).thenComparingInt(GameplayRuntime.BlockPosition::z)).toList();
             out.writeInt(containerPositions.size());
             for(GameplayRuntime.BlockPosition pos:containerPositions){List<GameplayRuntime.ItemStack> inventorySlots=blockInventories.get(pos);out.writeInt(pos.x());out.writeInt(pos.y());out.writeInt(pos.z());out.writeInt(inventorySlots.size());for(GameplayRuntime.ItemStack stack:inventorySlots){out.writeBoolean(stack!=null);if(stack!=null){out.writeUTF(stack.identifier());out.writeInt(stack.count());out.writeInt(stack.damage());}}}
+            List<org.powertodium.server.entity.EntityRuntime.PersistedEntity> behaviorActors=behaviorEntitySnapshotSupplier.get();if(behaviorActors==null)behaviorActors=List.of();out.writeInt(behaviorActors.size());
+            for(var actor:behaviorActors){out.writeUTF(actor.id().toString());out.writeUTF(actor.identifier());out.writeDouble(actor.x());out.writeDouble(actor.y());out.writeDouble(actor.z());out.writeDouble(actor.health());
+                out.writeInt(actor.tags().size());for(String tag:actor.tags())out.writeUTF(tag);
+                out.writeInt(actor.dynamicProperties().size());for(var entry:actor.dynamicProperties().entrySet()){out.writeUTF(entry.getKey());writeDynamicPropertyValue(out,entry.getValue());}
+                out.writeInt(actor.componentOverrides().size());for(var component:actor.componentOverrides().entrySet()){out.writeUTF(component.getKey());out.writeInt(component.getValue().size());for(var property:component.getValue().entrySet()){out.writeUTF(property.getKey());if(!(property.getValue() instanceof Number number))throw new IOException("Unsupported persisted entity component override");out.writeDouble(number.doubleValue());}}
+                out.writeInt(actor.effects().size());for(var effect:actor.effects()){out.writeUTF(effect.typeId());out.writeInt(effect.effectId());out.writeInt(effect.amplifier());out.writeInt(effect.durationTicks());out.writeBoolean(effect.ambient());out.writeBoolean(effect.showParticles());}
+            }
         }
         moveAtomically(temp,file);
     }
@@ -471,7 +482,7 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                         if(persistedEntities.putIfAbsent(id,entity)!=null)throw new IOException("Duplicate persisted entity UUID");
                     }
                 }
-                if(magic==MAGIC_V10){
+                if(magic==MAGIC_V10||magic==MAGIC_V11){
                     int containerCount=in.readInt();if(containerCount<0||containerCount>1000000)throw new IOException("Invalid block container count");
                     for(int i=0;i<containerCount;i++){
                         GameplayRuntime.BlockPosition pos=new GameplayRuntime.BlockPosition(in.readInt(),in.readInt(),in.readInt());int size=in.readInt();int expected=blockContainerSize(block(pos).identifier());
@@ -479,6 +490,19 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
                         List<GameplayRuntime.ItemStack> slots=new ArrayList<>(Collections.nCopies(size,null));
                         for(int slot=0;slot<size;slot++)if(in.readBoolean()){String id=in.readUTF();int amount=in.readInt(),damage=in.readInt();try{slots.set(slot,new GameplayRuntime.ItemStack(id,amount,damage));}catch(IllegalArgumentException invalid){throw new IOException("Invalid block container item",invalid);}}
                         if(blockInventories.putIfAbsent(pos,slots)!=null)throw new IOException("Duplicate block container position");
+                    }
+                }
+                if(magic==MAGIC_V11){
+                    int actorCount=in.readInt();if(actorCount<0||actorCount>1000000)throw new IOException("Invalid behavior entity count");
+                    for(int i=0;i<actorCount;i++){
+                        java.util.UUID id;try{id=java.util.UUID.fromString(in.readUTF());}catch(IllegalArgumentException invalid){throw new IOException("Invalid behavior entity UUID",invalid);}
+                        String identifier=in.readUTF();double x=in.readDouble(),y=in.readDouble(),z=in.readDouble(),health=in.readDouble();
+                        if(identifier.isBlank()||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||!Double.isFinite(health)||health<=0)throw new IOException("Invalid behavior entity snapshot");
+                        int tagCount=in.readInt();if(tagCount<0||tagCount>10000)throw new IOException("Invalid entity tag count");List<String> tags=new ArrayList<>();for(int j=0;j<tagCount;j++)tags.add(in.readUTF());
+                        int propertyCount=in.readInt();if(propertyCount<0||propertyCount>10000)throw new IOException("Invalid entity dynamic property count");Map<String,Object> properties=new LinkedHashMap<>();for(int j=0;j<propertyCount;j++){String key=in.readUTF();Object value=readDynamicPropertyValue(in);if(properties.putIfAbsent(key,value)!=null)throw new IOException("Duplicate entity dynamic property");}
+                        int componentCount=in.readInt();if(componentCount<0||componentCount>1000)throw new IOException("Invalid entity component override count");Map<String,Map<String,Object>> components=new LinkedHashMap<>();for(int j=0;j<componentCount;j++){String component=in.readUTF();int values=in.readInt();if(values<0||values>1000)throw new IOException("Invalid entity component property count");Map<String,Object> propertiesForComponent=new LinkedHashMap<>();for(int k=0;k<values;k++){String key=in.readUTF();double value=in.readDouble();if(!Double.isFinite(value)||propertiesForComponent.putIfAbsent(key,value)!=null)throw new IOException("Invalid entity component override");}if(components.putIfAbsent(component,propertiesForComponent)!=null)throw new IOException("Duplicate entity component override");}
+                        int effectCount=in.readInt();if(effectCount<0||effectCount>256)throw new IOException("Invalid entity effect count");List<org.powertodium.server.entity.EntityActor.EffectState> effects=new ArrayList<>();for(int j=0;j<effectCount;j++){String type=in.readUTF();int effectId=in.readInt(),amplifier=in.readInt(),duration=in.readInt();boolean ambient=in.readBoolean(),particles=in.readBoolean();if(type.isBlank()||effectId<0||amplifier<0||duration<1)throw new IOException("Invalid persisted entity effect");effects.add(new org.powertodium.server.entity.EntityActor.EffectState(type,effectId,amplifier,duration,ambient,particles));}
+                        persistedBehaviorEntities.add(new org.powertodium.server.entity.EntityRuntime.PersistedEntity(id,identifier,x,y,z,health,tags,properties,components,effects));
                     }
                 }
             }else if(magic==MAGIC_V2||magic==MAGIC_V1){
