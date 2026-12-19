@@ -31,6 +31,9 @@ public final class GameplayWorld implements GameplayRuntime.WorldAccess, AutoClo
     public record ParticleEvent(String dimension,float x,float y,float z,String effectName,String molangJson) {}
     public record SoundEvent(String dimension,String soundId,float x,float y,float z,float volume,float pitch,boolean stopAll) {}
     private volatile java.util.function.Consumer<SoundEvent> soundSink=event->{};
+    private volatile java.util.function.BiConsumer<java.util.UUID,String> chatSink=(player,message)->{};
+    public void setChatSink(java.util.function.BiConsumer<java.util.UUID,String> sink){chatSink=sink==null?(player,message)->{}:sink;}
+    @Override public void broadcastChat(java.util.UUID player,String message){chatSink.accept(player,message);}
     public void setSoundSink(java.util.function.Consumer<SoundEvent> sink){soundSink=sink==null?event->{}:sink;}
     public void playSound(String dimension,String soundId,double x,double y,double z,double volume,double pitch){
         if(dimension==null||soundId==null||soundId.isBlank()||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||!Double.isFinite(volume)||!Double.isFinite(pitch)||volume<0||pitch<=0)throw new IllegalArgumentException("Invalid sound event");
