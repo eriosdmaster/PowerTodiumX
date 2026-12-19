@@ -166,6 +166,8 @@ public final class EntityRuntime {
     }
     public List<EntityActor> entities(){return List.copyOf(entities.values());}
     public EntityActor entity(UUID id){return entities.get(id);}
+    public boolean applyImpulse(UUID id,double x,double y,double z){EntityActor actor=entities.get(id);if(actor==null||!actor.alive()||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))return false;actor.applyImpulse(x,y,z);return true;}
+    public boolean clearVelocity(UUID id){EntityActor actor=entities.get(id);if(actor==null)return false;actor.clearVelocity();return true;}
     public int count(String identifier){return (int)entities.values().stream().filter(e->e.alive()&&e.identifier().equals(identifier)).count();}
 
     public void tick(EntityWorldAccess world){
@@ -183,7 +185,7 @@ public final class EntityRuntime {
         EntityWorldAccess.LivingTarget target=findTarget(actor,world,hunts||looks);
         if(target!=null){
             actor.target(UUID.nameUUIDFromBytes(target.id().getBytes(StandardCharsets.UTF_8)));
-            if(!hunts){applyGravity(actor,world);return;}
+            if(!hunts){applyPhysics(actor,world);return;}
             double distance=distance(actor.x(),actor.z(),target.x(),target.z());
             if(distance<=1.6){
                 actor.path(List.of());
@@ -210,7 +212,7 @@ public final class EntityRuntime {
             }
             followPath(actor,world);
         }
-        applyGravity(actor,world);
+        applyPhysics(actor,world);
     }
     private EntityWorldAccess.LivingTarget findTarget(EntityActor actor,EntityWorldAccess world,boolean enabled){
         if(!enabled)return null;
@@ -232,10 +234,15 @@ public final class EntityRuntime {
         actor.position(nx,actor.y(),nz);
         if(reached)actor.advancePath();
     }
-    private void applyGravity(EntityActor actor,EntityWorldAccess world){
-        if(!actor.instance().hasGravity()||!actor.instance().hasCollision())return;
-        int x=(int)Math.floor(actor.x()),y=(int)Math.floor(actor.y()),z=(int)Math.floor(actor.z());
-        if(world.isPassable(x,y-1,z)&&world.isPassable(x,y-2,z))actor.position(actor.x(),actor.y()-0.08,actor.z());
+    private void applyPhysics(EntityActor actor,EntityWorldAccess world){
+        EntityActor.Velocity velocity=actor.velocity();double vx=velocity.x(),vy=velocity.y(),vz=velocity.z();
+        if(actor.instance().hasGravity())vy-=0.08;
+        double nx=actor.x()+vx,ny=actor.y()+vy,nz=actor.z()+vz;
+        if(actor.instance().hasCollision()){
+            if(!world.isPassable(actor.instance(),(int)Math.floor(nx),(int)Math.floor(actor.y()),(int)Math.floor(nz))){nx=actor.x();vx=vz=0;}
+            if(!world.isPassable(actor.instance(),(int)Math.floor(nx),(int)Math.floor(ny),(int)Math.floor(nz))){ny=actor.y();vy=0;}
+        }
+        actor.position(nx,ny,nz);actor.velocity(vx*0.91,vy*0.98,vz*0.91);
     }
     private static double distance(double x1,double z1,double x2,double z2){return Math.hypot(x1-x2,z1-z2);}
 }
