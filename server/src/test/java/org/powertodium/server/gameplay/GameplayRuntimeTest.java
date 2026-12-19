@@ -8,6 +8,8 @@ class GameplayRuntimeTest {
     static final class World implements GameplayRuntime.WorldAccess {
         final Map<GameplayRuntime.BlockPosition,GameplayRuntime.BlockState> blocks=new HashMap<>();
         java.util.function.BiConsumer<UUID,String> chatRecorder=(player,message)->{};
+        int explosionBlocks=0;
+        @Override public int explodeBlocks(GameplayRuntime.BlockPosition center,double power,boolean breaksBlocks){return breaksBlocks?explosionBlocks:0;}
         final Map<UUID,GameplayRuntime.EntityState> savedEntities=new HashMap<>();
         @Override public Collection<GameplayRuntime.EntityState> persistedEntities(){return List.copyOf(savedEntities.values());}
         @Override public void entityChanged(GameplayRuntime.EntityState entity){savedEntities.put(entity.id(),entity);}
@@ -103,5 +105,15 @@ class GameplayRuntimeTest {
         UUID id=UUID.randomUUID();var p=game.join(id,"x","Alex",new GameplayRuntime.Position(0,64,0,0,0),false);
         assertFalse(p.hasPermission("server.admin"));p.grantPermission("server.admin");assertTrue(p.hasPermission("server.admin"));
         assertTrue(game.quit(id,"bye"));assertNull(game.player(id));
+    }
+
+    @Test void explosionsDamagePlayersApplyKnockbackAndDelegateBlockDestruction(){
+        World world=new World();world.explosionBlocks=3;
+        GameplayRuntime game=new GameplayRuntime(world,null,null);
+        UUID playerId=UUID.randomUUID();var player=game.join(playerId,"xuid","Alex",new GameplayRuntime.Position(1,64,0,0,0),false);
+        var result=game.explode(new GameplayRuntime.Position(0,64,0,0,0),4,true,null);
+        assertEquals(3,result.affectedBlocks());assertEquals(1,result.damagedPlayers());assertTrue(result.damagedEntities()>=0);
+        assertTrue(player.health()<20);assertNotEquals(1.0,player.position().x());
+        assertEquals(0,game.explode(new GameplayRuntime.Position(0,64,0,0,0),4,false,null).affectedBlocks());
     }
 }
