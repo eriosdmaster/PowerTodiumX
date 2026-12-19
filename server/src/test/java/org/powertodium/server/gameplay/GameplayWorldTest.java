@@ -161,4 +161,18 @@ class GameplayWorldTest {
             assertEquals(42,loaded.block(pos).runtimeId());
         }
     }
+
+    @Test void behaviorPackEntitySnapshotsPersistAndRestoreFromWorldMetadata()throws Exception{
+        var file=Files.createTempDirectory("powertodium-behavior-actors").resolve("world.dat");
+        var id=java.util.UUID.fromString("123e4567-e89b-12d3-a456-426614174099");
+        var actor=new org.powertodium.server.entity.EntityRuntime.PersistedEntity(id,"demo:guardian",4.5,72,-3.25,8.0,
+                java.util.List.of("quest_mob"),java.util.Map.of("quest:stage",3.0),
+                java.util.Map.of("minecraft:movement",java.util.Map.of("value",0.4)),
+                java.util.List.of(new org.powertodium.server.entity.EntityActor.EffectState("minecraft:speed",1,2,120,false,true)));
+        try(var world=new GameplayWorld(file)){world.setBehaviorEntitySnapshotSupplier(()->java.util.List.of(actor));world.save();}
+        try(var loaded=new GameplayWorld(file)){
+            var restored=loaded.persistedBehaviorEntities().stream().filter(value->value.id().equals(id)).findFirst().orElseThrow();
+            assertEquals(actor,restored);
+        }
+    }
 }
