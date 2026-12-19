@@ -111,7 +111,7 @@ public final class GameplayRuntime {
         String normalized=message.replaceAll("[\\p{Cntrl}&&[^\\t]]","");
         if(normalized.isBlank())return false;
         Map<String,Object> payload=new LinkedHashMap<>();
-        payload.put("player",playerPayload(player));payload.put("message",normalized);
+        payload.put("player",playerPayload(player));payload.put("sender",playerPayload(player));payload.put("message",normalized);
         if(events.cancel("player.chat",payload))return false;
         world.broadcastChat(id,normalized);
         emit("player.chat",payload);
