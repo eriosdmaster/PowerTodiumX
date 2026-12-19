@@ -800,4 +800,21 @@ final class RhinoBedrockScriptRuntimeTest {
             runtime.loadModule(script);
         }finally{runtime.close();}
     }
+
+    @Test void dimensionWeatherQueriesAndChangesUsePersistentHostState()throws Exception{
+        List<String> changes=new ArrayList<>();
+        RhinoBedrockScriptRuntime runtime=new RhinoBedrockScriptRuntime(new RhinoBedrockScriptRuntime.Host(){
+            @Override public Collection<RhinoBedrockScriptRuntime.Player> players(){return List.of();}
+            @Override public void runCommand(String command){}
+            @Override public String weather(String dimension){return "rain";}
+            @Override public boolean setWeather(String dimension,String type,int duration){changes.add(dimension+":"+type+":"+duration);return true;}
+            @Override public void log(String level,String message){}
+        });
+        try{
+            Path script=temp.resolve("dimension-weather.js");
+            Files.writeString(script,"import { world } from '@minecraft/server'; const d=world.getDimension('overworld'); if(d.getWeather()!=='rain') throw new Error('weather query'); if(!d.setWeather('thunder',2400)) throw new Error('weather update');");
+            runtime.loadModule(script);
+            assertEquals(List.of("minecraft:overworld:thunder:2400"),changes);
+        }finally{runtime.close();}
+    }
 }
