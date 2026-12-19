@@ -139,4 +139,24 @@ class EntityRuntimeTest {
         assertEquals(0.4,loaded.componentValue("minecraft:movement","value"));
         assertEquals(120,loaded.effect("minecraft:speed").durationTicks());
     }
+
+    @Test void entityImpulseIntegratesVelocityAndClearVelocityStopsIt()throws Exception{
+        EntityDefinition definition=EntityDefinition.fromJson(JSON.readTree("""
+            {"minecraft:entity":{"description":{"identifier":"demo:impulse"},
+             "components":{"minecraft:health":{"value":20,"max":20},"minecraft:collision_box":{"width":0.6,"height":1.8}}}}
+            """));
+        EntityRegistry registry=new EntityRegistry(new EntityComponentRegistry(),new EntitySpawnRuleRegistry());registry.register(definition);
+        EntityWorldAccess world=new EntityWorldAccess(){
+            @Override public boolean isPassable(int x,int y,int z){return true;}
+            @Override public List<LivingTarget> livingTargets(double x,double y,double z,double radius){return List.of();}
+            @Override public void applyDamage(String targetId,double amount,java.util.UUID sourceEntity){}
+            @Override public boolean cancelDamage(EntityActor actor,double damage,String cause){return false;}
+        };
+        EntityRuntime runtime=new EntityRuntime(registry,RandomGenerator.getDefault());
+        EntityActor actor=runtime.spawn("demo:impulse",0,64,0,world);
+        assertTrue(runtime.applyImpulse(actor.id(),1,0.5,0));
+        assertEquals(1,actor.velocity().x());assertEquals(0.5,actor.velocity().y());
+        runtime.tick(world);assertTrue(actor.x()>0);assertTrue(actor.y()>64);
+        assertTrue(runtime.clearVelocity(actor.id()));assertEquals(0,actor.velocity().x());assertEquals(0,actor.velocity().y());
+    }
 }
