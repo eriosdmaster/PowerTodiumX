@@ -651,6 +651,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(after,"playerJoin",signal("afterEvents.playerJoin"));
         put(after,"playerLeave",signal("afterEvents.playerLeave"));
         put(after,"chatSend",signal("afterEvents.chatSend"));
+        put(after,"explosion",signal("afterEvents.explosion"));
         put(after,"playerBreakBlock",signal("afterEvents.playerBreakBlock"));
         put(after,"playerPlaceBlock",signal("afterEvents.playerPlaceBlock"));
         put(after,"playerHotbarSelectedSlotChange",signal("afterEvents.playerHotbarSelectedSlotChange"));
@@ -661,6 +662,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
         put(after, "itemPickup", signal("afterEvents.itemPickup"));
         put(after, "entityHurt", signal("afterEvents.entityHurt"));
         put(before, "chatSend", signal("beforeEvents.chatSend"));
+        put(before,"explosion",signal("beforeEvents.explosion"));
         put(before,"entityHurt",signal("beforeEvents.entityHurt"));
         put(before,"playerBreakBlock",signal("beforeEvents.playerBreakBlock"));
         put(before,"playerPlaceBlock",signal("beforeEvents.playerPlaceBlock"));
@@ -2105,6 +2107,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             case "block.place"->"beforeEvents.playerPlaceBlock";
             case "player.quit"->"beforeEvents.playerLeave";
             case "player.chat"->"beforeEvents.chatSend";
+            case "block.explode"->"beforeEvents.explosion";
             default->null;
         };
         if(key==null)return false;
@@ -2134,6 +2137,7 @@ public final class RhinoBedrockScriptRuntime implements ScriptRuntime {
             case "player.join"->"afterEvents.playerJoin";
             case "player.quit"->"afterEvents.playerLeave";
             case "player.chat"->"afterEvents.chatSend";
+            case "block.explode"->"afterEvents.explosion";
             case "block.break"->"afterEvents.playerBreakBlock";
             case "block.place"->"afterEvents.playerPlaceBlock";
             case "player.death"->"afterEvents.entityDie";
