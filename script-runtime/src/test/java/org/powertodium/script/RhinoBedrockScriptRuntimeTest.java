@@ -812,7 +812,12 @@ final class RhinoBedrockScriptRuntimeTest {
         });
         try{
             Path script=temp.resolve("dimension-weather.js");
-            Files.writeString(script,"import { world } from '@minecraft/server'; const d=world.getDimension('overworld'); if(d.getWeather()!=='rain') throw new Error('weather query'); if(!d.setWeather('thunder',2400)) throw new Error('weather update');");
+            Files.writeString(script,"""
+                import { world } from "@minecraft/server";
+                const d=world.getDimension("overworld");
+                if(d.getWeather()!=="rain")throw new Error("weather query");
+                if(!d.setWeather("thunder",2400))throw new Error("weather update");
+                """);
             runtime.loadModule(script);
             assertEquals(List.of("minecraft:overworld:thunder:2400"),changes);
         }finally{runtime.close();}
