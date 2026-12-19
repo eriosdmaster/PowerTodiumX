@@ -43,7 +43,7 @@ Reference: [Microsoft Learn — @minecraft/server](https://learn.microsoft.com/e
 | `Block` | Type, location, air/solid flags, permutation view, identifier matching, type/permutation mutation |
 | `Entity` | Identifier, type, location, health and supported data-driven components including mutable health/movement, A* navigation and timed status effects, component groups, declared property get/set/reset, declared event dispatch, dynamic property get/set/bulk-set/list/clear/byte-count, scoreboard identity, AABB geometry, standing-block queries, query matching, damage, kill, tag operations |
 | `Player` | Identifier, name, location, message/command, health, teleport, inventory and tag operations |
-| `Container` | 36-slot player inventory reads, writes, add/remove and contains operations |
+| `Container` | 36-slot player inventory reads/writes, dynamic empty-slot count, add/remove/contains; ItemStack snapshots support validated mutable amounts, cloning, stackability/empty/valid flags and type/damage matching |
 | `Vector3` | create, add, subtract, scale, floor, ceil, round, magnitude, distance and normalize |
 | `system` | Tick counter and bounded scheduled callbacks |
 | World after-events | Player join/leave, player block break/place, hotbar selection, player spawn, entity spawn/death/removal/hurt/damage, item drop/pickup event subscriptions; gameplay events are forwarded from the authoritative gameplay runtime |
@@ -62,7 +62,7 @@ This is the explicit remaining work, not an implied claim of support:
 - Block components, block inventories, permutation state serialization, ray casts, block utilities, structure APIs, particles, explosions, weather, biome and height APIs.
 - Nether and End world adapters; current live world storage is the Overworld only.
 - Entity dynamic properties are serialized by UUID in world metadata v8; entity actor identity restoration is not yet implemented, so a respawned actor with a newly generated UUID will not automatically inherit an earlier actor’s properties. World and player dynamic properties are persisted as well.
-- Container semantics still need complete Bedrock slot rules, item metadata/NBT, item components and inventory transaction validation.
+- Container semantics still need complete Bedrock slot rules, item metadata/NBT, item components and transactional slot validation. The current ItemStack surface is a partial inventory value model, not full Bedrock ItemStack parity.
 - Complete world/system events, cancellable before-events and correct event payload object wrappers. Entity data-driven event dispatch is connected, but the full official event catalog and every payload class are not yet implemented.
 - Full persistence/restoration of entity actors and their UUID associations; the current v8 file stores entity dynamic properties by UUID, but the entity actor save/restore subsystem remains outstanding.
 - `@minecraft/server-admin`, `@minecraft/server-net`, `@minecraft/server-gametest`, `@minecraft/server-editor`, and peer modules.
