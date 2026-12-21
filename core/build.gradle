@@ -2,5 +2,6 @@ dependencies {
     api project(':events')
     api project(':scheduler')
     api project(':command')
+    api project(':network')
     implementation project(':utilities')
 }

@@ -2,8 +2,11 @@ package dev.powertodiumx.core;
 
 import dev.powertodiumx.command.CommandSender;
 import dev.powertodiumx.events.EventPriority;
+import dev.powertodiumx.network.ConnectionState;
+import dev.powertodiumx.network.Session;
 import org.junit.jupiter.api.Test;
 
+import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -32,6 +35,18 @@ class PowerTodiumServerTest {
         assertEquals(ServerState.STOPPED, server.getState());
         assertEquals(List.of("starting", "started", "stopping", "stopped"), events);
         assertTrue(server.getScheduler().isClosed());
+    }
+
+    @Test
+    void stopClosesNetworkSessions() {
+        PowerTodiumServer server = new PowerTodiumServer();
+        Session session = server.getSessionManager().open(InetSocketAddress.createUnresolved("localhost", 19132));
+        server.start();
+
+        server.stop();
+
+        assertEquals(ConnectionState.DISCONNECTED, session.getState());
+        assertEquals(0, server.getSessionManager().size());
     }
 
     @Test
