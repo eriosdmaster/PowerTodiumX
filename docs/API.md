@@ -46,6 +46,19 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Sessões de rede
+
+`SessionManager` registra e remove sessões. `Session` só permite transições válidas entre os estados de conexão e é encerrada pelo servidor durante `stop()`.
+
+```java
+SessionManager sessions = new SessionManager();
+Session session = sessions.open(remoteAddress);
+session.transitionTo(ConnectionState.CONNECTED);
+sessions.remove(session.getId());
+```
+
+O transporte de sockets e a integração com NetherNet ainda não estão implementados.
+
 ## Ciclo de vida
 
-`PowerTodiumServer` expõe `start()`, `stop()`, `getEventBus()`, `getScheduler()` e `getCommandDispatcher()`. Os eventos `Starting`, `Started`, `Stopping` e `Stopped` estão em `ServerEvents`.
+`PowerTodiumServer` expõe `start()`, `stop()`, `getEventBus()`, `getScheduler()`, `getCommandDispatcher()` e `getSessionManager()`. Os eventos `Starting`, `Started`, `Stopping` e `Stopped` estão em `ServerEvents`.

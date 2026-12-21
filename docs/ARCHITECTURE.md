@@ -13,7 +13,7 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 ## Regras de dependências
 
 - `server` depende de `core` e `console`.
-- `core` depende de `events`, `scheduler` e `command`.
+- `core` depende de `events`, `scheduler`, `command` e `network`.
 - `command` depende de `permission`.
 - `console` depende de `command`.
 - Módulos de rede e protocolo não devem depender de `server`.
@@ -26,7 +26,7 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | --- | --- | --- |
 | `core` | Ciclo de vida e composição do servidor | Implementado |
 | `server` | Ponto de entrada e console do processo | Implementado |
-| `network` | Transporte, sessões e rede Bedrock | Declarado |
+| `network` | Transporte, sessões e rede Bedrock | Sessões implementadas; transporte pendente |
 | `bedrock-protocol` | Pacotes e serialização do protocolo | Declarado |
 | `bedrock-codec` | Codecs binários de dados | Declarado |
 | `bedrock-data` | Dados e mapeamentos do protocolo | Declarado |

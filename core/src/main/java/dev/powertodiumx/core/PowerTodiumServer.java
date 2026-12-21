@@ -3,6 +3,7 @@ package dev.powertodiumx.core;
 import dev.powertodiumx.command.CommandDispatcher;
 import dev.powertodiumx.command.HelpCommand;
 import dev.powertodiumx.events.EventBus;
+import dev.powertodiumx.network.SessionManager;
 import dev.powertodiumx.scheduler.ServerScheduler;
 import dev.powertodiumx.utilities.Preconditions;
 
@@ -15,16 +16,22 @@ public final class PowerTodiumServer implements AutoCloseable {
     private final EventBus eventBus;
     private final ServerScheduler scheduler;
     private final CommandDispatcher commandDispatcher;
+    private final SessionManager sessionManager;
     private final AtomicReference<ServerState> state = new AtomicReference<>(ServerState.NEW);
 
     public PowerTodiumServer() {
-        this(new EventBus(), new ServerScheduler("powertodiumx-async"), new CommandDispatcher());
+        this(new EventBus(), new ServerScheduler("powertodiumx-async"), new CommandDispatcher(), new SessionManager());
     }
 
     public PowerTodiumServer(EventBus eventBus, ServerScheduler scheduler, CommandDispatcher commandDispatcher) {
+        this(eventBus, scheduler, commandDispatcher, new SessionManager());
+    }
+
+    public PowerTodiumServer(EventBus eventBus, ServerScheduler scheduler, CommandDispatcher commandDispatcher, SessionManager sessionManager) {
         this.eventBus = Preconditions.requireNonNull(eventBus, "eventBus");
         this.scheduler = Preconditions.requireNonNull(scheduler, "scheduler");
         this.commandDispatcher = Preconditions.requireNonNull(commandDispatcher, "commandDispatcher");
+        this.sessionManager = Preconditions.requireNonNull(sessionManager, "sessionManager");
         this.commandDispatcher.register(new HelpCommand(this.commandDispatcher));
         this.commandDispatcher.register(new VersionCommand());
     }
@@ -41,6 +48,7 @@ public final class PowerTodiumServer implements AutoCloseable {
         } catch (RuntimeException exception) {
             state.set(ServerState.FAILED);
             scheduler.shutdown();
+            sessionManager.closeAll();
             throw exception;
         }
     }
@@ -55,6 +63,7 @@ public final class PowerTodiumServer implements AutoCloseable {
             if (current == ServerState.RUNNING) {
                 eventBus.publish(new ServerEvents.Stopping(this));
             }
+            sessionManager.closeAll();
             scheduler.shutdown();
             state.set(ServerState.STOPPED);
             eventBus.publish(new ServerEvents.Stopped(this));
@@ -82,6 +91,10 @@ public final class PowerTodiumServer implements AutoCloseable {
 
     public CommandDispatcher getCommandDispatcher() {
         return commandDispatcher;
+    }
+
+    public SessionManager getSessionManager() {
+        return sessionManager;
     }
 
     @Override

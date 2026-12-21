@@ -12,9 +12,10 @@ Esta etapa estabelece a base executável do projeto:
 - Scheduler com tarefas síncronas e assíncronas.
 - Comandos, aliases, permissões e herança de grupos.
 - Console interativo com comandos `help`, `version` e `stop`.
+- Gerenciador de sessões de rede com transições de estado e encerramento no lifecycle.
 - Testes unitários dos subsistemas implementados.
 
-Transporte de rede, protocolo Bedrock, mundos, entidades, inventários, plugins e runtimes PHP/JavaScript ainda não estão implementados. Os módulos correspondentes estão declarados para os incrementos seguintes.
+O transporte de rede e o protocolo Bedrock ainda não estão implementados; o gerenciamento de sessões já está disponível. Mundos, entidades, inventários, plugins e runtimes PHP/JavaScript também estão pendentes.
 
 ## Requisitos
 
