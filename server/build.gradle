@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation project(':core')
     implementation project(':console')
+    implementation project(':configuration')
     implementation project(':utilities')
 }
 

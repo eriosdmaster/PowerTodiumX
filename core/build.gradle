@@ -3,5 +3,6 @@ dependencies {
     api project(':scheduler')
     api project(':command')
     api project(':network')
+    api project(':configuration')
     implementation project(':utilities')
 }
