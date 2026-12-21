@@ -1,6 +1,7 @@
 package dev.powertodiumx.core;
 
 import dev.powertodiumx.command.CommandSender;
+import dev.powertodiumx.configuration.ServerSettings;
 import dev.powertodiumx.events.EventPriority;
 import dev.powertodiumx.network.ConnectionState;
 import dev.powertodiumx.network.Session;
@@ -47,6 +48,15 @@ class PowerTodiumServerTest {
 
         assertEquals(ConnectionState.DISCONNECTED, session.getState());
         assertEquals(0, server.getSessionManager().size());
+    }
+
+    @Test
+    void exposesConfiguredSettings() {
+        ServerSettings settings = new ServerSettings("127.0.0.1", 19133, 50, "Test Server");
+        PowerTodiumServer server = new PowerTodiumServer(settings);
+
+        assertEquals(settings, server.getSettings());
+        server.stop();
     }
 
     @Test

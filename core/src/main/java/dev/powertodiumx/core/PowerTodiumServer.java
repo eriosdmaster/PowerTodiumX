@@ -2,6 +2,7 @@ package dev.powertodiumx.core;
 
 import dev.powertodiumx.command.CommandDispatcher;
 import dev.powertodiumx.command.HelpCommand;
+import dev.powertodiumx.configuration.ServerSettings;
 import dev.powertodiumx.events.EventBus;
 import dev.powertodiumx.network.SessionManager;
 import dev.powertodiumx.scheduler.ServerScheduler;
@@ -17,21 +18,31 @@ public final class PowerTodiumServer implements AutoCloseable {
     private final ServerScheduler scheduler;
     private final CommandDispatcher commandDispatcher;
     private final SessionManager sessionManager;
+    private final ServerSettings settings;
     private final AtomicReference<ServerState> state = new AtomicReference<>(ServerState.NEW);
 
     public PowerTodiumServer() {
-        this(new EventBus(), new ServerScheduler("powertodiumx-async"), new CommandDispatcher(), new SessionManager());
+        this(ServerSettings.defaults());
+    }
+
+    public PowerTodiumServer(ServerSettings settings) {
+        this(new EventBus(), new ServerScheduler("powertodiumx-async"), new CommandDispatcher(), new SessionManager(), settings);
     }
 
     public PowerTodiumServer(EventBus eventBus, ServerScheduler scheduler, CommandDispatcher commandDispatcher) {
-        this(eventBus, scheduler, commandDispatcher, new SessionManager());
+        this(eventBus, scheduler, commandDispatcher, new SessionManager(), ServerSettings.defaults());
     }
 
     public PowerTodiumServer(EventBus eventBus, ServerScheduler scheduler, CommandDispatcher commandDispatcher, SessionManager sessionManager) {
+        this(eventBus, scheduler, commandDispatcher, sessionManager, ServerSettings.defaults());
+    }
+
+    public PowerTodiumServer(EventBus eventBus, ServerScheduler scheduler, CommandDispatcher commandDispatcher, SessionManager sessionManager, ServerSettings settings) {
         this.eventBus = Preconditions.requireNonNull(eventBus, "eventBus");
         this.scheduler = Preconditions.requireNonNull(scheduler, "scheduler");
         this.commandDispatcher = Preconditions.requireNonNull(commandDispatcher, "commandDispatcher");
         this.sessionManager = Preconditions.requireNonNull(sessionManager, "sessionManager");
+        this.settings = Preconditions.requireNonNull(settings, "settings");
         this.commandDispatcher.register(new HelpCommand(this.commandDispatcher));
         this.commandDispatcher.register(new VersionCommand());
     }
@@ -95,6 +106,10 @@ public final class PowerTodiumServer implements AutoCloseable {
 
     public SessionManager getSessionManager() {
         return sessionManager;
+    }
+
+    public ServerSettings getSettings() {
+        return settings;
     }
 
     @Override

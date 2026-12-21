@@ -1,0 +1,4 @@
+bind.address=0.0.0.0
+server.port=19132
+server.max-players=20
+server.motd=PowerTodiumX Server

@@ -1,5 +1,7 @@
 package dev.powertodiumx.server;
 
+import dev.powertodiumx.configuration.ConfigurationLoader;
+import dev.powertodiumx.configuration.ServerSettings;
 import dev.powertodiumx.console.ConsoleLogger;
 import dev.powertodiumx.console.ConsoleSender;
 import dev.powertodiumx.core.PowerTodiumServer;
@@ -9,13 +11,15 @@ import dev.powertodiumx.events.EventPriority;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.file.Path;
 
 public final class PowerTodiumXApplication {
     private PowerTodiumXApplication() {
     }
 
     public static void main(String[] args) throws IOException {
-        PowerTodiumServer server = new PowerTodiumServer();
+        ServerSettings settings = ConfigurationLoader.loadOrDefault(Path.of("server.properties"));
+        PowerTodiumServer server = new PowerTodiumServer(settings);
         ConsoleLogger logger = ConsoleLogger.system();
         server.getCommandDispatcher().register(new StopCommand(server));
         server.getEventBus().register(ServerEvents.Starting.class, EventPriority.NORMAL,

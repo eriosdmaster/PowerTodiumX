@@ -13,7 +13,7 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 ## Regras de dependências
 
 - `server` depende de `core` e `console`.
-- `core` depende de `events`, `scheduler`, `command` e `network`.
+- `core` depende de `events`, `scheduler`, `command`, `network` e `configuration`.
 - `command` depende de `permission`.
 - `console` depende de `command`.
 - Módulos de rede e protocolo não devem depender de `server`.
@@ -49,7 +49,7 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | `php-runtime` | Runtime e ponte PHP | Declarado |
 | `javascript-api` | Runtime e API JavaScript | Declarado |
 | `storage` | Persistência transversal | Declarado |
-| `configuration` | Configurações do servidor | Declarado |
+| `configuration` | Configurações do servidor | Implementado |
 | `console` | Sender e logging de console | Implementado |
 | `scheduler` | Tarefas síncronas e assíncronas | Implementado |
 | `events` | Barramento de eventos | Implementado |

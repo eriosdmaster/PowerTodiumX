@@ -46,6 +46,17 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Configuração
+
+`ConfigurationLoader` carrega `server.properties` e retorna defaults para valores ausentes. `ServerSettings` valida endereço, porta e número máximo de jogadores.
+
+```java
+ServerSettings settings = ConfigurationLoader.loadOrDefault(Path.of("server.properties"));
+PowerTodiumServer server = new PowerTodiumServer(settings);
+```
+
+Chaves suportadas: `bind.address`, `server.port`, `server.max-players` e `server.motd`.
+
 ## Sessões de rede
 
 `SessionManager` registra e remove sessões. `Session` só permite transições válidas entre os estados de conexão e é encerrada pelo servidor durante `stop()`.
@@ -61,4 +72,4 @@ O transporte de sockets e a integração com NetherNet ainda não estão impleme
 
 ## Ciclo de vida
 
-`PowerTodiumServer` expõe `start()`, `stop()`, `getEventBus()`, `getScheduler()`, `getCommandDispatcher()` e `getSessionManager()`. Os eventos `Starting`, `Started`, `Stopping` e `Stopped` estão em `ServerEvents`.
+`PowerTodiumServer` expõe `start()`, `stop()`, `getEventBus()`, `getScheduler()`, `getCommandDispatcher()`, `getSessionManager()` e `getSettings()`. Os eventos `Starting`, `Started`, `Stopping` e `Stopped` estão em `ServerEvents`.

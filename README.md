@@ -13,6 +13,7 @@ Esta etapa estabelece a base executável do projeto:
 - Comandos, aliases, permissões e herança de grupos.
 - Console interativo com comandos `help`, `version` e `stop`.
 - Gerenciador de sessões de rede com transições de estado e encerramento no lifecycle.
+- Configuração tipada do servidor com defaults, carga de `server.properties` e validação.
 - Testes unitários dos subsistemas implementados.
 
 O transporte de rede e o protocolo Bedrock ainda não estão implementados; o gerenciamento de sessões já está disponível. Mundos, entidades, inventários, plugins e runtimes PHP/JavaScript também estão pendentes.
@@ -40,6 +41,10 @@ Comandos disponíveis no console:
 - `help`: lista os comandos registrados.
 - `version`: mostra nome e versão do servidor.
 - `stop`: encerra o servidor.
+
+## Configuração
+
+Copie `server.properties.example` para `server.properties` e ajuste os valores desejados. Se o arquivo não existir, o servidor usa os defaults.
 
 ## Documentação
 
