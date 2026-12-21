@@ -1,0 +1,17 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':core')
+    implementation project(':console')
+    implementation project(':utilities')
+}
+
+application {
+    mainClass = 'dev.powertodiumx.server.PowerTodiumXApplication'
+}
+
+tasks.named('run', JavaExec) {
+    standardInput = System.in
+}

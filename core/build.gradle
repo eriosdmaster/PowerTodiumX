@@ -1,0 +1,6 @@
+dependencies {
+    api project(':events')
+    api project(':scheduler')
+    api project(':command')
+    implementation project(':utilities')
+}

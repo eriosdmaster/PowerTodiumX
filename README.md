@@ -1,0 +1,46 @@
+# PowerTodiumX
+
+PowerTodiumX é um servidor Minecraft Bedrock independente, desenvolvido em Java 25 com Gradle 9.2.1.
+
+## Estado atual
+
+Esta etapa estabelece a base executável do projeto:
+
+- Estrutura Gradle multimódulo com todos os módulos planejados.
+- Ciclo de vida do servidor com eventos de inicialização e encerramento.
+- Barramento de eventos com prioridades, cancelamento e registro removível.
+- Scheduler com tarefas síncronas e assíncronas.
+- Comandos, aliases, permissões e herança de grupos.
+- Console interativo com comandos `help`, `version` e `stop`.
+- Testes unitários dos subsistemas implementados.
+
+Transporte de rede, protocolo Bedrock, mundos, entidades, inventários, plugins e runtimes PHP/JavaScript ainda não estão implementados. Os módulos correspondentes estão declarados para os incrementos seguintes.
+
+## Requisitos
+
+- JDK 25.
+- Gradle wrapper incluído no repositório; não é necessário instalar Gradle globalmente.
+
+## Compilação e testes
+
+```bash
+./gradlew test
+./gradlew build
+```
+
+## Console
+
+```bash
+./gradlew :server:run
+```
+
+Comandos disponíveis no console:
+
+- `help`: lista os comandos registrados.
+- `version`: mostra nome e versão do servidor.
+- `stop`: encerra o servidor.
+
+## Documentação
+
+- [Arquitetura e módulos](docs/ARCHITECTURE.md)
+- [APIs implementadas](docs/API.md)

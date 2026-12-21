@@ -1,0 +1,60 @@
+# Arquitetura
+
+## Alvos do projeto
+
+- Minecraft Bedrock 1.26.70 e 1.26.71.
+- Protocolo alvo declarado: 2259.
+- Java 25.
+- Gradle 9.2.1.
+- Implementação independente, sem PocketMine-MP, Nukkit ou PowerNukkitX como base de execução.
+
+O número de protocolo é um alvo de desenvolvimento. Não representa compatibilidade implementada enquanto `network` e `bedrock-protocol` não forem concluídos e testados.
+
+## Regras de dependências
+
+- `server` depende de `core` e `console`.
+- `core` depende de `events`, `scheduler` e `command`.
+- `command` depende de `permission`.
+- `console` depende de `command`.
+- Módulos de rede e protocolo não devem depender de `server`.
+- Módulos de jogabilidade não devem depender de implementações de transporte.
+- Dependências circulares são proibidas.
+
+## Módulos
+
+| Módulo | Finalidade | Estado nesta etapa |
+| --- | --- | --- |
+| `core` | Ciclo de vida e composição do servidor | Implementado |
+| `server` | Ponto de entrada e console do processo | Implementado |
+| `network` | Transporte, sessões e rede Bedrock | Declarado |
+| `bedrock-protocol` | Pacotes e serialização do protocolo | Declarado |
+| `bedrock-codec` | Codecs binários de dados | Declarado |
+| `bedrock-data` | Dados e mapeamentos do protocolo | Declarado |
+| `world` | Mundos, chunks, persistência e dimensões | Declarado |
+| `world-generation` | Geradores de chunks | Declarado |
+| `entity` | Entidades, metadata e comportamento | Declarado |
+| `player` | Sessões e estado de jogadores | Declarado |
+| `inventory` | Inventários e pilhas | Declarado |
+| `block` | Registro e interação de blocos | Declarado |
+| `item` | Registro, componentes e itens | Declarado |
+| `command` | Comandos, aliases e despacho | Implementado |
+| `permission` | Permissões e grupos | Implementado |
+| `resource-pack` | Descoberta e distribuição de resource packs | Declarado |
+| `behavior-pack` | Descoberta e carregamento de behavior packs | Declarado |
+| `forms` | SimpleForm, ModalForm e CustomForm | Declarado |
+| `scoreboard` | Scoreboards e objetivos | Declarado |
+| `scripting` | Ciclo de vida de scripts | Declarado |
+| `plugin-api` | API Java de plugins | Declarado |
+| `plugin-loader` | Descoberta e ciclo de vida de plugins | Declarado |
+| `php-runtime` | Runtime e ponte PHP | Declarado |
+| `javascript-api` | Runtime e API JavaScript | Declarado |
+| `storage` | Persistência transversal | Declarado |
+| `configuration` | Configurações do servidor | Declarado |
+| `console` | Sender e logging de console | Implementado |
+| `scheduler` | Tarefas síncronas e assíncronas | Implementado |
+| `events` | Barramento de eventos | Implementado |
+| `utilities` | Pré-condições e utilidades transversais | Implementado |
+
+## Testes
+
+Cada subsistema implementado possui testes unitários. Testes de rede, serialização, worlds e runtimes serão adicionados junto com suas implementações.
