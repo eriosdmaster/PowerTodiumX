@@ -46,6 +46,18 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Inventory
+
+`Inventory` gerencia slots de `ItemStack`. `addItem()` faz merge com stacks compatíveis e retorna o leftover quando não há espaço.
+
+```java
+Inventory inventory = new Inventory(36);
+ItemStack stack = new ItemStack(new Item("minecraft:stone"), 64);
+Optional<ItemStack> leftover = inventory.addItem(stack);
+```
+
+As regras específicas de survival e creative ainda estão pendentes.
+
 ## Items
 
 `Item` define limites de stack e durabilidade. `ItemStack` valida quantidade e dano, e `ItemRegistry` gerencia os itens por ID.
