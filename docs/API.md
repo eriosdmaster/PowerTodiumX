@@ -289,7 +289,9 @@ return new class extends \todium\PluginBase {
 };
 ```
 
-O manifest PHP tem `name`, `version`, `api` e `main`; `depends` e `class` são opcionais. O bridge implementa logger, players, worlds, storage, comandos, eventos e tarefas agendadas. Forms, scoreboards, resource packs e a API JavaScript completa ainda não estão expostas pelo bridge PHP.
+O manifest PHP tem `name`, `version`, `api` e `main`; `depends` e `class` são opcionais. O bridge implementa logger, players, worlds, storage, comandos, eventos, tarefas agendadas e scoreboards. Forms, resource packs e a API JavaScript completa ainda não estão expostas pelo bridge PHP.
+
+A API de scoreboard do PHP expõe `registerScoreboardObjective()`, `unregisterScoreboardObjective()`, `getScoreboardObjectives()`, `setScore()`, `getScore()`, `removeScore()`, `clearScores()` e `getScores()`. Objetivos são registrados em nome do plugin e removidos automaticamente no unload; um plugin não pode remover um objetivo pertencente a outro.
 
 ## JavaScript e Behavior Packs
 
@@ -305,4 +307,4 @@ O loader CommonJS suportado implementa `require('@minecraft/server')` e encapsul
 - Integração automática de resource packs no login e inicialização completa de mundo.
 - Criptografia completa da sessão e configuração TLS de produção do signaling.
 - Interoperabilidade com o cliente oficial e testes de carga de rede.
-- APIs PHP e JavaScript ainda não implementadas para forms/scoreboards/packs; JavaScript está limitado ao subconjunto CommonJS documentado acima.
+- APIs PHP ainda não implementadas para forms/resource packs; a API JavaScript está limitada ao subconjunto CommonJS documentado acima e não expõe forms, scoreboards ou packs.

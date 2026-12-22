@@ -8,6 +8,11 @@ import dev.powertodiumx.player.Player;
 import dev.powertodiumx.player.PlayerRegistry;
 import dev.powertodiumx.scheduler.AsyncTask;
 import dev.powertodiumx.scheduler.ServerScheduler;
+import dev.powertodiumx.scoreboard.Scoreboard;
+import dev.powertodiumx.scoreboard.ScoreEntry;
+import dev.powertodiumx.scoreboard.ScoreboardCriteria;
+import dev.powertodiumx.scoreboard.ScoreboardObjective;
+import dev.powertodiumx.scoreboard.ScoreboardSortOrder;
 import dev.powertodiumx.storage.KeyValueStore;
 import dev.powertodiumx.world.BlockPos;
 import dev.powertodiumx.world.World;
@@ -17,8 +22,11 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 final class JavaApiBridge implements PhpJavaBridge {
@@ -30,20 +38,28 @@ final class JavaApiBridge implements PhpJavaBridge {
     private final WorldManager worlds;
     private final KeyValueStore storage;
     private final ServerScheduler scheduler;
+    private final Scoreboard scoreboard;
     private final Map<String, List<PhpCommand>> phpCommands = new ConcurrentHashMap<>();
     private final Map<String, List<AutoCloseable>> eventRegistrations = new ConcurrentHashMap<>();
     private final Map<String, List<AsyncTask>> tasks = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> scoreboardObjectives = new ConcurrentHashMap<>();
     private final Map<String, CommandSender> senders = new ConcurrentHashMap<>();
     private volatile PhpRuntime runtime;
 
     JavaApiBridge(CommandDispatcher commands, EventBus events, PlayerRegistry players,
                   WorldManager worlds, KeyValueStore storage, ServerScheduler scheduler) {
+        this(commands, events, players, worlds, storage, scheduler, new Scoreboard());
+    }
+
+    JavaApiBridge(CommandDispatcher commands, EventBus events, PlayerRegistry players,
+                  WorldManager worlds, KeyValueStore storage, ServerScheduler scheduler, Scoreboard scoreboard) {
         this.commands = commands;
         this.events = events;
         this.players = players;
         this.worlds = worlds;
         this.storage = storage;
         this.scheduler = scheduler;
+        this.scoreboard = scoreboard;
     }
 
     void setRuntime(PhpRuntime runtime) {
@@ -79,6 +95,12 @@ final class JavaApiBridge implements PhpJavaBridge {
         if (ownerTasks != null) {
             ownerTasks.forEach(task -> task.cancel(true));
         }
+        Set<String> ownerObjectives = scoreboardObjectives.remove(owner);
+        if (ownerObjectives != null) {
+            for (String objective : ownerObjectives) {
+                scoreboard.unregisterObjective(objective);
+            }
+        }
     }
 
     @Override
@@ -97,11 +119,63 @@ final class JavaApiBridge implements PhpJavaBridge {
             case "commands.register" -> registerCommand(arguments);
             case "events.listen" -> registerEvent(arguments);
             case "scheduler.schedule" -> schedule(arguments);
+            case "scoreboard.objective.register" -> registerObjective(arguments);
+            case "scoreboard.objective.unregister" -> unregisterObjective(arguments);
+            case "scoreboard.objectives.list" -> Map.of("objectives", scoreboard.getObjectives().stream()
+                    .map(JavaApiBridge::objectiveData).toList());
+            case "scoreboard.scores.set" -> setScore(arguments);
+            case "scoreboard.scores.get" -> getScore(arguments);
+            case "scoreboard.scores.remove" -> Map.of("removed", scoreboard.removeScore(
+                    (String) arguments.get("scoreHolder"), (String) arguments.get("objective")));
+            case "scoreboard.scores.clear" -> {
+                scoreboard.clearScores((String) arguments.get("objective"));
+                yield Map.of("cleared", true);
+            }
+            case "scoreboard.scores.list" -> Map.of("scores", scoreboard.getScores((String) arguments.get("objective"))
+                    .stream().map(JavaApiBridge::scoreData).toList());
             case "sender.message" -> sendMessage(arguments);
             case "sender.permission" -> Map.of("allowed", sender((String) arguments.get("sender"))
                     .map(sender -> sender.hasPermission((String) arguments.get("permission"))).orElse(false));
             default -> throw new IllegalArgumentException("Unknown Java bridge method: " + method);
         };
+    }
+
+    private Map<String, Object> registerObjective(Map<String, Object> arguments) {
+        String owner = (String) arguments.get("owner");
+        ScoreboardObjective objective = new ScoreboardObjective(
+                (String) arguments.get("name"),
+                (String) arguments.get("displayName"),
+                ScoreboardCriteria.valueOf(((String) arguments.get("criteria")).toUpperCase(Locale.ROOT)),
+                ScoreboardSortOrder.valueOf(((String) arguments.get("sortOrder")).toUpperCase(Locale.ROOT)));
+        scoreboard.registerObjective(objective);
+        scoreboardObjectives.computeIfAbsent(owner, ignored -> ConcurrentHashMap.newKeySet()).add(objective.name());
+        return Map.of("registered", true);
+    }
+
+    private Map<String, Object> unregisterObjective(Map<String, Object> arguments) {
+        String owner = (String) arguments.get("owner");
+        String name = (String) arguments.get("objective");
+        Set<String> owned = scoreboardObjectives.get(owner);
+        if (owned == null || !owned.contains(name)) {
+            throw new IllegalArgumentException("Scoreboard objective is not owned by PHP plugin: " + owner);
+        }
+        boolean removed = scoreboard.unregisterObjective(name);
+        owned.remove(name);
+        if (owned.isEmpty()) {
+            scoreboardObjectives.remove(owner, owned);
+        }
+        return Map.of("removed", removed);
+    }
+
+    private Map<String, Object> setScore(Map<String, Object> arguments) {
+        scoreboard.setScore((String) arguments.get("scoreHolder"), (String) arguments.get("objective"),
+                ((Number) arguments.get("score")).intValue());
+        return Map.of("stored", true);
+    }
+
+    private Map<String, Object> getScore(Map<String, Object> arguments) {
+        OptionalInt score = scoreboard.getScore((String) arguments.get("scoreHolder"), (String) arguments.get("objective"));
+        return java.util.Collections.singletonMap("score", score.isPresent() ? score.getAsInt() : null);
     }
 
     private Map<String, Object> storageResult(Map<String, Object> arguments) {
@@ -184,6 +258,18 @@ final class JavaApiBridge implements PhpJavaBridge {
             return List.of();
         }
         return ((List<?>) value).stream().map(String::valueOf).toList();
+    }
+
+    private static Map<String, Object> objectiveData(ScoreboardObjective objective) {
+        return Map.of(
+                "name", objective.name(),
+                "displayName", objective.displayName(),
+                "criteria", objective.criteria().name(),
+                "sortOrder", objective.sortOrder().name());
+    }
+
+    private static Map<String, Object> scoreData(ScoreEntry entry) {
+        return Map.of("scoreHolder", entry.scoreHolder(), "score", entry.score());
     }
 
     private static Map<String, Object> playerData(Player player) {

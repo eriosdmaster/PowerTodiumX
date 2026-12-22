@@ -5,6 +5,7 @@ import dev.powertodiumx.command.CommandSender;
 import dev.powertodiumx.events.EventBus;
 import dev.powertodiumx.player.PlayerRegistry;
 import dev.powertodiumx.scheduler.ServerScheduler;
+import dev.powertodiumx.scoreboard.Scoreboard;
 import dev.powertodiumx.storage.KeyValueStore;
 import dev.powertodiumx.utilities.Preconditions;
 import dev.powertodiumx.world.WorldManager;
@@ -25,22 +26,36 @@ public final class PhpPluginManager implements AutoCloseable {
     private final CommandDispatcher commands;
     private final EventBus events;
     private final JavaApiBridge bridge;
+    private final Scoreboard scoreboard;
     private final Map<String, PhpPluginManifest> loaded = new LinkedHashMap<>();
 
     public PhpPluginManager(Path root, Path phpExecutable, CommandDispatcher commands, EventBus events,
                             PlayerRegistry players, WorldManager worlds, KeyValueStore storage,
                             ServerScheduler scheduler) {
-        this(root, new PhpRuntime(phpExecutable), commands, events, players, worlds, storage, scheduler);
+        this(root, phpExecutable, commands, events, players, worlds, storage, scheduler, new Scoreboard());
+    }
+
+    public PhpPluginManager(Path root, Path phpExecutable, CommandDispatcher commands, EventBus events,
+                            PlayerRegistry players, WorldManager worlds, KeyValueStore storage,
+                            ServerScheduler scheduler, Scoreboard scoreboard) {
+        this(root, new PhpRuntime(phpExecutable), commands, events, players, worlds, storage, scheduler, scoreboard);
     }
 
     public PhpPluginManager(Path root, PhpRuntime runtime, CommandDispatcher commands, EventBus events,
                             PlayerRegistry players, WorldManager worlds, KeyValueStore storage,
                             ServerScheduler scheduler) {
+        this(root, runtime, commands, events, players, worlds, storage, scheduler, new Scoreboard());
+    }
+
+    public PhpPluginManager(Path root, PhpRuntime runtime, CommandDispatcher commands, EventBus events,
+                            PlayerRegistry players, WorldManager worlds, KeyValueStore storage,
+                            ServerScheduler scheduler, Scoreboard scoreboard) {
         this.root = Preconditions.requireNonNull(root, "root").toAbsolutePath().normalize();
         this.runtime = Preconditions.requireNonNull(runtime, "runtime");
         this.commands = Preconditions.requireNonNull(commands, "commands");
         this.events = Preconditions.requireNonNull(events, "events");
-        this.bridge = new JavaApiBridge(commands, events, players, worlds, storage, scheduler);
+        this.scoreboard = Preconditions.requireNonNull(scoreboard, "scoreboard");
+        this.bridge = new JavaApiBridge(commands, events, players, worlds, storage, scheduler, scoreboard);
         this.bridge.setRuntime(runtime);
         runtime.setJavaBridge(bridge);
     }
@@ -125,6 +140,10 @@ public final class PhpPluginManager implements AutoCloseable {
 
     public PhpRuntime getRuntime() {
         return runtime;
+    }
+
+    public Scoreboard getScoreboard() {
+        return scoreboard;
     }
 
     @Override

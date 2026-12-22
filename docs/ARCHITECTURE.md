@@ -49,7 +49,7 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 | `scripting` | Ciclo de vida de scripts | Declarado |
 | `plugin-api` | API Java de plugins | Plugin lifecycle implementado |
 | `plugin-loader` | Descoberta e ciclo de vida de plugins | Manifests, dependências, classloaders, unload e rollback implementados |
-| `php-runtime` | Runtime e ponte PHP | PHP CLI persistente, namespace `todium` e ponte Java implementados |
+| `php-runtime` | Runtime e ponte PHP | PHP CLI persistente, namespace `todium`, ponte Java e scoreboards com limpeza por plugin implementados |
 | `javascript-api` | Runtime e API JavaScript | QuickJS WebAssembly persistente, Behavior Pack loading e subconjunto CommonJS de `@minecraft/server` implementados |
 | `storage` | Persistência transversal | Implementado |
 | `configuration` | Configurações do servidor | Implementado |

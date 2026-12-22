@@ -149,6 +149,59 @@ namespace todium {
             ]);
             return $callback;
         }
+
+        public function registerScoreboardObjective(string $name, string $displayName, string $criteria = 'dummy', string $sortOrder = 'descending'): void {
+            \java_call('scoreboard.objective.register', [
+                'owner' => $this->owner,
+                'name' => $name,
+                'displayName' => $displayName,
+                'criteria' => $criteria,
+                'sortOrder' => $sortOrder,
+            ]);
+        }
+
+        public function unregisterScoreboardObjective(string $name): bool {
+            $result = \java_call('scoreboard.objective.unregister', [
+                'owner' => $this->owner,
+                'objective' => $name,
+            ]);
+            return (bool) $result['removed'];
+        }
+
+        public function getScoreboardObjectives(): array {
+            return \java_call('scoreboard.objectives.list', [])['objectives'];
+        }
+
+        public function setScore(string $scoreHolder, string $objective, int $score): void {
+            \java_call('scoreboard.scores.set', [
+                'scoreHolder' => $scoreHolder,
+                'objective' => $objective,
+                'score' => $score,
+            ]);
+        }
+
+        public function getScore(string $scoreHolder, string $objective): ?int {
+            return \java_call('scoreboard.scores.get', [
+                'scoreHolder' => $scoreHolder,
+                'objective' => $objective,
+            ])['score'];
+        }
+
+        public function removeScore(string $scoreHolder, string $objective): bool {
+            $result = \java_call('scoreboard.scores.remove', [
+                'scoreHolder' => $scoreHolder,
+                'objective' => $objective,
+            ]);
+            return (bool) $result['removed'];
+        }
+
+        public function clearScores(string $objective): void {
+            \java_call('scoreboard.scores.clear', ['objective' => $objective]);
+        }
+
+        public function getScores(string $objective): array {
+            return \java_call('scoreboard.scores.list', ['objective' => $objective])['scores'];
+        }
     }
 }
 

@@ -29,7 +29,7 @@ Esta etapa estabelece a base executável do projeto:
 - Protocolo Bedrock 2259 com frame v3, codecs de pacotes e batches raw-ZLIB/Snappy. O registro cobre os 244 IDs oficiais verificados; os serializers são fornecidos pela biblioteca Apache-2.0 Cloudburst Protocol.
 - NetherNet com signaling HTTP, sessions, roteamento de pacotes e data channels WebRTC. Os testes abrem uma conexão real somente em `127.0.0.1`.
 - Plugin loader Java com manifests, dependências topológicas, classloaders изолados, unload e rollback de falhas.
-- PHP CLI real com processo persistente, ponte JSON bidirecional e namespace `todium`: plugins, comandos, eventos, scheduler, storage, players e worlds.
+- PHP CLI real com processo persistente, ponte JSON bidirecional e namespace `todium`: plugins, comandos, eventos, scheduler, storage, players, worlds e scoreboards.
 - QuickJS WebAssembly real para Behavior Packs com `@minecraft/server` CommonJS: discovery, dependências, events, scheduler, players e blocos, sem runtime JavaScript externo.
 - Resource Packs com manifests validados, dependências, archives ZIP, SHA-256, chunks e fluxo de respostas do cliente.
 - Testes unitários, de serialização, de plugins e de integração de rede/runtime.
