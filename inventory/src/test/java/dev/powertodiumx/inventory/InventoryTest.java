@@ -64,6 +64,17 @@ class InventoryTest {
     }
 
     @Test
+    void doesNotMergeDifferentEnchantments() {
+        Inventory inventory = new Inventory(1);
+        Item item = item(10, 0);
+        assertTrue(inventory.addItem(new ItemStack(item, 5).withEnchantment("sharpness", 1)).isEmpty());
+
+        Optional<ItemStack> leftover = inventory.addItem(new ItemStack(item, 5).withEnchantment("sharpness", 2));
+
+        assertEquals(5, leftover.orElseThrow().count());
+    }
+
+    @Test
     void clearEmptiesInventory() {
         Inventory inventory = new Inventory(2);
         inventory.setItem(0, new ItemStack(item(10, 0), 1));

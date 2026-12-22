@@ -32,11 +32,11 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | `bedrock-data` | Dados e mapeamentos do protocolo | Declarado |
 | `world` | Mundos, chunks, persistência e dimensões | Mundos, chunks, dimensões, tempo, clima e spawn implementados; persistência pendente |
 | `world-generation` | Geradores de chunks | Gerador planar implementado; interface para geradores customizados |
-| `entity` | Entidades, metadata e comportamento | Registro, ciclo de vida, metadata, atributos, movimento e snapshots implementados; IA e persistência em arquivo pendentes |
-| `player` | Sessões e estado de jogadores | Declarado |
+| `entity` | Entidades, metadata e comportamento | Registro, ciclo de vida, metadata, atributos, movimento, snapshots e AI básico implementados; IA avançada e persistência em arquivo pendentes |
+| `player` | Sessões e estado de jogadores | Player session, GameMode e PlayerRegistry implementados |
 | `inventory` | Inventários e pilhas | Slots, adição e remoção implementados; regras survival/creative pendentes |
-| `block` | Registro e interação de blocos | Registro, estados e propriedades implementados; interações pendentes |
-| `item` | Registro, componentes e itens | Registro, stacks e dano de item implementados; encantamentos pendentes |
+| `block` | Registro e interação de blocos | Registro, estados, propriedades e break/place implementados |
+| `item` | Registro, componentes e itens | Registro, stacks, dano e encantamentos implementados |
 | `command` | Comandos, aliases e despacho | Implementado |
 | `permission` | Permissões e grupos | Implementado |
 | `resource-pack` | Descoberta e distribuição de resource packs | Declarado |

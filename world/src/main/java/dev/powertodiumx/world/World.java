@@ -65,6 +65,26 @@ public final class World {
         chunk.setBlock(pos, block);
     }
 
+    public Optional<Block> breakBlock(BlockPos pos) {
+        Preconditions.requireNonNull(pos, "pos");
+        Chunk chunk = chunks.get(new ChunkPos(pos.x() >> 4, pos.z() >> 4));
+        if (chunk == null) {
+            return Optional.empty();
+        }
+        Optional<Block> removed = chunk.getBlock(pos);
+        removed.ifPresent(block -> chunk.removeBlock(pos));
+        return removed;
+    }
+
+    public void placeBlock(BlockPos pos, Block block) {
+        Preconditions.requireNonNull(pos, "pos");
+        Preconditions.requireNonNull(block, "block");
+        if (getBlock(pos).isPresent()) {
+            throw new IllegalStateException("Block position already occupied: " + pos);
+        }
+        setBlock(pos, block);
+    }
+
     public Optional<Block> getBlock(BlockPos pos) {
         Preconditions.requireNonNull(pos, "pos");
         Chunk chunk = chunks.get(new ChunkPos(pos.x() >> 4, pos.z() >> 4));
