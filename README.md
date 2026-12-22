@@ -31,9 +31,10 @@ Esta etapa estabelece a base executável do projeto:
 - Plugin loader Java com manifests, dependências topológicas, classloaders изолados, unload e rollback de falhas.
 - PHP CLI real com processo persistente, ponte JSON bidirecional e namespace `todium`: plugins, comandos, eventos, scheduler, storage, players e worlds.
 - Node.js real para Behavior Packs com `@minecraft/server` CommonJS: discovery, dependências, events, scheduler, players e blocos.
+- Resource Packs com manifests validados, dependências, archives ZIP, SHA-256, chunks e fluxo de respostas do cliente.
 - Testes unitários, de serialização, de plugins e de integração de rede/runtime.
 
-Ainda não estão concluídos: login/autenticação e fluxo completo de sessão do cliente, distribuição de resource packs, a API JavaScript completa, Snappy, configuração TLS do signaling e um teste de interoperabilidade com o cliente oficial. A cobertura do registro de pacotes não deve ser interpretada como certificação de compatibilidade completa do servidor.
+Ainda não estão concluídos: login/autenticação e fluxo completo de sessão do cliente, a API JavaScript completa, Snappy, configuração TLS do signaling e um teste de interoperabilidade com o cliente oficial. A cobertura do registro de pacotes não deve ser interpretada como certificação de compatibilidade completa do servidor.
 
 ## Requisitos
 

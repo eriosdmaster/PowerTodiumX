@@ -1,13 +1,19 @@
 package dev.powertodiumx.network.nethernet;
 
 import dev.powertodiumx.bedrockcodec.BedrockPacketCodec;
+import dev.powertodiumx.bedrockcodec.BedrockPacketFrame;
+import dev.powertodiumx.network.ConnectionState;
+import dev.powertodiumx.network.Session;
 import dev.powertodiumx.network.SessionManager;
 import io.netty.bootstrap.Bootstrap;
+import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.nio.NioEventLoopGroup;
+import io.netty.util.ReferenceCountUtil;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChannelFactory;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetConstants;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetPacket;
@@ -17,6 +23,7 @@ import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetHTTPClientSig
 import org.cloudburstmc.netty.util.nethernet.OperatorIdentity;
 import org.cloudburstmc.netty.util.nethernet.TokenTrust;
 import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
+import org.cloudburstmc.protocol.bedrock.packet.PlayStatusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestNetworkSettingsPacket;
 import org.junit.jupiter.api.Test;
 
@@ -91,6 +98,7 @@ class NetherNetTransportTest {
                 false);
         BedrockPacketCodec codec = new BedrockPacketCodec(Bedrock_v2259.CODEC);
         CountDownLatch received = new CountDownLatch(1);
+        CountDownLatch clientReceived = new CountDownLatch(1);
         SessionManager sessions = new SessionManager();
         EventLoopGroup clientGroup = new NioEventLoopGroup(1);
         Channel client = null;
@@ -109,7 +117,28 @@ class NetherNetTransportTest {
                     .option(NetherChannelOption.NETHER_CLIENT_MAX_HANDSHAKE_ATTEMPTS, 1)
                     .option(NetherChannelOption.NETHER_CLIENT_IDENTITY, clientIdentity)
                     .option(NetherChannelOption.NETHER_CLIENT_SERVER_TRUST, TokenTrust.pinnedTo(serverIdentity.publicKey()))
-                    .handler(new ChannelInboundHandlerAdapter());
+                    .handler(new ChannelInboundHandlerAdapter() {
+                        @Override
+                        public void channelRead(ChannelHandlerContext ctx, Object message) {
+                            if (!(message instanceof NetherNetPacket) && !(message instanceof ByteBuf)) {
+                                ctx.fireChannelRead(message);
+                                return;
+                            }
+                            try {
+                                ByteBuf content = message instanceof NetherNetPacket netherNetPacket
+                                        ? netherNetPacket.content() : (ByteBuf) message;
+                                byte[] data = new byte[content.readableBytes()];
+                                content.getBytes(content.readerIndex(), data);
+                                try (BedrockPacketFrame frame = codec.decode(data)) {
+                                    if (frame.packet() instanceof PlayStatusPacket) {
+                                        clientReceived.countDown();
+                                    }
+                                }
+                            } finally {
+                                ReferenceCountUtil.release(message);
+                            }
+                        }
+                    });
             client = bootstrap.connect(transport.getLocalAddress()).sync().channel();
             assertTrue(client.isActive(), "WebRTC data channel did not open");
 
@@ -118,6 +147,11 @@ class NetherNetTransportTest {
             client.writeAndFlush(new NetherNetPacket(Unpooled.wrappedBuffer(codec.encode(packet)), true)).sync();
             assertTrue(received.await(20, TimeUnit.SECONDS), "Bedrock packet was not routed");
             assertEquals(1, sessions.size());
+            Session serverSession = sessions.findByState(ConnectionState.CONNECTED).get(0);
+            PlayStatusPacket status = new PlayStatusPacket();
+            status.setStatus(PlayStatusPacket.Status.PLAYER_SPAWN);
+            transport.send(serverSession, status);
+            assertTrue(clientReceived.await(20, TimeUnit.SECONDS), "Server packet was not delivered");
         } finally {
             if (client != null) {
                 client.close().awaitUninterruptibly();

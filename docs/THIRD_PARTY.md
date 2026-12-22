@@ -28,7 +28,7 @@
 
 - artifact: `com.google.code.gson:gson:2.13.2`.
 - license: Apache License 2.0.
-- uso: manifests Java/PHP e mensagens JSON da ponte PHP.
+- uso: manifests Java/PHP, Resource/Behavior Packs e mensagens JSON das pontes.
 - projeto: https://github.com/google/gson
 
 ## Node.js

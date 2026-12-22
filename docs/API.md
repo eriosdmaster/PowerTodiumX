@@ -62,6 +62,12 @@ Além da descoberta de manifests, `BehaviorPack.discoverScripts()` lista arquivo
 
 `BehaviorPack.discover()` e `ResourcePack.discover()` encontram diretórios com `manifest.json` e expõem o conteúdo bruto do manifest. O `JavaScriptPackManager` faz o parsing dos modules de script e carrega os entries.
 
+## Resource Pack distribution
+
+`ResourcePackManager` valida `header.uuid`, versão tripla e module `resources`, ordena dependências internas e gera archives ZIP determinísticos com SHA-256. O fluxo por jogador implementa `ResourcePacksInfoPacket`, `ResourcePackDataInfoPacket`, `ResourcePackChunkDataPacket`, `ResourcePackStackPacket` e respostas `SEND_PACKS`, `HAVE_ALL_PACKS` e `COMPLETED`.
+
+`ResourcePackSender` conecta o manager a um transporte. O sender é síncrono: chunks são liberados após `send`; implementações assíncronas devem reter ou copiar o buffer. No NetherNet, `NetherNetTransport.send(session, packet)` codifica e envia packets confiáveis no data channel; o teste abre uma conexão real em loopback nos dois sentidos.
+
 ## PacketBuffer
 
 `PacketWriter` e `PacketReader` codificam tipos primitivos big-endian: byte, short, int, long, float, double, boolean e bytes. Não representa o layout completo dos packets Bedrock.
@@ -296,7 +302,7 @@ A API oficial completa, ES modules, entities, items, forms, scoreboards e custom
 ## Limitações explícitas
 
 - Login, autenticação e fluxo completo de sessão do cliente Bedrock.
-- Distribuição de resource packs e inicialização completa de mundo.
+- Integração automática de resource packs no login e inicialização completa de mundo.
 - Snappy, criptografia completa da sessão e configuração TLS de produção do signaling.
 - Interoperabilidade com o cliente oficial e testes de carga de rede.
 - APIs PHP e JavaScript ainda não implementadas para forms/scoreboards/packs; JavaScript está limitado ao subconjunto CommonJS documentado acima.
