@@ -46,6 +46,19 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Scoreboards
+
+`Scoreboard` registra objetivos e gerencia scores por holder. `getScores()` ordena conforme `ScoreboardSortOrder`, com desempate pelo nome do holder.
+
+```java
+Scoreboard scoreboard = new Scoreboard();
+scoreboard.registerObjective(new ScoreboardObjective("kills", "Kills", ScoreboardCriteria.PLAYER_KILL, ScoreboardSortOrder.DESCENDING));
+scoreboard.setScore("Alice", "kills", 1);
+List<ScoreEntry> leaders = scoreboard.getScores("kills");
+```
+
+Os critérios disponíveis estão em `ScoreboardCriteria`. Mapeamentos de pacotes Bedrock ainda estão pendentes.
+
 ## Formulários
 
 `FormManager` controla o ciclo de envio e submissão. `FormSender` abstrai a entrega ao cliente; a serialização dos pacotes Bedrock ainda não está implementada.
