@@ -46,6 +46,19 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Formulários
+
+`FormManager` controla o ciclo de envio e submissão. `FormSender` abstrai a entrega ao cliente; a serialização dos pacotes Bedrock ainda não está implementada.
+
+```java
+FormManager forms = new FormManager((sender, form, response) -> System.out.println(response));
+SimpleForm form = new SimpleForm("Title", "Content", List.of("First", "Second"));
+String formId = forms.send(sender, form);
+forms.submit(formId, form.respond(0));
+```
+
+`CustomForm` aceita `TextInput`, `Dropdown`, `Slider` e `Toggle`, com validação de tipo, índice, faixa e passo.
+
 ## Configuração
 
 `ConfigurationLoader` carrega `server.properties` e retorna defaults para valores ausentes. `ServerSettings` valida endereço, porta e número máximo de jogadores.

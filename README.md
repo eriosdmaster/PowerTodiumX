@@ -14,6 +14,7 @@ Esta etapa estabelece a base executável do projeto:
 - Console interativo com comandos `help`, `version` e `stop`.
 - Gerenciador de sessões de rede com transições de estado e encerramento no lifecycle.
 - Configuração tipada do servidor com defaults, carga de `server.properties` e validação.
+- Formulários SimpleForm, ModalForm e CustomForm com respostas tipadas, validação e callbacks.
 - Testes unitários dos subsistemas implementados.
 
 O transporte de rede e o protocolo Bedrock ainda não estão implementados; o gerenciamento de sessões já está disponível. Mundos, entidades, inventários, plugins e runtimes PHP/JavaScript também estão pendentes.
