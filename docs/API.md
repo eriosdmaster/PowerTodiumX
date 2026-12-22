@@ -46,6 +46,18 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## WorldStorage
+
+`FileWorldStorage` salva e carrega worlds em arquivo binário, preservando settings, tempo, clima, spawn, border, chunks carregados e blocos. Nomes de worlds não podem conter separadores de caminho.
+
+## Pack Discovery
+
+Além da descoberta de manifests, `BehaviorPack.discoverScripts()` lista arquivos `.js` e `ResourcePack.discoverTextures()` lista arquivos `.png`.
+
+## PacketRouter e plugins
+
+`PacketRouter` roteia packets por ID para handlers. `PluginManager` registra plugins e controla enable/disable.
+
 ## Packs
 
 `BehaviorPack.discover()` e `ResourcePack.discover()` encontram diretórios com `manifest.json` e expõem o conteúdo bruto do manifest. O parsing completo do JSON e o script runtime ainda estão pendentes.
