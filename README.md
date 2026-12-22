@@ -26,7 +26,7 @@ Esta etapa estabelece a base executável do projeto:
 - Block break/place, item enchantments e entity AI básico.
 - Behavior/Resource Pack discovery, PacketBuffer, PatrolAI e item repair.
 - World persistence, pack script/texture discovery, PacketRouter e plugin lifecycle.
-- Protocolo Bedrock 2259 com frame v3, codecs de pacotes e batches raw-ZLIB. O registro cobre os 244 IDs oficiais verificados; os serializers são fornecidos pela biblioteca Apache-2.0 Cloudburst Protocol.
+- Protocolo Bedrock 2259 com frame v3, codecs de pacotes e batches raw-ZLIB/Snappy. O registro cobre os 244 IDs oficiais verificados; os serializers são fornecidos pela biblioteca Apache-2.0 Cloudburst Protocol.
 - NetherNet com signaling HTTP, sessions, roteamento de pacotes e data channels WebRTC. Os testes abrem uma conexão real somente em `127.0.0.1`.
 - Plugin loader Java com manifests, dependências topológicas, classloaders изолados, unload e rollback de falhas.
 - PHP CLI real com processo persistente, ponte JSON bidirecional e namespace `todium`: plugins, comandos, eventos, scheduler, storage, players e worlds.
@@ -34,7 +34,7 @@ Esta etapa estabelece a base executável do projeto:
 - Resource Packs com manifests validados, dependências, archives ZIP, SHA-256, chunks e fluxo de respostas do cliente.
 - Testes unitários, de serialização, de plugins e de integração de rede/runtime.
 
-Ainda não estão concluídos: login/autenticação e fluxo completo de sessão do cliente, a API JavaScript completa, Snappy, configuração TLS do signaling e um teste de interoperabilidade com o cliente oficial. A cobertura do registro de pacotes não deve ser interpretada como certificação de compatibilidade completa do servidor.
+Ainda não estão concluídos: login/autenticação e fluxo completo de sessão do cliente, a API JavaScript completa, configuração TLS do signaling e um teste de interoperabilidade com o cliente oficial. A cobertura do registro de pacotes não deve ser interpretada como certificação de compatibilidade completa do servidor.
 
 ## Requisitos
 

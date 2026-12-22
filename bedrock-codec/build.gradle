@@ -1,4 +1,5 @@
 dependencies {
     api 'org.cloudburstmc.protocol:bedrock-codec:3.0.0.Beta15-20261214.154523-9'
     implementation project(':utilities')
+    implementation 'org.xerial.snappy:snappy-java:1.1.10.7'
 }

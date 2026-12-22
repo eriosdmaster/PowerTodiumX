@@ -65,7 +65,8 @@ Cada subsistema implementado possui testes. A suíte inclui cobertura dos 244 ID
 ## Terceiros e licenças
 
 - Cloudburst Protocol e Cloudburst NetherNet: Apache License 2.0; fornecem os serializers e o transporte WebRTC.
-- Gson: Apache License 2.0; usado para manifests e protocolo JSON do PHP.
+- Gson: Apache License 2.0; usado para manifests e protocolo JSON das pontes.
+- snappy-java: Apache License 2.0; usado para compressão Snappy raw dos batches Bedrock.
 - Node.js: executado como processo externo, não redistribuído no repositório; usado pelos testes e Behavior Packs.
 - PHP CLI: executado como processo externo, não redistribuído no repositório.
 - Os schemas JSON da Mojang foram usados somente para verificação de IDs durante o desenvolvimento e não são redistribuídos neste repositório.

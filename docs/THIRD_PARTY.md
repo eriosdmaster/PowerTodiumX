@@ -31,6 +31,13 @@
 - uso: manifests Java/PHP, Resource/Behavior Packs e mensagens JSON das pontes.
 - projeto: https://github.com/google/gson
 
+## snappy-java
+
+- artifact: `org.xerial.snappy:snappy-java:1.1.10.7`.
+- license: Apache License 2.0.
+- uso: compressão e descompressão Snappy raw dos batches Bedrock.
+- projeto: https://github.com/xerial/snappy-java
+
 ## Node.js
 
 O runtime JavaScript executa um Node.js externo como processo. O binário não é versionado nem redistribuído neste repositório. Os testes locais podem usar `NODE_BINARY`; o CI instala Node.js 22 antes do build.
