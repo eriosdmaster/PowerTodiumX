@@ -46,6 +46,19 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Items
+
+`Item` define limites de stack e durabilidade. `ItemStack` valida quantidade e dano, e `ItemRegistry` gerencia os itens por ID.
+
+```java
+ItemRegistry registry = new ItemRegistry();
+Item pickaxe = new Item("minecraft:pickaxe", 1, 100, Map.of());
+registry.register(pickaxe);
+ItemStack stack = new ItemStack(pickaxe).withDamage(25);
+```
+
+Encantamentos ainda estão pendentes.
+
 ## Blocks
 
 `Block` é imutável e permite criar novas versões com estados e propriedades. `BlockRegistry` registra, consulta e remove blocos por ID.

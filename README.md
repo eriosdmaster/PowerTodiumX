@@ -18,6 +18,7 @@ Esta etapa estabelece a base executável do projeto:
 - Scoreboards com objetivos, critérios, scores e ordenação.
 - Storage key-value em memória e em arquivo com persistência atômica.
 - Registro de blocos com estados e propriedades imutáveis.
+- Registro de itens com stacks, componentes e durabilidade.
 - Testes unitários dos subsistemas implementados.
 
 O transporte de rede e o protocolo Bedrock ainda não estão implementados; o gerenciamento de sessões já está disponível. Mundos, entidades, inventários, plugins e runtimes PHP/JavaScript também estão pendentes.
