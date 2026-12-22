@@ -22,6 +22,8 @@ Esta etapa estabelece a base executável do projeto:
 - Inventários com slots, adição, merge e remoção de items.
 - Entidades com ciclo de vida, saúde, movimento, metadata, atributos e snapshots.
 - Worlds com chunks, dimensões, tempo, clima, spawn e geração planar.
+- Player session com GameMode e PlayerRegistry.
+- Block break/place, item enchantments e entity AI básico.
 - Testes unitários dos subsistemas implementados.
 
 O transporte de rede e o protocolo Bedrock ainda não estão implementados; o gerenciamento de sessões já está disponível. Mundos, entidades, inventários, plugins e runtimes PHP/JavaScript também estão pendentes.

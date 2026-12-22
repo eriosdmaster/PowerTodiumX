@@ -46,6 +46,28 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Players
+
+`Player` mantém identidade, nome, GameMode, posição e inventário. `PlayerRegistry` gerencia players por UUID.
+
+```java
+PlayerRegistry registry = new PlayerRegistry();
+Player player = new Player(UUID.randomUUID(), "Alex", GameMode.SURVIVAL, Vector3.ZERO, new Inventory(36));
+registry.register(player);
+```
+
+## Enchantments
+
+`ItemStack` aceita encantamentos por ID e nível. `EnchantmentRegistry` gerencia os tipos de encantamento.
+
+```java
+ItemStack stack = new ItemStack(item).withEnchantment("sharpness", 2);
+```
+
+## Entity AI
+
+`EntityAI` representa comportamento por tick. `MoveTowardsTargetAI` move a entidade na direção do alvo sem overshoot.
+
 ## Worlds
 
 `World` gerencia chunks, blocos, tempo, clima, spawn e border. `WorldManager` controla múltiplos worlds e teletransporte entre eles. `FlatChunkGenerator` gera camadas planas.
@@ -108,7 +130,7 @@ Block block = new Block("custom:block").withState("facing", "north");
 registry.register(block);
 ```
 
-Interações, quebra e colocação de blocos ainda estão pendentes.
+`World.breakBlock()` remove e retorna o bloco anterior; `World.placeBlock()` coloca apenas em posição vazia.
 
 ## Storage
 

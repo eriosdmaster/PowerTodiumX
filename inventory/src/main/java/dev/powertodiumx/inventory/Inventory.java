@@ -62,7 +62,8 @@ public final class Inventory {
                 break;
             }
             ItemStack current = slots.get(slot);
-            if (current != null && current.item().equals(stack.item()) && current.damage() == stack.damage()) {
+            if (current != null && current.item().equals(stack.item()) && current.damage() == stack.damage()
+                    && current.enchantments().equals(stack.enchantments())) {
                 int available = current.item().maxStackSize() - current.count();
                 if (available > 0) {
                     int moved = Math.min(remaining, available);

@@ -1,0 +1,5 @@
+dependencies {
+    api project(':entity')
+    api project(':inventory')
+    implementation project(':utilities')
+}

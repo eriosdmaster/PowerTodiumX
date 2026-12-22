@@ -45,6 +45,19 @@ class WorldTest {
     }
 
     @Test
+    void breaksAndPlacesBlocks() {
+        World world = world("world");
+        world.loadChunk(new ChunkPos(0, 0), (chunkPos, settings) -> new Chunk(chunkPos));
+        BlockPos pos = new BlockPos(0, 0, 0);
+        Block block = new Block("custom:block");
+
+        world.placeBlock(pos, block);
+        assertThrows(IllegalStateException.class, () -> world.placeBlock(pos, block));
+        assertEquals(Optional.of(block), world.breakBlock(pos));
+        assertTrue(world.getBlock(pos).isEmpty());
+    }
+
+    @Test
     void rejectsBlockInUnloadedChunk() {
         World world = world("world");
 
