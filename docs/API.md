@@ -293,11 +293,11 @@ O manifest PHP tem `name`, `version`, `api` e `main`; `depends` e `class` são o
 
 ## JavaScript e Behavior Packs
 
-`JavaScriptRuntime` executa Node.js real com timeout e ponte JSON síncrona bidirecional. `JavaScriptPackManager` descobre Behavior Packs, lê o module `script`, valida o entry e ordena dependências internas conhecidas; dependências externas são mantidas como metadados.
+`JavaScriptRuntime` executa QuickJS real compilado para WebAssembly, com limites de tempo e memória e ponte síncrona bidirecional Java ↔ JavaScript. Não requer runtime JavaScript externo. `JavaScriptPackManager` descobre Behavior Packs, lê o module `script`, valida o entry e ordena dependências internas conhecidas; dependências externas são mantidas como metadados.
 
 O bridge CommonJS `@minecraft/server` implementa `world.getPlayers()`, `world.getAllPlayers()`, `world.getDimension()`, `dimension.getBlock()`, `dimension.setBlock()`, `dimension.getTime()`, `dimension.setTime()`, `world.afterEvents`, `system.afterEvents` e `system.run()`. Scripts usam `require('@minecraft/server')`.
 
-A API oficial completa, ES modules, entities, items, forms, scoreboards e custom components ainda não são implementações completas. O runtime não deve ser descrito como compatibilidade total com `@minecraft/server`.
+O loader CommonJS suportado implementa `require('@minecraft/server')` e encapsula cada entry com `module` e `exports`; outros módulos e ES modules não são carregados. A API oficial completa, entities, items, forms, scoreboards e custom components ainda não são implementações completas. O runtime não deve ser descrito como compatibilidade total com `@minecraft/server`.
 
 ## Limitações explícitas
 

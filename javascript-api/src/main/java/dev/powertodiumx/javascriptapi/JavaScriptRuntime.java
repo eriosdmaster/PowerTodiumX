@@ -6,45 +6,40 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
 import dev.powertodiumx.utilities.Preconditions;
+import io.github.stefanrichterhuber.quickjswasmjava.QuickJSContext;
+import io.github.stefanrichterhuber.quickjswasmjava.QuickJSRuntime;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 
 public final class JavaScriptRuntime implements AutoCloseable {
     private static final Gson GSON = new GsonBuilder().serializeNulls().create();
     private static final java.lang.reflect.Type MAP_TYPE = new TypeToken<Map<String, Object>>() { }.getType();
+    private static final long MEMORY_LIMIT = 64L * 1024 * 1024;
 
-    private final Path executable;
     private final Duration timeout;
     private volatile JavaScriptBridge bridge;
-    private NodeProcess process;
+    private QuickJSRuntime quickRuntime;
+    private QuickJSContext context;
 
     public JavaScriptRuntime() {
-        this(defaultExecutable());
-    }
-
-    public JavaScriptRuntime(Path executable) {
-        this(executable, Duration.ofSeconds(15), (method, arguments) -> {
+        this(Duration.ofSeconds(15), (method, arguments) -> {
             throw new UnsupportedOperationException("No JavaScript bridge configured for " + method);
         });
     }
 
-    public JavaScriptRuntime(Path executable, Duration timeout, JavaScriptBridge bridge) {
-        this.executable = Preconditions.requireNonNull(executable, "executable");
+    public JavaScriptRuntime(JavaScriptBridge bridge) {
+        this(Duration.ofSeconds(15), bridge);
+    }
+
+    public JavaScriptRuntime(Duration timeout, JavaScriptBridge bridge) {
         this.timeout = Preconditions.requireNonNull(timeout, "timeout");
         this.bridge = Preconditions.requireNonNull(bridge, "bridge");
         if (timeout.isZero() || timeout.isNegative()) {
@@ -52,243 +47,180 @@ public final class JavaScriptRuntime implements AutoCloseable {
         }
     }
 
-    public static Path defaultExecutable() {
-        String configured = System.getProperty("powertodiumx.node.binary");
-        if (configured == null || configured.isBlank()) {
-            configured = System.getenv().getOrDefault("NODE_BINARY", "node");
-        }
-        return Path.of(configured);
-    }
-
-    public void setBridge(JavaScriptBridge bridge) {
-        if (process != null) {
-            throw new IllegalStateException("Cannot replace the JavaScript bridge while Node is running");
+    public synchronized void setBridge(JavaScriptBridge bridge) {
+        if (context != null) {
+            throw new IllegalStateException("Cannot replace the JavaScript bridge while QuickJS is running");
         }
         this.bridge = Preconditions.requireNonNull(bridge, "bridge");
     }
 
-    public JavaScriptResult execute(String code) {
+    public synchronized JavaScriptResult execute(String code) {
         Preconditions.requireNotBlank(code, "code");
-        return execute(List.of("-e", code));
+        try {
+            QuickJSContext current = ensureContext();
+            current.eval("__powertodiumResetOutput();");
+            Object result = current.eval(code);
+            current.drainPendingJobs();
+            String stdout = output(current, "__powertodiumOutput");
+            String stderr = output(current, "__powertodiumErrors");
+            current.eval("__powertodiumResetOutput();");
+            if (!stdout.isEmpty()) {
+                return new JavaScriptResult(0, stdout, stderr);
+            }
+            return new JavaScriptResult(0, result == null ? "" : String.valueOf(result), stderr);
+        } catch (Exception exception) {
+            return failure(exception);
+        }
     }
 
     public synchronized JsonObject request(String action, Map<String, Object> parameters) {
         Preconditions.requireNotBlank(action, "action");
         Preconditions.requireNonNull(parameters, "parameters");
-        if (process == null) {
-            try {
-                process = new NodeProcess(executable, timeout, bridge);
-                process.start();
-            } catch (IOException exception) {
-                throw new JavaScriptExecutionException("Cannot start Node.js runtime: " + executable, exception);
-            }
+        try {
+            QuickJSContext current = ensureContext();
+            current.eval("__powertodiumResetOutput();");
+            return switch (action) {
+                case "ping" -> object("{\"runtime\":\"quickjs\",\"namespace\":\"@minecraft/server\"}");
+                case "loadScript" -> loadScript(current, parameters);
+                case "unloadScript" -> {
+                    current.eval("__powertodiumUnloadScript(" + GSON.toJson(parameters.get("name")) + ");");
+                    current.drainPendingJobs();
+                    yield object(GSON.toJson(Map.of("name", parameters.get("name"))));
+                }
+                case "event.dispatch" -> {
+                    String event = GSON.toJson(parameters.get("event"));
+                    String data = GSON.toJson(parameters.get("data"));
+                    String result = (String) current.eval("__powertodiumDispatchEvent(" + event + ", " + data + ");");
+                    current.drainPendingJobs();
+                    yield object(result);
+                }
+                case "task.run" -> {
+                    current.eval("__powertodiumRunCallback(" + GSON.toJson(parameters.get("callback")) + ", '[]');");
+                    current.drainPendingJobs();
+                    yield object("{\"executed\":true}");
+                }
+                case "shutdown" -> {
+                    current.eval("__powertodiumShutdown();");
+                    yield object("{\"stopped\":true}");
+                }
+                default -> throw new JavaScriptExecutionException("Unknown JavaScript action: " + action);
+            };
+        } catch (JavaScriptExecutionException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new JavaScriptExecutionException("QuickJS request failed: " + action, exception);
         }
-        return process.request(action, parameters);
     }
 
     public synchronized boolean isRunning() {
-        return process != null && process.isRunning();
+        return context != null;
     }
 
     @Override
     public synchronized void close() {
-        if (process != null) {
-            process.close();
-            process = null;
-        }
-    }
-
-    private JavaScriptResult execute(List<String> arguments) {
+        QuickJSContext current = context;
+        QuickJSRuntime runtime = quickRuntime;
+        context = null;
+        quickRuntime = null;
         try {
-            List<String> command = new ArrayList<>();
-            command.add(executable.toString());
-            command.addAll(arguments);
-            Path stdout = Files.createTempFile("powertodiumx-node-stdout-", ".txt");
-            Path stderr = Files.createTempFile("powertodiumx-node-stderr-", ".txt");
-            try {
-                Process child = new ProcessBuilder(command).redirectOutput(stdout.toFile()).redirectError(stderr.toFile()).start();
-                if (!child.waitFor(Math.max(1, timeout.toMillis()), TimeUnit.MILLISECONDS)) {
-                    child.destroy();
-                    if (!child.waitFor(250, TimeUnit.MILLISECONDS)) {
-                        child.destroyForcibly();
-                    }
-                    throw new JavaScriptExecutionException("Node.js execution timed out after " + timeout);
+            if (current != null) {
+                current.close();
+            }
+        } catch (Exception exception) {
+            if (runtime != null) {
+                try {
+                    runtime.close();
+                } catch (Exception runtimeFailure) {
+                    exception.addSuppressed(runtimeFailure);
                 }
-                return new JavaScriptResult(child.exitValue(), Files.readString(stdout), Files.readString(stderr));
-            } finally {
-                Files.deleteIfExists(stdout);
-                Files.deleteIfExists(stderr);
             }
-        } catch (IOException | InterruptedException exception) {
-            if (exception instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
+            throw new JavaScriptExecutionException("Could not close QuickJS context", exception);
+        }
+        try {
+            if (runtime != null) {
+                runtime.close();
             }
-            throw new JavaScriptExecutionException("Node.js execution failed", exception);
+        } catch (Exception exception) {
+            throw new JavaScriptExecutionException("Could not close QuickJS runtime", exception);
         }
     }
 
-    private static final class NodeProcess implements AutoCloseable {
-        private final Path executable;
-        private final Duration timeout;
-        private final JavaScriptBridge bridge;
-        private final BlockingQueue<String> responses = new LinkedBlockingQueue<>();
-        private final Object writeLock = new Object();
-        private Path directory;
-        private Process process;
-        private BufferedWriter input;
-        private Path errors;
-        private long nextId;
-        private volatile boolean closed;
-
-        private NodeProcess(Path executable, Duration timeout, JavaScriptBridge bridge) {
-            this.executable = executable;
-            this.timeout = timeout;
-            this.bridge = bridge;
+    private QuickJSContext ensureContext() throws IOException {
+        if (context != null) {
+            return context;
         }
-
-        private void start() throws IOException {
-            directory = Files.createTempDirectory("powertodiumx-node-runtime-");
-            Path script = directory.resolve("bridge.js");
-            try (InputStream resource = JavaScriptRuntime.class.getResourceAsStream("/todium/node-bridge.js")) {
-                if (resource == null) {
-                    throw new IOException("Missing Node.js bridge resource");
-                }
-                Files.copy(resource, script);
-            }
-            errors = directory.resolve("stderr.log");
-            process = new ProcessBuilder(executable.toString(), script.toString()).redirectError(errors.toFile()).start();
-            input = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
-            BufferedReader output = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
-            Thread reader = new Thread(() -> {
+        try {
+            quickRuntime = new QuickJSRuntime()
+                    .withScriptRuntimeLimit(Math.max(1, timeout.toMillis()), TimeUnit.MILLISECONDS)
+                    .withScriptMemoryLimit(MEMORY_LIMIT);
+            context = quickRuntime.createContext();
+            context.setGlobal("__powertodiumJava", (BiFunction<String, String, String>) (method, json) -> {
                 try {
-                    String line;
-                    while ((line = output.readLine()) != null) {
-                        responses.offer(line);
+                    Map<String, Object> arguments = GSON.fromJson(json, MAP_TYPE);
+                    if (arguments == null) {
+                        arguments = Map.of();
                     }
-                } catch (IOException exception) {
-                    if (!closed) {
-                        responses.offer("{\"ok\":false,\"error\":\"Node output stream failed\"}");
-                    }
+                    return GSON.toJson(bridge.call(method, arguments));
+                } catch (Exception exception) {
+                    throw new JavaScriptExecutionException("JavaScript Java bridge failed: " + method, exception);
                 }
-            }, "powertodiumx-node-reader");
-            reader.setDaemon(true);
-            reader.start();
-        }
-
-        private JsonObject request(String action, Map<String, Object> parameters) {
-            ensureRunning();
-            long id = ++nextId;
-            JsonObject request = new JsonObject();
-            request.addProperty("id", id);
-            request.addProperty("action", action);
-            request.add("params", GSON.toJsonTree(parameters).getAsJsonObject());
+            });
+            context.eval(bootstrap());
+            return context;
+        } catch (IOException | RuntimeException exception) {
             try {
-                write(request);
-                while (true) {
-                    String line = responses.poll(Math.max(1, timeout.toMillis()), TimeUnit.MILLISECONDS);
-                    if (line == null) {
-                        throw new JavaScriptExecutionException("Node.js request timed out: " + action + "; " + Files.readString(errors));
-                    }
-                    JsonObject response = JsonParser.parseString(line).getAsJsonObject();
-                    if (response.has("javaCall")) {
-                        handleJavaCall(response.getAsJsonObject("javaCall"));
-                        continue;
-                    }
-                    if (response.has("id") && response.get("id").getAsLong() != id) {
-                        throw new JavaScriptExecutionException("Node.js response id mismatch: " + line);
-                    }
-                    if (!response.has("ok") || !response.get("ok").getAsBoolean()) {
-                        throw new JavaScriptExecutionException("Node.js request failed: " + action + ": "
-                                + (response.has("error") ? response.get("error").getAsString() : "unknown error"));
-                    }
-                    if (!response.has("result") || !response.get("result").isJsonObject()) {
-                        throw new JavaScriptExecutionException("Node.js response has no object result");
-                    }
-                    return response.getAsJsonObject("result");
-                }
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
-                throw new JavaScriptExecutionException("Interrupted while waiting for Node.js", exception);
-            } catch (IOException exception) {
-                throw new JavaScriptExecutionException("Node.js process communication failed", exception);
-            } catch (RuntimeException exception) {
-                if (exception instanceof JavaScriptExecutionException javascriptException) {
-                    throw javascriptException;
-                }
-                throw new JavaScriptExecutionException("Invalid response from Node.js: " + action, exception);
+                close();
+            } catch (RuntimeException closeFailure) {
+                exception.addSuppressed(closeFailure);
             }
+            throw exception;
         }
+    }
 
-        private void handleJavaCall(JsonObject call) {
-            JsonObject response = new JsonObject();
-            response.addProperty("id", call.get("id").getAsLong());
+    private JsonObject loadScript(QuickJSContext current, Map<String, Object> parameters) throws IOException {
+        String name = (String) parameters.get("name");
+        Path path = Path.of((String) parameters.get("path")).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(path)) {
+            throw new IOException("JavaScript entry not found: " + path);
+        }
+        String source = Files.readString(path);
+        current.eval("__powertodiumLoadScript(" + GSON.toJson(name) + ", " + GSON.toJson(source) + ", "
+                + GSON.toJson(path.toString()) + ");");
+        current.drainPendingJobs();
+        return object(GSON.toJson(Map.of("name", name)));
+    }
+
+    private JavaScriptResult failure(Exception exception) {
+        String errors = "";
+        if (context != null) {
             try {
-                Map<String, Object> arguments = GSON.fromJson(call.getAsJsonObject("params"), MAP_TYPE);
-                response.addProperty("ok", true);
-                response.add("result", GSON.toJsonTree(bridge.call(call.get("method").getAsString(), arguments)));
-            } catch (Exception exception) {
-                response.addProperty("ok", false);
-                response.addProperty("error", exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage());
-            }
-            try {
-                write(response);
-            } catch (IOException exception) {
-                throw new JavaScriptExecutionException("Cannot return JavaScript bridge result", exception);
+                errors = output(context, "__powertodiumErrors");
+                context.eval("__powertodiumResetOutput();");
+            } catch (Exception ignored) {
             }
         }
-
-        private void write(JsonObject message) throws IOException {
-            synchronized (writeLock) {
-                ensureRunning();
-                input.write(message.toString());
-                input.newLine();
-                input.flush();
-            }
+        String message = exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
+        if (!errors.isEmpty()) {
+            message = errors + (message.isEmpty() ? "" : "\n" + message);
         }
+        return new JavaScriptResult(1, "", message);
+    }
 
-        private boolean isRunning() {
-            return !closed && process != null && process.isAlive();
-        }
+    private static String output(QuickJSContext context, String name) {
+        Object value = context.eval(name + ".join('\\n')");
+        return value == null ? "" : String.valueOf(value);
+    }
 
-        private void ensureRunning() {
-            if (closed || process == null || !process.isAlive()) {
-                throw new JavaScriptExecutionException("Node.js process is not running");
-            }
-        }
+    private static JsonObject object(String json) {
+        return JsonParser.parseString(json).getAsJsonObject();
+    }
 
-        @Override
-        public void close() {
-            closed = true;
-            if (input != null) {
-                try {
-                    input.close();
-                } catch (IOException ignored) {
-                }
+    private static String bootstrap() throws IOException {
+        try (InputStream resource = JavaScriptRuntime.class.getResourceAsStream("/todium/quickjs-bootstrap.js")) {
+            if (resource == null) {
+                throw new IOException("Missing QuickJS bootstrap resource");
             }
-            if (process != null) {
-                try {
-                    if (!process.waitFor(1, TimeUnit.SECONDS)) {
-                        process.destroy();
-                        if (!process.waitFor(250, TimeUnit.MILLISECONDS)) {
-                            process.destroyForcibly();
-                        }
-                    }
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                    process.destroyForcibly();
-                }
-            }
-            if (directory != null) {
-                try (var paths = Files.walk(directory)) {
-                    paths.sorted((left, right) -> right.compareTo(left)).forEach(path -> {
-                        try {
-                            Files.deleteIfExists(path);
-                        } catch (IOException ignored) {
-                        }
-                    });
-                } catch (IOException ignored) {
-                }
-            }
+            return new String(resource.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 }

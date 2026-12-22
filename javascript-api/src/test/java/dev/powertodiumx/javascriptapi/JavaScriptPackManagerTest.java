@@ -56,8 +56,8 @@ class JavaScriptPackManagerTest {
         worlds.createWorld(world);
         world.loadChunk(new ChunkPos(0, 0), (pos, settings) -> new Chunk(pos));
         try (ServerScheduler scheduler = new ServerScheduler("javascript-test");
-             JavaScriptPackManager manager = new JavaScriptPackManager(temp.resolve("packs"), JavaScriptRuntime.defaultExecutable(),
-                     new EventBus(), new PlayerRegistry(), worlds, scheduler)) {
+             JavaScriptPackManager manager = new JavaScriptPackManager(temp.resolve("packs"), new EventBus(),
+                     new PlayerRegistry(), worlds, scheduler)) {
             manager.loadAll();
             awaitTime(world, 1234);
             assertEquals("minecraft:stone", world.getBlock(new BlockPos(1, 64, 1)).orElseThrow().id());
@@ -87,8 +87,8 @@ class JavaScriptPackManagerTest {
         worlds.createWorld(world);
         world.loadChunk(new ChunkPos(0, 0), (pos, settings) -> new Chunk(pos));
         try (ServerScheduler scheduler = new ServerScheduler("javascript-dependencies");
-             JavaScriptPackManager manager = new JavaScriptPackManager(packs, JavaScriptRuntime.defaultExecutable(),
-                     new EventBus(), new PlayerRegistry(), worlds, scheduler)) {
+             JavaScriptPackManager manager = new JavaScriptPackManager(packs, new EventBus(),
+                     new PlayerRegistry(), worlds, scheduler)) {
             manager.loadAll();
             assertEquals(List.of("base", "dependent"), manager.getLoadedPacks());
             assertEquals("minecraft:dirt", world.getBlock(new BlockPos(3, 64, 3)).orElseThrow().id());

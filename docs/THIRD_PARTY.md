@@ -38,9 +38,12 @@
 - uso: compressão e descompressão Snappy raw dos batches Bedrock.
 - projeto: https://github.com/xerial/snappy-java
 
-## Node.js
+## QuickJS WASM Java
 
-O runtime JavaScript executa um Node.js externo como processo. O binário não é versionado nem redistribuído neste repositório. Os testes locais podem usar `NODE_BINARY`; o CI instala Node.js 22 antes do build.
+- artifact: `io.github.stefanrichterhuber:quickjs-wasm-java:1.4.0`.
+- license: MIT.
+- uso: executa QuickJS via WebAssembly e Chicory, com chamadas Java ↔ JavaScript e limites de execução; não requer runtime JavaScript externo nem uma biblioteca nativa do sistema.
+- projeto: https://github.com/StefanRichterHuber/quickjs-wasm-java
 
 ## PHP CLI
 
