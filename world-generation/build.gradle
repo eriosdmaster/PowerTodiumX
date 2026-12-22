@@ -1,0 +1,4 @@
+dependencies {
+    api project(':world')
+    implementation project(':utilities')
+}

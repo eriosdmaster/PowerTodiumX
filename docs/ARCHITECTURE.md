@@ -30,8 +30,8 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | `bedrock-protocol` | Pacotes e serialização do protocolo | Declarado |
 | `bedrock-codec` | Codecs binários de dados | Declarado |
 | `bedrock-data` | Dados e mapeamentos do protocolo | Declarado |
-| `world` | Mundos, chunks, persistência e dimensões | Declarado |
-| `world-generation` | Geradores de chunks | Declarado |
+| `world` | Mundos, chunks, persistência e dimensões | Mundos, chunks, dimensões, tempo, clima e spawn implementados; persistência pendente |
+| `world-generation` | Geradores de chunks | Gerador planar implementado; interface para geradores customizados |
 | `entity` | Entidades, metadata e comportamento | Registro, ciclo de vida, metadata, atributos, movimento e snapshots implementados; IA e persistência em arquivo pendentes |
 | `player` | Sessões e estado de jogadores | Declarado |
 | `inventory` | Inventários e pilhas | Slots, adição e remoção implementados; regras survival/creative pendentes |

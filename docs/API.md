@@ -46,6 +46,20 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Worlds
+
+`World` gerencia chunks, blocos, tempo, clima, spawn e border. `WorldManager` controla múltiplos worlds e teletransporte entre eles. `FlatChunkGenerator` gera camadas planas.
+
+```java
+WorldManager manager = new WorldManager();
+World world = new World("world", new WorldSettings(1, Dimension.OVERWORLD, true),
+        new BlockPos(0, 64, 0), new WorldBorder(-100, 100, -100, 100));
+manager.createWorld(world);
+world.loadChunk(new ChunkPos(0, 0), new FlatChunkGenerator());
+```
+
+Persistência de worlds em arquivo ainda está pendente.
+
 ## Entities
 
 `Entity` mantém identidade, tipo, posição, saúde, metadata e atributos. `EntitySnapshot` permite restauração de estado; `EntityRegistry` gerencia entidades por UUID.
