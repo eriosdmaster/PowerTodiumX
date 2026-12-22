@@ -60,7 +60,7 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 
 ## Testes
 
-Cada subsistema implementado possui testes. A suíte inclui cobertura dos 244 IDs oficiais, round-trips de pacotes, batches comprimidos, plugins Java compilados em JAR, PHP CLI real, QuickJS WebAssembly real, Resource Packs com chunks e uma conexão WebRTC NetherNet bidirecional em loopback. Testes de interoperabilidade com o cliente oficial ainda são pendentes.
+Cada subsistema implementado possui testes. A suíte inclui cobertura dos 244 IDs oficiais, round-trips de pacotes, batches comprimidos, plugins Java compilados em JAR, PHP CLI real, QuickJS WebAssembly real, Resource Packs com chunks e uma conexão WebRTC NetherNet bidirecional em loopback e uma requisição HTTPS com certificado temporário. Testes de interoperabilidade com o cliente oficial ainda são pendentes.
 
 ## Terceiros e licenças
 

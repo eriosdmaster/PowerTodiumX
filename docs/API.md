@@ -223,7 +223,7 @@ session.transitionTo(ConnectionState.CONNECTED);
 sessions.remove(session.getId());
 ```
 
-`NetherNetTransport` implementa signaling HTTP, data channels WebRTC, sessions e roteamento de packets Bedrock. Os testes usam somente loopback e identidades com chaves fixadas. O signaling TLS e a autenticação completa do cliente ainda precisam de configuração/validação de produção.
+`NetherNetTransport` implementa signaling HTTP/HTTPS, data channels WebRTC, sessions e roteamento de packets Bedrock. Os testes usam somente loopback e identidades com chaves fixadas. A autenticação completa do cliente ainda precisa de validação de produção.
 
 ## Ciclo de vida
 
@@ -244,7 +244,7 @@ O teste de cobertura lê os 244 IDs oficiais e verifica factory e serializer de 
 
 ## NetherNet
 
-`NetherNetSettings` configura bind address, `OperatorIdentity`, `TokenTrust`, `PongData`, HTTP e TLS. `NetherNetTransport` gera o signaling Cloudburst, abre o servidor Netty, cria sessions e entrega packets ao `BedrockPacketHandler`.
+`NetherNetSettings` configura bind address, `OperatorIdentity`, `TokenTrust`, `PongData`, HTTP e TLS. Use `create(address, identity, sslContext)`, `create(address, identity, certificateChain, privateKey)` ou `create(address, identity, pkcs12Path, password)` para configurar TLS; `withSslContext` também está disponível. Senhas não são armazenadas no settings. Se `requiresTls` estiver ativo sem contexto, `NetherNetTransport.start()` falha antes de abrir o listener, em vez de iniciar em plaintext. `NetherNetTransport` gera o signaling Cloudburst, abre o servidor Netty, cria sessions e entrega packets ao `BedrockPacketHandler`.
 
 Os testes abrem um data channel WebRTC real entre cliente e servidor em `127.0.0.1`, fixam as chaves públicas das identidades e roteiam um `RequestNetworkSettingsPacket`. Não foi executado um teste com o cliente oficial do Minecraft.
 
@@ -305,6 +305,6 @@ O loader CommonJS suportado implementa `require('@minecraft/server')` e encapsul
 
 - Login, autenticação e fluxo completo de sessão do cliente Bedrock.
 - Integração automática de resource packs no login e inicialização completa de mundo.
-- Criptografia completa da sessão e configuração TLS de produção do signaling.
+- Criptografia completa da sessão Bedrock e certificado TLS de produção emitido por CA.
 - Interoperabilidade com o cliente oficial e testes de carga de rede.
 - APIs PHP ainda não implementadas para forms/resource packs; a API JavaScript está limitada ao subconjunto CommonJS documentado acima e não expõe forms, scoreboards ou packs.

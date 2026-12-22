@@ -49,13 +49,17 @@ public final class NetherNetTransport implements AutoCloseable {
         if (serverChannel != null) {
             throw new IllegalStateException("NetherNet transport is already started");
         }
-        signaling = new NetherNetHTTPServerSignaling.Builder()
+        settings.validate();
+        NetherNetHTTPServerSignaling.Builder signalingBuilder = new NetherNetHTTPServerSignaling.Builder()
                 .setIdentity(settings.identity())
                 .setTokenTrust(settings.tokenTrust())
                 .setMotd(settings.motd())
                 .setServeHttp(settings.serveHttp())
-                .setRequiresTls(settings.requiresTls())
-                .build();
+                .setRequiresTls(settings.requiresTls());
+        if (settings.sslContext() != null) {
+            signalingBuilder.setSslContext(settings.sslContext());
+        }
+        signaling = signalingBuilder.build();
         eventLoopGroup = new NioEventLoopGroup(1);
         try {
             serverChannel = new ServerBootstrap()
