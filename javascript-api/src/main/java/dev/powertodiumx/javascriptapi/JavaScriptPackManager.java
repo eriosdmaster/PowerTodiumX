@@ -11,6 +11,31 @@ import dev.powertodiumx.events.EventPriority;
 import dev.powertodiumx.entity.Entity;
 import dev.powertodiumx.entity.EntityRegistry;
 import dev.powertodiumx.entity.Vector3;
+import dev.powertodiumx.forms.CustomForm;
+import dev.powertodiumx.forms.CustomFormResponse;
+import dev.powertodiumx.forms.Dropdown;
+import dev.powertodiumx.forms.DropdownValue;
+import dev.powertodiumx.forms.Form;
+import dev.powertodiumx.forms.FormElement;
+import dev.powertodiumx.forms.FormManager;
+import dev.powertodiumx.forms.FormResponse;
+import dev.powertodiumx.forms.FormSender;
+import dev.powertodiumx.forms.FormValue;
+import dev.powertodiumx.forms.ModalForm;
+import dev.powertodiumx.forms.ModalFormResponse;
+import dev.powertodiumx.forms.SimpleForm;
+import dev.powertodiumx.forms.SimpleFormResponse;
+import dev.powertodiumx.forms.Slider;
+import dev.powertodiumx.forms.SliderValue;
+import dev.powertodiumx.forms.TextInput;
+import dev.powertodiumx.forms.TextValue;
+import dev.powertodiumx.forms.Toggle;
+import dev.powertodiumx.forms.ToggleValue;
+import dev.powertodiumx.inventory.Inventory;
+import dev.powertodiumx.item.Item;
+import dev.powertodiumx.item.ItemRegistry;
+import dev.powertodiumx.item.ItemStack;
+import dev.powertodiumx.player.GameMode;
 import dev.powertodiumx.player.Player;
 import dev.powertodiumx.player.PlayerRegistry;
 import dev.powertodiumx.scheduler.AsyncTask;
@@ -30,6 +55,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,9 +71,13 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
     private final EntityRegistry entities;
     private final WorldManager worlds;
     private final ServerScheduler scheduler;
+    private final ItemRegistry items = new ItemRegistry();
+    private final FormManager forms;
+    private final Map<Form, String> formCallbacks = new IdentityHashMap<>();
     private final Map<String, Pack> loaded = new LinkedHashMap<>();
     private final Map<String, List<AutoCloseable>> eventRegistrations = new HashMap<>();
     private final Map<String, List<AsyncTask>> tasks = new HashMap<>();
+    private final Map<String, AsyncTask> callbackTasks = new HashMap<>();
 
     public JavaScriptPackManager(Path root, EventBus events, PlayerRegistry players,
                                  WorldManager worlds, ServerScheduler scheduler) {
@@ -69,6 +99,7 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
         this.entities = Preconditions.requireNonNull(entities, "entities");
         this.worlds = Preconditions.requireNonNull(worlds, "worlds");
         this.scheduler = Preconditions.requireNonNull(scheduler, "scheduler");
+        this.forms = new FormManager(this::onFormResponse);
         runtime.setBridge(this);
     }
 
@@ -141,6 +172,14 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
         return List.copyOf(loaded.keySet());
     }
 
+    public ItemRegistry getItemRegistry() {
+        return items;
+    }
+
+    public FormManager getFormManager() {
+        return forms;
+    }
+
     @Override
     public synchronized void close() {
         try {
@@ -177,8 +216,22 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
             case "entity.remove" -> removeEntity(arguments);
             case "entity.getProperty" -> getProperty(arguments);
             case "entity.setProperty" -> setProperty(arguments);
+            case "items.get" -> Collections.singletonMap("item", items.get((String) arguments.get("id"))
+                    .map(JavaScriptPackManager::itemData).orElse(null));
+            case "player.teleport" -> playerTeleport(arguments);
+            case "player.gameMode" -> playerGameMode(arguments);
+            case "inventory.size" -> Map.of("size", player(arguments).inventory().size());
+            case "inventory.getItem" -> Collections.singletonMap("item", player(arguments).inventory()
+                    .getItem(((Number) arguments.get("slot")).intValue())
+                    .map(JavaScriptPackManager::itemStackData).orElse(null));
+            case "inventory.setItem" -> setInventoryItem(arguments);
+            case "inventory.addItem" -> addInventoryItem(arguments);
+            case "inventory.removeItem" -> removeInventoryItem(arguments);
+            case "inventory.clear" -> clearInventory(arguments);
+            case "forms.show" -> showForm(arguments);
             case "events.listen" -> listen(arguments);
             case "scheduler.schedule" -> schedule(arguments);
+            case "scheduler.cancel" -> cancelTask(arguments);
             default -> throw new IllegalArgumentException("Unknown JavaScript bridge method: " + method);
         };
     }
@@ -231,6 +284,188 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
         if (value == null) entity.removeMetadata(key);
         else entity.setMetadata(key, GSON.toJson(value));
         return Map.of("success", true);
+    }
+
+    private Player player(Map<String, Object> arguments) {
+        return players.require(java.util.UUID.fromString((String) arguments.get("player")));
+    }
+
+    private Map<String, Object> playerTeleport(Map<String, Object> arguments) {
+        Player player = player(arguments);
+        players.update(player.withPosition(vector(arguments)));
+        return Map.of("success", true);
+    }
+
+    private Map<String, Object> playerGameMode(Map<String, Object> arguments) {
+        Player player = player(arguments);
+        GameMode gameMode = GameMode.valueOf(((String) arguments.get("gameMode"))
+                .toUpperCase(java.util.Locale.ROOT));
+        players.update(player.withGameMode(gameMode));
+        return Map.of("success", true);
+    }
+
+    private Map<String, Object> setInventoryItem(Map<String, Object> arguments) {
+        player(arguments).inventory().setItem(((Number) arguments.get("slot")).intValue(),
+                itemStack(arguments.get("stack")));
+        return Map.of("success", true);
+    }
+
+    private Map<String, Object> addInventoryItem(Map<String, Object> arguments) {
+        ItemStack leftover = player(arguments).inventory().addItem(itemStack(arguments.get("stack")))
+                .orElse(null);
+        return Collections.singletonMap("leftover", leftover == null ? null : itemStackData(leftover));
+    }
+
+    private Map<String, Object> removeInventoryItem(Map<String, Object> arguments) {
+        return Map.of("success", player(arguments).inventory()
+                .removeItem(((Number) arguments.get("slot")).intValue()));
+    }
+
+    private Map<String, Object> clearInventory(Map<String, Object> arguments) {
+        player(arguments).inventory().clear();
+        return Map.of("success", true);
+    }
+
+    private ItemStack itemStack(Object value) {
+        if (!(value instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("Item stack must be an object");
+        }
+        Item item = items.require((String) map.get("typeId"));
+        Map<String, Integer> enchantments = new HashMap<>();
+        if (map.get("enchantments") instanceof Map<?, ?> values) {
+            values.forEach((key, level) -> enchantments.put(String.valueOf(key), ((Number) level).intValue()));
+        }
+        return new ItemStack(item, intValue(map, "count", 1), intValue(map, "damage", 0), enchantments);
+    }
+
+    private static int intValue(Map<?, ?> map, String key, int fallback) {
+        Object value = map.get(key);
+        return value instanceof Number number ? number.intValue() : fallback;
+    }
+
+    private static double doubleValue(Map<?, ?> map, String key, double fallback) {
+        Object value = map.get(key);
+        return value instanceof Number number ? number.doubleValue() : fallback;
+    }
+
+    private static String stringValue(Map<?, ?> map, String key, String fallback) {
+        Object value = map.get(key);
+        return value instanceof String text ? text : fallback;
+    }
+
+    private static boolean booleanValue(Map<?, ?> map, String key, boolean fallback) {
+        Object value = map.get(key);
+        return value instanceof Boolean bool ? bool : fallback;
+    }
+
+    private Map<String, Object> cancelTask(Map<String, Object> arguments) {
+        AsyncTask task = callbackTasks.remove((String) arguments.get("callback"));
+        if (task == null) {
+            return Map.of("cancelled", false);
+        }
+        task.cancel(true);
+        return Map.of("cancelled", true);
+    }
+
+    private Map<String, Object> showForm(Map<String, Object> arguments) {
+        Player player = player(arguments);
+        if (!(arguments.get("form") instanceof Map<?, ?> definition)) {
+            throw new IllegalArgumentException("Form definition must be an object");
+        }
+        Form form = form(definition);
+        String callback = (String) arguments.get("callback");
+        formCallbacks.put(form, callback);
+        try {
+            forms.send(new EventFormSender(player, definition), form);
+        } catch (RuntimeException exception) {
+            formCallbacks.remove(form);
+            throw exception;
+        }
+        return Map.of("sent", true);
+    }
+
+    private Form form(Map<?, ?> definition) {
+        String kind = (String) definition.get("kind");
+        String title = (String) definition.get("title");
+        String content = (String) definition.get("content");
+        return switch (kind) {
+            case "action" -> new SimpleForm(title, content, stringList(definition.get("buttons")));
+            case "message" -> new ModalForm(title, content, (String) definition.get("yesText"),
+                    (String) definition.get("noText"));
+            case "modal" -> new CustomForm(title, formElements(definition.get("elements")));
+            default -> throw new IllegalArgumentException("Unknown form kind: " + kind);
+        };
+    }
+
+    private static List<FormElement> formElements(Object value) {
+        if (!(value instanceof List<?> list)) {
+            throw new IllegalArgumentException("Custom form elements must be a list");
+        }
+        List<FormElement> result = new ArrayList<>();
+        for (int index = 0; index < list.size(); index++) {
+            if (!(list.get(index) instanceof Map<?, ?> element)) {
+                throw new IllegalArgumentException("Form element must be an object");
+            }
+            String name = element.get("name") == null ? "field" + index : (String) element.get("name");
+            String label = (String) element.get("label");
+            String type = (String) element.get("type");
+            result.add(switch (type) {
+                case "text" -> new TextInput(name, label, stringValue(element, "placeholder", ""),
+                        stringValue(element, "defaultValue", ""));
+                case "dropdown" -> new Dropdown(name, label, stringList(element.get("options")),
+                        intValue(element, "defaultIndex", 0));
+                case "slider" -> new Slider(name, label, doubleValue(element, "min", 0),
+                        doubleValue(element, "max", 1), doubleValue(element, "step", 1),
+                        doubleValue(element, "defaultValue", doubleValue(element, "min", 0)));
+                case "toggle" -> new Toggle(name, label, booleanValue(element, "defaultValue", false));
+                default -> throw new IllegalArgumentException("Unknown form element type: " + type);
+            });
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<String> stringList(Object value) {
+        if (!(value instanceof List<?> list)) {
+            throw new IllegalArgumentException("Expected a list of strings");
+        }
+        return list.stream().map(String::valueOf).toList();
+    }
+
+    private void onFormResponse(FormSender sender, Form form, FormResponse response) {
+        String callback = formCallbacks.remove(form);
+        if (callback == null) {
+            return;
+        }
+        runtime.request("form.response", Map.of("callback", callback, "response", formResponse(response)));
+    }
+
+    private static Map<String, Object> formResponse(FormResponse response) {
+        Map<String, Object> result = new HashMap<>();
+        if (response instanceof SimpleFormResponse simple) {
+            result.put("type", "action");
+            result.put("selected", simple.selectedButton().isPresent() ? simple.selectedButton().orElseThrow() : null);
+        } else if (response instanceof ModalFormResponse modal) {
+            result.put("type", "message");
+            result.put("confirmed", switch (modal.decision()) {
+                case CONFIRMED -> true;
+                case DENIED -> false;
+                case CLOSED -> null;
+            });
+        } else if (response instanceof CustomFormResponse custom) {
+            List<Object> values = new ArrayList<>();
+            for (FormValue value : custom.values()) {
+                if (value instanceof TextValue text) values.add(text.value());
+                else if (value instanceof DropdownValue dropdown) values.add(dropdown.index());
+                else if (value instanceof SliderValue slider) values.add(slider.value());
+                else if (value instanceof ToggleValue toggle) values.add(toggle.value());
+                else throw new IllegalArgumentException("Unsupported form value: " + value);
+            }
+            result.put("type", "modal");
+            result.put("values", values);
+        } else {
+            throw new IllegalArgumentException("Unsupported form response: " + response);
+        }
+        return result;
     }
 
     private Entity entity(Map<String, Object> arguments) {
@@ -378,6 +613,7 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
             }
         }, Duration.ofMillis(delay * 50L));
         tasks.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(task);
+        callbackTasks.put(callback, task);
         return Map.of("scheduled", true);
     }
 
@@ -395,6 +631,7 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
         List<AsyncTask> ownerTasks = tasks.remove(owner);
         if (ownerTasks != null) {
             ownerTasks.forEach(task -> task.cancel(true));
+            callbackTasks.values().removeIf(ownerTasks::contains);
         }
     }
 
@@ -432,6 +669,17 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
         return worlds.getWorlds().stream().filter(world -> world.getSettings().dimension() == dimension).findFirst();
     }
 
+    private static Map<String, Object> itemData(Item item) {
+        return Map.of("id", item.id(), "typeId", item.id(), "maxStackSize", item.maxStackSize(),
+                "maxDurability", item.maxDurability(), "components", item.components());
+    }
+
+    private static Map<String, Object> itemStackData(ItemStack stack) {
+        return Map.of("typeId", stack.item().id(), "count", stack.count(), "damage", stack.damage(),
+                "maxStackSize", stack.item().maxStackSize(), "maxDurability", stack.item().maxDurability(),
+                "components", stack.item().components(), "enchantments", stack.enchantments());
+    }
+
     private static Map<String, Object> playerData(Player player) {
         return Map.of("id", player.id().toString(), "name", player.name(), "typeId", "minecraft:player",
                 "gameMode", player.gameMode().name().toLowerCase(java.util.Locale.ROOT),
@@ -467,6 +715,27 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
             map.forEach((key, item) -> result.put(String.valueOf(key), String.valueOf(item)));
         }
         return result;
+    }
+
+    private final class EventFormSender implements FormSender {
+        private final Player player;
+        private final Map<?, ?> definition;
+
+        private EventFormSender(Player player, Map<?, ?> definition) {
+            this.player = player;
+            this.definition = definition;
+        }
+
+        @Override
+        public String getName() {
+            return player.name();
+        }
+
+        @Override
+        public void sendForm(String formId, Form form) {
+            events.publish(new JavaScriptEvent("form.send", Map.of(
+                    "player", player.id().toString(), "formId", formId, "form", definition)));
+        }
     }
 
     private record Pack(String name, String uuid, BehaviorPack behaviorPack, Path entry, List<String> dependencies) {

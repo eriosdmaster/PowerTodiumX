@@ -53,7 +53,7 @@ function __powertodiumCallbackId(callback, owner) {
     return id;
 }
 
-function __powertodiumRunCallback(id, argsJson) {
+function __powertodiumRunCallback(id, argsJson, silent) {
     const entry = __powertodiumCallbacks.get(id);
     if (!entry) throw new Error('Unknown JavaScript callback: ' + id);
     const args = JSON.parse(argsJson || '[]');
@@ -61,7 +61,8 @@ function __powertodiumRunCallback(id, argsJson) {
     const previous = __powertodiumOwner;
     __powertodiumOwner = entry.owner;
     try {
-        return entry.callback.apply(undefined, args);
+        const result = entry.callback.apply(undefined, args);
+        return silent === true ? true : result;
     } finally {
         __powertodiumOwner = previous;
     }
@@ -132,13 +133,103 @@ function __powertodiumDimension(worldId) {
     };
 }
 
-function __powertodiumPlayer(data) {
+function __powertodiumItemStack(data) {
     return {
-        id: data.id,
+        typeId: data.typeId,
+        amount: data.count,
+        damage: data.damage,
+        maxAmount: data.maxStackSize,
+        maxDurability: data.maxDurability,
+        getComponent: function (id) { return data.components ? data.components[id] : undefined; },
+        getEnchantmentLevel: function (id) {
+            return data.enchantments && data.enchantments[id] ? data.enchantments[id] : 0;
+        }
+    };
+}
+
+function __powertodiumStackData(stack) {
+    if (!stack || typeof stack.typeId !== 'string') throw new Error('Invalid ItemStack');
+    const enchantments = {};
+    if (stack.enchantments) {
+        for (const key of Object.keys(stack.enchantments)) enchantments[key] = stack.enchantments[key];
+    }
+    return {
+        typeId: stack.typeId,
+        count: stack.amount === undefined ? (stack.count === undefined ? 1 : stack.count) : stack.amount,
+        damage: stack.damage || 0,
+        enchantments: enchantments
+    };
+}
+
+function __powertodiumInventory(playerId) {
+    function call(method, parameters) {
+        parameters.player = String(playerId);
+        return __powertodiumJavaCall(method, parameters);
+    }
+    return {
+        get size() { return call('inventory.size', {}).size; },
+        getItem: function (slot) {
+            const result = call('inventory.getItem', { slot: slot });
+            return result.item ? __powertodiumItemStack(result.item) : null;
+        },
+        setItem: function (slot, stack) {
+            return call('inventory.setItem', { slot: slot, stack: __powertodiumStackData(stack) }).success;
+        },
+        addItem: function (stack) {
+            const result = call('inventory.addItem', { stack: __powertodiumStackData(stack) });
+            return result.leftover ? __powertodiumItemStack(result.leftover) : null;
+        },
+        removeItem: function (slot) { return call('inventory.removeItem', { slot: slot }).success; },
+        clear: function () { return call('inventory.clear', {}).success; }
+    };
+}
+
+class ItemStack {
+    constructor(typeId, amount) {
+        const result = __powertodiumJavaCall('items.get', { id: String(typeId) });
+        if (!result.item) throw new Error('Unknown item type: ' + typeId);
+        this.typeId = result.item.typeId;
+        this.amount = amount === undefined ? 1 : amount;
+        this.damage = 0;
+        this.enchantments = {};
+        this.maxAmount = result.item.maxStackSize;
+        this.maxDurability = result.item.maxDurability;
+        this.components = result.item.components || {};
+    }
+    getComponent(id) { return this.components[id]; }
+    getEnchantmentLevel(id) { return this.enchantments[id] || 0; }
+}
+
+function __powertodiumPlayer(data) {
+    const id = String(data.id);
+    return {
+        id: id,
         name: data.name,
         typeId: data.typeId,
-        gameMode: data.gameMode,
-        location: data.location
+        get gameMode() {
+            const current = __powertodiumJavaCall('players.get', { id: id }).player;
+            return current ? current.gameMode : undefined;
+        },
+        get location() {
+            const current = __powertodiumJavaCall('players.get', { id: id }).player;
+            return current ? current.location : undefined;
+        },
+        get inventory() { return __powertodiumInventory(id); },
+        teleport: function (location) {
+            return __powertodiumJavaCall('player.teleport', {
+                player: id, x: location.x, y: location.y, z: location.z
+            }).success;
+        },
+        setGameMode: function (mode) {
+            return __powertodiumJavaCall('player.gameMode', { player: id, gameMode: String(mode) }).success;
+        },
+        getComponent: function (componentId) {
+            return componentId === 'minecraft:inventory' ? __powertodiumInventory(id) : null;
+        },
+        showForm: function (form) {
+            if (!form || typeof form.__definition !== 'function') throw new Error('Invalid form');
+            return __powertodiumShowForm(id, form.__definition());
+        }
     };
 }
 
@@ -177,7 +268,115 @@ function __powertodiumEntity(id) {
     };
 }
 
+function __powertodiumShowForm(playerId, definition) {
+    return new Promise(function (resolve, reject) {
+        const callback = function (response) {
+            if (!response) {
+                resolve(undefined);
+            } else if (response.type === 'action') {
+                resolve(response.selected === null ? undefined : response.selected);
+            } else if (response.type === 'message') {
+                resolve(response.confirmed === null ? undefined : response.confirmed);
+            } else {
+                resolve(response.values);
+            }
+        };
+        const id = __powertodiumCallbackId(callback, __powertodiumOwner);
+        try {
+            __powertodiumJavaCall('forms.show', {
+                player: String(playerId), callback: id, form: definition
+            });
+        } catch (error) {
+            __powertodiumCallbacks.delete(id);
+            reject(error);
+        }
+    });
+}
+
+class ActionFormData {
+    constructor() {
+        this._title = '';
+        this._body = '';
+        this._buttons = [];
+    }
+    title(value) { this._title = String(value); return this; }
+    body(value) { this._body = String(value); return this; }
+    button(text) { this._buttons.push(String(text)); return this; }
+    __definition() {
+        return { kind: 'action', title: this._title, content: this._body, buttons: this._buttons };
+    }
+    show(player) { return __powertodiumShowForm(player.id, this.__definition()); }
+}
+
+class MessageFormData {
+    constructor() {
+        this._title = '';
+        this._content = '';
+        this._yes = 'OK';
+        this._no = 'Cancel';
+    }
+    title(value) { this._title = String(value); return this; }
+    content(value) { this._content = String(value); return this; }
+    button1(value) { this._yes = String(value); return this; }
+    button2(value) { this._no = String(value); return this; }
+    __definition() {
+        return {
+            kind: 'message', title: this._title, content: this._content,
+            yesText: this._yes, noText: this._no
+        };
+    }
+    show(player) { return __powertodiumShowForm(player.id, this.__definition()); }
+}
+
+class ModalFormData {
+    constructor() {
+        this._title = '';
+        this._elements = [];
+    }
+    title(value) { this._title = String(value); return this; }
+    textField(label, placeholder, defaultValue) {
+        this._elements.push({
+            type: 'text', name: 'field' + this._elements.length, label: String(label),
+            placeholder: placeholder === undefined ? '' : String(placeholder),
+            defaultValue: defaultValue === undefined ? '' : String(defaultValue)
+        });
+        return this;
+    }
+    dropdown(label, options, defaultIndex) {
+        this._elements.push({
+            type: 'dropdown', name: 'field' + this._elements.length, label: String(label),
+            options: options.map(String), defaultIndex: defaultIndex || 0
+        });
+        return this;
+    }
+    slider(label, min, max, step, defaultValue) {
+        this._elements.push({
+            type: 'slider', name: 'field' + this._elements.length, label: String(label),
+            min: Number(min), max: Number(max), step: Number(step), defaultValue: Number(defaultValue)
+        });
+        return this;
+    }
+    toggle(label, defaultValue) {
+        this._elements.push({
+            type: 'toggle', name: 'field' + this._elements.length,
+            label: String(label), defaultValue: Boolean(defaultValue)
+        });
+        return this;
+    }
+    __definition() {
+        return { kind: 'modal', title: this._title, elements: this._elements };
+    }
+    show(player) { return __powertodiumShowForm(player.id, this.__definition()); }
+}
+
+var __powertodiumUi = {
+    ActionFormData: ActionFormData,
+    MessageFormData: MessageFormData,
+    ModalFormData: ModalFormData
+};
+
 var __powertodiumApi = {
+    ItemStack: ItemStack,
     world: {
         getPlayers: function () {
             const players = __powertodiumJavaCall('players.list', {}).players || [];
@@ -198,6 +397,10 @@ var __powertodiumApi = {
             const result = __powertodiumJavaCall('entities.get', { id: String(id) });
             return result.entity ? __powertodiumEntity(id) : null;
         },
+        getItemType: function (id) {
+            const result = __powertodiumJavaCall('items.get', { id: String(id) });
+            return result.item ? result.item : null;
+        },
         getDimension: function (name) {
             const result = __powertodiumJavaCall('worlds.dimension', { dimension: name });
             return result.world ? __powertodiumDimension(result.world.id) : null;
@@ -216,12 +419,16 @@ var __powertodiumApi = {
             });
             return id;
         },
+        clearRun: function (id) {
+            return __powertodiumJavaCall('scheduler.cancel', { callback: String(id) }).cancelled;
+        },
         afterEvents: __powertodiumAfterEvents
     }
 };
 
 globalThis.require = function (request) {
     if (request === '@minecraft/server') return __powertodiumApi;
+    if (request === '@minecraft/server-ui') return __powertodiumUi;
     throw new Error('Unsupported JavaScript module: ' + request);
 };
 
