@@ -1,0 +1,31 @@
+name: Executable jar
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fat-jar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Build executable jar
+        run: ./gradlew :server:fatJar --no-daemon
+      - name: Smoke test executable jar
+        run: printf 'stop\n' | java -jar server/build/libs/server-0.1.0-SNAPSHOT-all.jar
+      - name: Upload executable jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: powertodiumx-server-jar
+          path: server/build/libs/server-0.1.0-SNAPSHOT-all.jar

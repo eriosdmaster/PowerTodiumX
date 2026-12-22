@@ -16,3 +16,27 @@ application {
 tasks.named('run', JavaExec) {
     standardInput = System.in
 }
+
+tasks.register('fatJar', Jar) {
+    group = 'build'
+    description = 'Builds a single executable jar with the server and all runtime dependencies.'
+    archiveClassifier = 'all'
+    dependsOn configurations.runtimeClasspath
+    manifest {
+        attributes 'Main-Class': application.mainClass.get()
+    }
+    from({
+        configurations.runtimeClasspath.collect { dependency ->
+            dependency.isDirectory() ? dependency : zipTree(dependency)
+        }
+    }) {
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/INDEX.LIST'
+        exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
+    }
+    with jar
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('fatJar')
+}

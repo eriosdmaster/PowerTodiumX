@@ -52,6 +52,18 @@ Ainda não estão concluídos: a API JavaScript oficial completa (o subconjunto 
 ./gradlew build
 ```
 
+Para gerar um único JAR executável com o servidor e todas as dependências:
+
+```bash
+./gradlew :server:fatJar
+java -jar server/build/libs/server-0.1.0-SNAPSHOT-all.jar
+```
+
+O workflow **Executable jar** (`.github/workflows/jar.yml`) compila esse JAR, faz um smoke test
+iniciando e encerrando o servidor e publica o artifact `powertodiumx-server-jar` a cada push em
+`main`, em tags `v*` e via `workflow_dispatch`. A distribuição completa com script de inicialização
+continua disponível em `./gradlew :server:distZip`.
+
 Os testes PHP e JavaScript são execução real, não são ignorados quando os runtimes estão ausentes. O JavaScript usa QuickJS compilado para WebAssembly; no CI, o workflow instala apenas o PHP CLI adicional antes do build.
 
 ## Console
