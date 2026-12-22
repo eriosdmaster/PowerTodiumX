@@ -32,7 +32,7 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | `bedrock-data` | Dados e mapeamentos do protocolo | Declarado |
 | `world` | Mundos, chunks, persistência e dimensões | Declarado |
 | `world-generation` | Geradores de chunks | Declarado |
-| `entity` | Entidades, metadata e comportamento | Declarado |
+| `entity` | Entidades, metadata e comportamento | Registro, ciclo de vida, metadata, atributos, movimento e snapshots implementados; IA e persistência em arquivo pendentes |
 | `player` | Sessões e estado de jogadores | Declarado |
 | `inventory` | Inventários e pilhas | Slots, adição e remoção implementados; regras survival/creative pendentes |
 | `block` | Registro e interação de blocos | Registro, estados e propriedades implementados; interações pendentes |
