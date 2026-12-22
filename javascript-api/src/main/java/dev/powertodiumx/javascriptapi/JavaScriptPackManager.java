@@ -41,9 +41,9 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
     private final Map<String, List<AutoCloseable>> eventRegistrations = new HashMap<>();
     private final Map<String, List<AsyncTask>> tasks = new HashMap<>();
 
-    public JavaScriptPackManager(Path root, Path nodeExecutable, EventBus events,
-                                 PlayerRegistry players, WorldManager worlds, ServerScheduler scheduler) {
-        this(root, new JavaScriptRuntime(nodeExecutable), events, players, worlds, scheduler);
+    public JavaScriptPackManager(Path root, EventBus events, PlayerRegistry players,
+                                 WorldManager worlds, ServerScheduler scheduler) {
+        this(root, new JavaScriptRuntime(), events, players, worlds, scheduler);
     }
 
     public JavaScriptPackManager(Path root, JavaScriptRuntime runtime, EventBus events,

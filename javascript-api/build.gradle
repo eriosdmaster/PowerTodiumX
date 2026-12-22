@@ -7,4 +7,5 @@ dependencies {
     implementation project(':block')
     implementation project(':utilities')
     implementation 'com.google.code.gson:gson:2.13.2'
+    implementation 'io.github.stefanrichterhuber:quickjs-wasm-java:1.4.0'
 }

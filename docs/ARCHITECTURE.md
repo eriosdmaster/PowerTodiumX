@@ -50,7 +50,7 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 | `plugin-api` | API Java de plugins | Plugin lifecycle implementado |
 | `plugin-loader` | Descoberta e ciclo de vida de plugins | Manifests, dependências, classloaders, unload e rollback implementados |
 | `php-runtime` | Runtime e ponte PHP | PHP CLI persistente, namespace `todium` e ponte Java implementados |
-| `javascript-api` | Runtime e API JavaScript | Node.js persistente, Behavior Pack loading e subconjunto CommonJS de `@minecraft/server` implementados |
+| `javascript-api` | Runtime e API JavaScript | QuickJS WebAssembly persistente, Behavior Pack loading e subconjunto CommonJS de `@minecraft/server` implementados |
 | `storage` | Persistência transversal | Implementado |
 | `configuration` | Configurações do servidor | Implementado |
 | `console` | Sender e logging de console | Implementado |
@@ -60,13 +60,13 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 
 ## Testes
 
-Cada subsistema implementado possui testes. A suíte inclui cobertura dos 244 IDs oficiais, round-trips de pacotes, batches comprimidos, plugins Java compilados em JAR, PHP CLI real, Node.js real, Resource Packs com chunks e uma conexão WebRTC NetherNet bidirecional em loopback. Testes de interoperabilidade com o cliente oficial ainda são pendentes.
+Cada subsistema implementado possui testes. A suíte inclui cobertura dos 244 IDs oficiais, round-trips de pacotes, batches comprimidos, plugins Java compilados em JAR, PHP CLI real, QuickJS WebAssembly real, Resource Packs com chunks e uma conexão WebRTC NetherNet bidirecional em loopback. Testes de interoperabilidade com o cliente oficial ainda são pendentes.
 
 ## Terceiros e licenças
 
 - Cloudburst Protocol e Cloudburst NetherNet: Apache License 2.0; fornecem os serializers e o transporte WebRTC.
 - Gson: Apache License 2.0; usado para manifests e protocolo JSON das pontes.
 - snappy-java: Apache License 2.0; usado para compressão Snappy raw dos batches Bedrock.
-- Node.js: executado como processo externo, não redistribuído no repositório; usado pelos testes e Behavior Packs.
+- QuickJS WASM Java: `io.github.stefanrichterhuber:quickjs-wasm-java:1.4.0`, license MIT; executa QuickJS via WebAssembly/Chicory, sem binário nativo ou runtime JavaScript externo.
 - PHP CLI: executado como processo externo, não redistribuído no repositório.
 - Os schemas JSON da Mojang foram usados somente para verificação de IDs durante o desenvolvimento e não são redistribuídos neste repositório.
