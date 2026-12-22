@@ -9,6 +9,7 @@ import dev.powertodiumx.network.SessionManager;
 import dev.powertodiumx.utilities.Preconditions;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
@@ -19,6 +20,7 @@ import io.netty.util.ReferenceCountUtil;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChannelFactory;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetPacket;
 import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetHTTPServerSignaling;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -87,6 +89,18 @@ public final class NetherNetTransport implements AutoCloseable {
 
     public NetherNetHTTPServerSignaling getSignaling() {
         return signaling;
+    }
+
+    public void send(Session session, BedrockPacket packet) {
+        Preconditions.requireNonNull(session, "session");
+        Preconditions.requireNonNull(packet, "packet");
+        Channel channel = connections.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(session.getId()))
+                .map(Map.Entry::getKey)
+                .filter(Channel::isActive)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No active NetherNet channel for session " + session.getId()));
+        channel.writeAndFlush(new NetherNetPacket(Unpooled.wrappedBuffer(packetCodec.encode(packet)), true));
     }
 
     @Override

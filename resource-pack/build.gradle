@@ -1,3 +1,5 @@
 dependencies {
+    api project(':bedrock-protocol')
     implementation project(':utilities')
+    implementation 'com.google.code.gson:gson:2.13.2'
 }
