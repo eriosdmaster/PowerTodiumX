@@ -26,21 +26,21 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | --- | --- | --- |
 | `core` | Ciclo de vida e composição do servidor | Implementado |
 | `server` | Ponto de entrada e console do processo | Implementado |
-| `network` | Transporte, sessões e rede Bedrock | Sessões implementadas; transporte pendente |
+| `network` | Transporte, sessões e rede Bedrock | Sessões e PacketReader/Writer primitivos implementados; transporte, NetherNet e protocolo completo pendentes |
 | `bedrock-protocol` | Pacotes e serialização do protocolo | Declarado |
 | `bedrock-codec` | Codecs binários de dados | Declarado |
 | `bedrock-data` | Dados e mapeamentos do protocolo | Declarado |
 | `world` | Mundos, chunks, persistência e dimensões | Mundos, chunks, dimensões, tempo, clima e spawn implementados; persistência pendente |
 | `world-generation` | Geradores de chunks | Gerador planar implementado; interface para geradores customizados |
-| `entity` | Entidades, metadata e comportamento | Registro, ciclo de vida, metadata, atributos, movimento, snapshots e AI básico implementados; IA avançada e persistência em arquivo pendentes |
+| `entity` | Entidades, metadata e comportamento | Registro, ciclo de vida, metadata, atributos, movimento, snapshots, MoveTowardsTargetAI e PatrolAI implementados; IA avançada e persistência em arquivo pendentes |
 | `player` | Sessões e estado de jogadores | Player session, GameMode e PlayerRegistry implementados |
 | `inventory` | Inventários e pilhas | Slots, adição e remoção implementados; regras survival/creative pendentes |
 | `block` | Registro e interação de blocos | Registro, estados, propriedades e break/place implementados |
-| `item` | Registro, componentes e itens | Registro, stacks, dano e encantamentos implementados |
+| `item` | Registro, componentes e itens | Registro, stacks, dano, encantamentos e repair implementados |
 | `command` | Comandos, aliases e despacho | Implementado |
 | `permission` | Permissões e grupos | Implementado |
-| `resource-pack` | Descoberta e distribuição de resource packs | Declarado |
-| `behavior-pack` | Descoberta e carregamento de behavior packs | Declarado |
+| `resource-pack` | Descoberta e distribuição de resource packs | Descoberta e manifest reading implementados; distribuição pendente |
+| `behavior-pack` | Descoberta e carregamento de behavior packs | Descoberta e manifest reading implementados; script runtime pendente |
 | `forms` | SimpleForm, ModalForm e CustomForm | Implementado |
 | `scoreboard` | Scoreboards e objetivos | Implementado |
 | `scripting` | Ciclo de vida de scripts | Declarado |

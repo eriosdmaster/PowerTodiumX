@@ -54,6 +54,13 @@ public record ItemStack(Item item, int count, int damage, Map<String, Integer> e
         return level == null ? OptionalInt.empty() : OptionalInt.of(level);
     }
 
+    public ItemStack repair(int amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("amount must not be negative");
+        }
+        return new ItemStack(item, count, Math.max(0, damage - amount), enchantments);
+    }
+
     public boolean isDamaged() {
         return damage > 0;
     }

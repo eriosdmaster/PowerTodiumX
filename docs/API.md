@@ -46,6 +46,18 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Packs
+
+`BehaviorPack.discover()` e `ResourcePack.discover()` encontram diretórios com `manifest.json` e expõem o conteúdo bruto do manifest. O parsing completo do JSON e o script runtime ainda estão pendentes.
+
+## PacketBuffer
+
+`PacketWriter` e `PacketReader` codificam tipos primitivos big-endian: byte, short, int, long, float, double, boolean e bytes. Não representa o layout completo dos packets Bedrock.
+
+## PatrolAI e repair
+
+`PatrolAI` percorre waypoints em ordem. `ItemStack.repair()` reduz o dano preservando count e encantamentos.
+
 ## Players
 
 `Player` mantém identidade, nome, GameMode, posição e inventário. `PlayerRegistry` gerencia players por UUID.
