@@ -35,7 +35,7 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | `entity` | Entidades, metadata e comportamento | Declarado |
 | `player` | Sessões e estado de jogadores | Declarado |
 | `inventory` | Inventários e pilhas | Declarado |
-| `block` | Registro e interação de blocos | Declarado |
+| `block` | Registro e interação de blocos | Registro, estados e propriedades implementados; interações pendentes |
 | `item` | Registro, componentes e itens | Declarado |
 | `command` | Comandos, aliases e despacho | Implementado |
 | `permission` | Permissões e grupos | Implementado |

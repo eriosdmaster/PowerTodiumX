@@ -46,6 +46,18 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Blocks
+
+`Block` é imutável e permite criar novas versões com estados e propriedades. `BlockRegistry` registra, consulta e remove blocos por ID.
+
+```java
+BlockRegistry registry = new BlockRegistry();
+Block block = new Block("custom:block").withState("facing", "north");
+registry.register(block);
+```
+
+Interações, quebra e colocação de blocos ainda estão pendentes.
+
 ## Storage
 
 `KeyValueStore` expõe operações de strings. `InMemoryKeyValueStore` mantém os dados em memória; `FileKeyValueStore` carrega e persiste em arquivo, usando substituição atômica quando suportada.
