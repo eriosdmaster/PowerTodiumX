@@ -5,6 +5,7 @@ dependencies {
     api project(':network')
     api project(':plugin-loader')
     api project(':php-runtime')
+    api project(':javascript-api')
     api project(':configuration')
     implementation project(':utilities')
 }

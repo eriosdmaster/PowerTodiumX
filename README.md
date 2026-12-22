@@ -30,15 +30,17 @@ Esta etapa estabelece a base executável do projeto:
 - NetherNet com signaling HTTP, sessions, roteamento de pacotes e data channels WebRTC. Os testes abrem uma conexão real somente em `127.0.0.1`.
 - Plugin loader Java com manifests, dependências topológicas, classloaders изолados, unload e rollback de falhas.
 - PHP CLI real com processo persistente, ponte JSON bidirecional e namespace `todium`: plugins, comandos, eventos, scheduler, storage, players e worlds.
+- Node.js real para Behavior Packs com `@minecraft/server` CommonJS: discovery, dependências, events, scheduler, players e blocos.
 - Testes unitários, de serialização, de plugins e de integração de rede/runtime.
 
-Ainda não estão concluídos: login/autenticação e fluxo completo de sessão do cliente, distribuição de resource packs, runtime JavaScript, Snappy, configuração TLS do signaling e um teste de interoperabilidade com o cliente oficial. A cobertura do registro de pacotes não deve ser interpretada como certificação de compatibilidade completa do servidor.
+Ainda não estão concluídos: login/autenticação e fluxo completo de sessão do cliente, distribuição de resource packs, a API JavaScript completa, Snappy, configuração TLS do signaling e um teste de interoperabilidade com o cliente oficial. A cobertura do registro de pacotes não deve ser interpretada como certificação de compatibilidade completa do servidor.
 
 ## Requisitos
 
 - JDK 25.
 - Gradle wrapper incluído no repositório; não é necessário instalar Gradle globalmente.
 - PHP CLI para o runtime e os testes PHP. O executável é `php` por padrão; defina `PHP_BINARY` ou a propriedade `powertodiumx.php.binary` para usar outro caminho.
+- Node.js para Behavior Packs e testes JavaScript. O executável é `node` por padrão; defina `NODE_BINARY` ou `powertodiumx.node.binary` para usar outro caminho.
 
 ## Compilação e testes
 
@@ -47,7 +49,7 @@ Ainda não estão concluídos: login/autenticação e fluxo completo de sessão 
 ./gradlew build
 ```
 
-Os testes PHP são execução real, não são ignorados quando o PHP está ausente. No CI, o workflow instala o PHP CLI antes do build.
+Os testes PHP e JavaScript são execução real, não são ignorados quando os runtimes estão ausentes. No CI, o workflow instala PHP CLI e Node.js antes do build.
 
 ## Console
 

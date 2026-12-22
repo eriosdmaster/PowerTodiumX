@@ -31,6 +31,10 @@
 - uso: manifests Java/PHP e mensagens JSON da ponte PHP.
 - projeto: https://github.com/google/gson
 
+## Node.js
+
+O runtime JavaScript executa um Node.js externo como processo. O binário não é versionado nem redistribuído neste repositório. Os testes locais podem usar `NODE_BINARY`; o CI instala Node.js 22 antes do build.
+
 ## PHP CLI
 
 O runtime executa um PHP CLI externo como processo. O binário não é versionado nem redistribuído neste repositório. Os testes locais podem selecionar o executável por `PHP_BINARY`; o CI instala o PHP antes do build.
