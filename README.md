@@ -24,6 +24,7 @@ Esta etapa estabelece a base executável do projeto:
 - Worlds com chunks, dimensões, tempo, clima, spawn e geração planar.
 - Player session com GameMode e PlayerRegistry.
 - Block break/place, item enchantments e entity AI básico.
+- Behavior/Resource Pack discovery, PacketBuffer, PatrolAI e item repair.
 - Testes unitários dos subsistemas implementados.
 
 O transporte de rede e o protocolo Bedrock ainda não estão implementados; o gerenciamento de sessões já está disponível. Mundos, entidades, inventários, plugins e runtimes PHP/JavaScript também estão pendentes.
