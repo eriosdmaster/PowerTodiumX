@@ -34,7 +34,7 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | `world-generation` | Geradores de chunks | Declarado |
 | `entity` | Entidades, metadata e comportamento | Declarado |
 | `player` | Sessões e estado de jogadores | Declarado |
-| `inventory` | Inventários e pilhas | Declarado |
+| `inventory` | Inventários e pilhas | Slots, adição e remoção implementados; regras survival/creative pendentes |
 | `block` | Registro e interação de blocos | Registro, estados e propriedades implementados; interações pendentes |
 | `item` | Registro, componentes e itens | Registro, stacks e dano de item implementados; encantamentos pendentes |
 | `command` | Comandos, aliases e despacho | Implementado |
