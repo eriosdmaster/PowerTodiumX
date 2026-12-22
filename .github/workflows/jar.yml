@@ -1,4 +1,4 @@
-name: Executable jar
+name: Server distribution
 
 on:
   pull_request:
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  fat-jar:
+  distribution:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -24,12 +24,16 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: gradle
-      - name: Build executable jar
-        run: ./gradlew :server:fatJar --no-daemon
-      - name: Smoke test executable jar
-        run: printf 'stop\n' | java -jar server/build/libs/server-0.1.0-SNAPSHOT-all.jar
-      - name: Upload executable jar
+      - name: Build server distribution
+        run: ./gradlew :server:distZip --no-daemon
+      - name: Smoke test server distribution
+        run: |
+          mkdir -p /tmp/powertodiumx-dist
+          unzip -q server/build/distributions/server-0.1.0-SNAPSHOT.zip -d /tmp/powertodiumx-dist
+          cd /tmp/powertodiumx-dist/server-0.1.0-SNAPSHOT
+          printf 'stop\n' | java -cp 'lib/*' dev.powertodiumx.server.PowerTodiumXApplication
+      - name: Upload server distribution
         uses: actions/upload-artifact@v4
         with:
-          name: powertodiumx-server-jar
-          path: server/build/libs/server-0.1.0-SNAPSHOT-all.jar
+          name: powertodiumx-server-dist
+          path: server/build/distributions/server-0.1.0-SNAPSHOT.zip
