@@ -23,6 +23,14 @@ class BedrockBatchCodecTest {
     }
 
     @Test
+    void roundTripsSnappyBatches() {
+        byte[] payload = "PowerTodiumX-Snappy-".repeat(1000).getBytes(StandardCharsets.UTF_8);
+        byte[] compressed = BedrockBatchCodec.encode(payload, BedrockBatchCodec.Algorithm.SNAPPY);
+        assertEquals(1, compressed[0]);
+        assertArrayEquals(payload, BedrockBatchCodec.decode(compressed));
+    }
+
+    @Test
     void rejectsInvalidFrames() {
         assertThrows(IllegalArgumentException.class, () -> BedrockBatchCodec.decode(new byte[0]));
         assertThrows(IllegalArgumentException.class, () -> BedrockBatchCodec.decode(new byte[]{2, 1}));

@@ -240,7 +240,7 @@ packet.setProtocolVersion(2259);
 byte[] encoded = protocol.encode(packet);
 ```
 
-O teste de cobertura lê os 244 IDs oficiais e verifica factory e serializer de cada um. `BedrockBatchCodec` implementa frames `0xff` (sem compresão) e `0x00` (raw-ZLIB), com limite de 10 MiB para descompressão. Snappy e a criptografia completa da sessão Bedrock ainda não são implementações completas.
+O teste de cobertura lê os 244 IDs oficiais e verifica factory e serializer de cada um. `BedrockBatchCodec` implementa frames `0xff` (sem compresão), `0x00` (raw-ZLIB) e `0x01` (Snappy raw), com limite de 10 MiB para descompressão. O Snappy usa `snappy-java`; a criptografia completa da sessão Bedrock ainda não é uma implementação completa.
 
 ## NetherNet
 
@@ -303,6 +303,6 @@ A API oficial completa, ES modules, entities, items, forms, scoreboards e custom
 
 - Login, autenticação e fluxo completo de sessão do cliente Bedrock.
 - Integração automática de resource packs no login e inicialização completa de mundo.
-- Snappy, criptografia completa da sessão e configuração TLS de produção do signaling.
+- Criptografia completa da sessão e configuração TLS de produção do signaling.
 - Interoperabilidade com o cliente oficial e testes de carga de rede.
 - APIs PHP e JavaScript ainda não implementadas para forms/scoreboards/packs; JavaScript está limitado ao subconjunto CommonJS documentado acima.
