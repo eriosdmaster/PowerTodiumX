@@ -3,11 +3,30 @@ package dev.powertodiumx.core;
 import dev.powertodiumx.command.CommandSender;
 import dev.powertodiumx.configuration.ServerSettings;
 import dev.powertodiumx.events.EventPriority;
+import dev.powertodiumx.forms.SimpleForm;
+import dev.powertodiumx.forms.SimpleFormResponse;
 import dev.powertodiumx.network.ConnectionState;
 import dev.powertodiumx.network.Session;
+import dev.powertodiumx.network.session.ClientIdentity;
+import dev.powertodiumx.network.session.ClientSessionManager;
+import dev.powertodiumx.network.session.ClientSessionState;
+import dev.powertodiumx.network.session.LoginAuthenticator;
+import dev.powertodiumx.network.session.SessionPacketSender;
 import dev.powertodiumx.pluginapi.Plugin;
 import dev.powertodiumx.pluginapi.PluginManager;
 import dev.powertodiumx.pluginloader.PluginLoader;
+import org.cloudburstmc.protocol.bedrock.data.PacketCompressionAlgorithm;
+import org.cloudburstmc.protocol.bedrock.data.auth.AuthType;
+import org.cloudburstmc.protocol.bedrock.data.auth.TokenPayload;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.LoginPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
+import org.cloudburstmc.protocol.bedrock.packet.RequestNetworkSettingsPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket;
+import org.cloudburstmc.protocol.bedrock.packet.StartGamePacket;
+import org.jose4j.json.JsonUtil;
+import org.jose4j.jws.JsonWebSignature;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -15,9 +34,17 @@ import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.PublicKey;
+import java.security.spec.ECGenParameterSpec;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
+import java.util.UUID;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
@@ -120,6 +147,100 @@ class PowerTodiumServerTest {
 
         assertEquals(0, plugins.size());
         assertEquals(1, TestPlugin.disables);
+    }
+
+    @Test
+    void composesDefaultWorldInitializerAndNetworkForms() throws Exception {
+        PowerTodiumServer server = new PowerTodiumServer();
+        List<ServerEvents.FormSubmitted> submitted = new ArrayList<>();
+        server.getEventBus().register(ServerEvents.FormSubmitted.class, EventPriority.NORMAL, submitted::add);
+        server.start();
+        assertEquals(1, server.getWorldManager().size());
+        assertTrue(server.getWorldManager().getActiveWorld().isPresent());
+
+        UUID playerId = UUID.randomUUID();
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp384r1"));
+        KeyPair identity = generator.generateKeyPair();
+        ClientIdentity clientIdentity = new ClientIdentity(playerId, "Alex", null, identity.getPublic(), false, Map.of());
+        LoginAuthenticator authenticator = new LoginAuthenticator((token, type) -> clientIdentity, true);
+        ClientSessionManager sessions = server.createClientSessionManager(authenticator, null);
+        RecordingSender sender = new RecordingSender();
+        try {
+            Session session = server.getSessionManager().open(new InetSocketAddress("127.0.0.1", 19132));
+            sessions.register(session, sender);
+
+            RequestNetworkSettingsPacket request = new RequestNetworkSettingsPacket();
+            request.setProtocolVersion(2259);
+            sessions.handle(session, request);
+            sessions.handle(session, login(identity));
+            ResourcePackClientResponsePacket sendPacks = new ResourcePackClientResponsePacket();
+            sendPacks.setStatus(ResourcePackClientResponsePacket.Status.SEND_PACKS);
+            sessions.handle(session, sendPacks);
+            ResourcePackClientResponsePacket completed = new ResourcePackClientResponsePacket();
+            completed.setStatus(ResourcePackClientResponsePacket.Status.COMPLETED);
+            sessions.handle(session, completed);
+
+            assertEquals(ClientSessionState.SPAWNED, sessions.get(session).state());
+            StartGamePacket start = sender.sent.stream()
+                    .filter(packet -> packet instanceof StartGamePacket)
+                    .map(packet -> (StartGamePacket) packet)
+                    .findFirst().orElseThrow();
+            assertEquals("world", start.getLevelName());
+            assertEquals(1, server.getPlayerRegistry().size());
+
+            String formId = server.sendForm(playerId, new SimpleForm("Title", "Content", List.of("A", "B")));
+            ModalFormRequestPacket formRequest = sender.sent.stream()
+                    .filter(packet -> packet instanceof ModalFormRequestPacket)
+                    .map(packet -> (ModalFormRequestPacket) packet)
+                    .reduce((first, second) -> second).orElseThrow();
+            assertEquals(Integer.parseInt(formId), formRequest.getFormId());
+            assertTrue(formRequest.getFormData().contains("\"type\":\"form\""));
+
+            ModalFormResponsePacket formResponse = new ModalFormResponsePacket();
+            formResponse.setFormId(Integer.parseInt(formId));
+            formResponse.setFormData("1");
+            sessions.handle(session, formResponse);
+
+            assertEquals(1, submitted.size());
+            assertEquals("Alex", submitted.get(0).player());
+            assertEquals(new SimpleFormResponse(OptionalInt.of(1)), submitted.get(0).response());
+            assertEquals(0, server.getFormManager().pendingCount());
+        } finally {
+            sessions.close();
+            server.stop();
+        }
+    }
+
+    private static LoginPacket login(KeyPair identity) throws Exception {
+        String publicKey = Base64.getEncoder().encodeToString(identity.getPublic().getEncoded());
+        JsonWebSignature clientData = new JsonWebSignature();
+        clientData.setAlgorithmHeaderValue("ES384");
+        clientData.setHeader("x5u", publicKey);
+        clientData.setPayload(JsonUtil.toJson(Map.of("GameVersion", "1.26.70")));
+        clientData.setKey(identity.getPrivate());
+        LoginPacket login = new LoginPacket();
+        login.setProtocolVersion(2259);
+        login.setAuthPayload(new TokenPayload("offline-token", AuthType.SELF_SIGNED));
+        login.setClientJwt(clientData.getCompactSerialization());
+        return login;
+    }
+
+    private static final class RecordingSender implements SessionPacketSender {
+        private final List<BedrockPacket> sent = new ArrayList<>();
+
+        @Override
+        public void send(BedrockPacket packet) {
+            sent.add(packet);
+        }
+
+        @Override
+        public void compression(PacketCompressionAlgorithm algorithm, int threshold) {
+        }
+
+        @Override
+        public void validateIdentity(PublicKey publicKey, String xuid) {
+        }
     }
 
     public static class TestPlugin implements Plugin {
