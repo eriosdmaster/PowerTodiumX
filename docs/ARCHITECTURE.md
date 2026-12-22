@@ -42,7 +42,7 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | `resource-pack` | Descoberta e distribuição de resource packs | Declarado |
 | `behavior-pack` | Descoberta e carregamento de behavior packs | Declarado |
 | `forms` | SimpleForm, ModalForm e CustomForm | Implementado |
-| `scoreboard` | Scoreboards e objetivos | Declarado |
+| `scoreboard` | Scoreboards e objetivos | Implementado |
 | `scripting` | Ciclo de vida de scripts | Declarado |
 | `plugin-api` | API Java de plugins | Declarado |
 | `plugin-loader` | Descoberta e ciclo de vida de plugins | Declarado |
