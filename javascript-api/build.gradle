@@ -1,6 +1,7 @@
 dependencies {
     api project(':behavior-pack')
     api project(':events')
+    api project(':entity')
     api project(':player')
     api project(':world')
     api project(':scheduler')

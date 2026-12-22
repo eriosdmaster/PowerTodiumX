@@ -8,7 +8,7 @@
 - Gradle 9.2.1.
 - Implementação independente, sem PocketMine-MP, Nukkit ou PowerNukkitX como base de execução.
 
-O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs oficiais. Isso não equivale a certificação de compatibilidade com o cliente oficial: login, autenticação, fluxo de sessão e interoperabilidade completa ainda são trabalho pendente.
+O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs oficiais. Login, NetworkSettings, autenticação JWT, resource packs e transições de sessão têm implementação e testes de loopback; isso não equivale a certificação de compatibilidade com o cliente oficial, cujo teste de interoperabilidade e o inicializador real de mundo ainda são pendentes.
 
 ## Regras de dependências
 
@@ -29,7 +29,7 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 | --- | --- | --- |
 | `core` | Ciclo de vida e composição do servidor | Implementado |
 | `server` | Ponto de entrada e console do processo | Implementado |
-| `network` | Transporte, sessões e rede Bedrock | Sessões, PacketReader/Writer, PacketRouter e NetherNet implementados; testes HTTP e WebRTC em loopback |
+| `network` | Transporte, sessões e rede Bedrock | Sessões, PacketReader/Writer, PacketRouter, NetherNet, pipeline Cloudburst e fluxo de login/sessão implementados; testes HTTP, WebRTC e login em loopback |
 | `bedrock-protocol` | Pacotes e serialização do protocolo | Protocolo 2259, registro de 244 IDs oficiais e API de encode/decode implementados |
 | `bedrock-codec` | Codecs binários de dados | Frame v3, codecs Cloudburst e batches raw-ZLIB implementados |
 | `bedrock-data` | Dados e mapeamentos do protocolo | Versões e constantes do protocolo 2259 implementados |
@@ -50,7 +50,7 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 | `plugin-api` | API Java de plugins | Plugin lifecycle implementado |
 | `plugin-loader` | Descoberta e ciclo de vida de plugins | Manifests, dependências, classloaders, unload e rollback implementados |
 | `php-runtime` | Runtime e ponte PHP | PHP CLI persistente, namespace `todium`, ponte Java e scoreboards com limpeza por plugin implementados |
-| `javascript-api` | Runtime e API JavaScript | QuickJS WebAssembly persistente, Behavior Pack loading e subconjunto CommonJS de `@minecraft/server` implementados |
+| `javascript-api` | Runtime e API JavaScript | QuickJS WebAssembly persistente, Behavior Pack loading e subconjunto CommonJS de `@minecraft/server` com players, blocos, weather, spawn, entities e dynamic properties implementados |
 | `storage` | Persistência transversal | Implementado |
 | `configuration` | Configurações do servidor | Implementado |
 | `console` | Sender e logging de console | Implementado |

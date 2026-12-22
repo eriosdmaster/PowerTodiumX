@@ -66,6 +66,8 @@ public final class ResourcePackManager {
         packet.setForcedToAccept(false);
         packet.setHasAddonPacks(!packs.isEmpty());
         packet.setScriptingEnabled(false);
+        packet.setWorldTemplateId(new UUID(0, 0));
+        packet.setWorldTemplateVersion("");
         for (ResourcePack pack : packs) {
             ResourcePackMetadata metadata = metadata(pack);
             packet.getResourcePackInfos().add(new ResourcePacksInfoPacket.Entry(
@@ -143,6 +145,12 @@ public final class ResourcePackManager {
 
     public synchronized State getState(String playerId) {
         return session(playerId).state;
+    }
+
+    public synchronized void close(String playerId) {
+        if (playerId != null) {
+            sessions.remove(playerId);
+        }
     }
 
     private ResourcePackSender sender(Session session) {

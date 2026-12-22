@@ -27,14 +27,14 @@ Esta etapa estabelece a base executável do projeto:
 - Behavior/Resource Pack discovery, PacketBuffer, PatrolAI e item repair.
 - World persistence, pack script/texture discovery, PacketRouter e plugin lifecycle.
 - Protocolo Bedrock 2259 com frame v3, codecs de pacotes e batches raw-ZLIB/Snappy. O registro cobre os 244 IDs oficiais verificados; os serializers são fornecidos pela biblioteca Apache-2.0 Cloudburst Protocol.
-- NetherNet com signaling HTTP/HTTPS, sessions, roteamento de pacotes, data channels WebRTC e configuração TLS por contexto Netty, PKCS12 ou PEM. Os testes abrem conexões reais somente em `127.0.0.1`.
+- NetherNet com signaling HTTP/HTTPS, sessions, roteamento de pacotes, data channels WebRTC e configuração TLS por contexto Netty, PKCS12 ou PEM. O pipeline Cloudburst implementa batches, compressão e login/sessão com binding da identidade do transporte. Os testes abrem conexões reais somente em `127.0.0.1`.
 - Plugin loader Java com manifests, dependências topológicas, classloaders изолados, unload e rollback de falhas.
 - PHP CLI real com processo persistente, ponte JSON bidirecional e namespace `todium`: plugins, comandos, eventos, scheduler, storage, players, worlds e scoreboards.
-- QuickJS WebAssembly real para Behavior Packs com `@minecraft/server` CommonJS: discovery, dependências, events, scheduler, players e blocos, sem runtime JavaScript externo.
+- QuickJS WebAssembly real para Behavior Packs com `@minecraft/server` CommonJS: discovery, dependências, events, scheduler com delay, players, blocos, weather, spawn e entities com health, teleporte e dynamic properties, sem runtime JavaScript externo.
 - Resource Packs com manifests validados, dependências, archives ZIP, SHA-256, chunks e fluxo de respostas do cliente.
 - Testes unitários, de serialização, de plugins e de integração de rede/runtime.
 
-Ainda não estão concluídos: login/autenticação e fluxo completo de sessão do cliente, a API JavaScript completa, um certificado TLS de produção emitido por CA e um teste de interoperabilidade com o cliente oficial. A cobertura do registro de pacotes não deve ser interpretada como certificação de compatibilidade completa do servidor.
+Ainda não estão concluídos: o inicializador real de mundo/`StartGamePacket`, a API JavaScript oficial completa, um certificado TLS de produção emitido por CA e um teste de interoperabilidade com o cliente oficial. O login e o fluxo de sessão implementados não devem ser interpretados como certificação de compatibilidade completa com o cliente oficial; a cobertura do registro de pacotes também não é essa certificação.
 
 ## Requisitos
 

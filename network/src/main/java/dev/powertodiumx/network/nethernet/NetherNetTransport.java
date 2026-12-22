@@ -6,6 +6,7 @@ import dev.powertodiumx.network.ConnectionId;
 import dev.powertodiumx.network.ConnectionState;
 import dev.powertodiumx.network.Session;
 import dev.powertodiumx.network.SessionManager;
+import dev.powertodiumx.network.session.ClientSessionManager;
 import dev.powertodiumx.utilities.Preconditions;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.buffer.ByteBuf;
@@ -32,6 +33,7 @@ public final class NetherNetTransport implements AutoCloseable {
     private final SessionManager sessionManager;
     private final BedrockPacketCodec packetCodec;
     private final BedrockPacketHandler packetHandler;
+    private final ClientSessionManager clientSessionManager;
     private final Map<Channel, ConnectionId> connections = new ConcurrentHashMap<>();
     private EventLoopGroup eventLoopGroup;
     private NetherNetHTTPServerSignaling signaling;
@@ -39,10 +41,20 @@ public final class NetherNetTransport implements AutoCloseable {
 
     public NetherNetTransport(NetherNetSettings settings, SessionManager sessionManager,
                               BedrockPacketCodec packetCodec, BedrockPacketHandler packetHandler) {
+        this(settings, sessionManager, packetCodec, packetHandler, null);
+    }
+
+    public NetherNetTransport(NetherNetSettings settings, SessionManager sessionManager,
+                              BedrockPacketCodec packetCodec, BedrockPacketHandler packetHandler,
+                              ClientSessionManager clientSessionManager) {
         this.settings = Preconditions.requireNonNull(settings, "settings");
         this.sessionManager = Preconditions.requireNonNull(sessionManager, "sessionManager");
         this.packetCodec = Preconditions.requireNonNull(packetCodec, "packetCodec");
         this.packetHandler = Preconditions.requireNonNull(packetHandler, "packetHandler");
+        this.clientSessionManager = clientSessionManager;
+        if (clientSessionManager != null) {
+            clientSessionManager.setGameplayHandler(packetHandler);
+        }
     }
 
     public synchronized void start() throws InterruptedException {
@@ -68,7 +80,13 @@ public final class NetherNetTransport implements AutoCloseable {
                     .childHandler(new ChannelInitializer<Channel>() {
                         @Override
                         protected void initChannel(Channel channel) {
-                            channel.pipeline().addLast(new ConnectionHandler());
+                            channel.pipeline().addLast(new ConnectionHandler(clientSessionManager != null));
+                            if (clientSessionManager != null) {
+                                channel.pipeline().addLast(new PowerTodiumBedrockInitializer(clientSessionManager, ch -> {
+                                    ConnectionId id = connections.get(ch);
+                                    return id == null ? null : sessionManager.find(id).orElse(null);
+                                }));
+                            }
                         }
                     })
                     .bind(settings.bindAddress())
@@ -98,6 +116,12 @@ public final class NetherNetTransport implements AutoCloseable {
     public void send(Session session, BedrockPacket packet) {
         Preconditions.requireNonNull(session, "session");
         Preconditions.requireNonNull(packet, "packet");
+        if (clientSessionManager != null) {
+            if (!clientSessionManager.send(session, packet)) {
+                throw new IllegalArgumentException("No client session for " + session.getId());
+            }
+            return;
+        }
         Channel channel = connections.entrySet().stream()
                 .filter(entry -> entry.getValue().equals(session.getId()))
                 .map(Map.Entry::getKey)
@@ -113,6 +137,9 @@ public final class NetherNetTransport implements AutoCloseable {
     }
 
     private void closeResources() {
+        if (clientSessionManager != null) {
+            clientSessionManager.close();
+        }
         if (serverChannel != null) {
             serverChannel.close().awaitUninterruptibly();
             serverChannel = null;
@@ -132,8 +159,13 @@ public final class NetherNetTransport implements AutoCloseable {
     }
 
     private final class ConnectionHandler extends ChannelInboundHandlerAdapter {
+        private final boolean cloudPipeline;
         private ConnectionId connectionId;
         private boolean reliable = true;
+
+        private ConnectionHandler(boolean cloudPipeline) {
+            this.cloudPipeline = cloudPipeline;
+        }
 
         @Override
         public void channelActive(ChannelHandlerContext ctx) {
@@ -157,6 +189,15 @@ public final class NetherNetTransport implements AutoCloseable {
 
         @Override
         public void channelRead(ChannelHandlerContext ctx, Object message) {
+            if (cloudPipeline) {
+                if (message instanceof NetherNetPacket packet) {
+                    ctx.fireChannelRead(packet.content().retainedSlice());
+                    ReferenceCountUtil.release(message);
+                } else {
+                    ctx.fireChannelRead(message);
+                }
+                return;
+            }
             if (!(message instanceof ByteBuf buffer) && !(message instanceof NetherNetPacket packet)) {
                 ctx.fireChannelRead(message);
                 return;
@@ -179,6 +220,9 @@ public final class NetherNetTransport implements AutoCloseable {
         public void channelInactive(ChannelHandlerContext ctx) {
             ConnectionId id = connections.remove(ctx.channel());
             if (id != null) {
+                if (clientSessionManager != null) {
+                    sessionManager.find(id).ifPresent(clientSessionManager::close);
+                }
                 sessionManager.remove(id);
             }
             ctx.fireChannelInactive();

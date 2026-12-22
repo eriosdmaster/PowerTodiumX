@@ -53,6 +53,8 @@ class ResourcePackManagerTest {
         assertEquals(ResourcePackManager.State.INFO_SENT, manager.getState("player"));
         ResourcePacksInfoPacket info = (ResourcePacksInfoPacket) sent.get(0);
         assertEquals(2, info.getResourcePackInfos().size());
+        assertEquals(new UUID(0, 0), info.getWorldTemplateId());
+        assertEquals("", info.getWorldTemplateVersion());
 
         ResourcePackClientResponsePacket send = new ResourcePackClientResponsePacket();
         send.setStatus(ResourcePackClientResponsePacket.Status.SEND_PACKS);
@@ -86,6 +88,8 @@ class ResourcePackManagerTest {
         completed.setStatus(ResourcePackClientResponsePacket.Status.COMPLETED);
         manager.handleResponse("player", completed);
         assertEquals(ResourcePackManager.State.COMPLETED, manager.getState("player"));
+        manager.close("player");
+        assertThrows(IllegalArgumentException.class, () -> manager.getState("player"));
     }
 
     @Test

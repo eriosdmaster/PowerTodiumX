@@ -2,10 +2,10 @@
 
 ## Cloudburst Protocol
 
-- artifacts: `org.cloudburstmc.protocol:bedrock-codec` e artefatos relacionados.
+- artifacts: `org.cloudburstmc.protocol:bedrock-codec` e `org.cloudburstmc.protocol:bedrock-connection`.
 - versão fixada: `3.0.0.Beta15-20261214.154523-9`.
 - license: Apache License 2.0.
-- uso: serializers, definições e helpers do protocolo Bedrock 2259.
+- uso: serializers, definições, helpers, pipeline de conexão e validação JWT do protocolo Bedrock 2259.
 - projeto: https://github.com/CloudburstMC/Protocol
 
 ## Cloudburst NetherNet

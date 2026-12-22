@@ -79,6 +79,10 @@ public final class Entity {
         metadata.put(Preconditions.requireNotBlank(key, "key"), Preconditions.requireNonNull(value, "value"));
     }
 
+    public synchronized void removeMetadata(String key) {
+        metadata.remove(Preconditions.requireNotBlank(key, "key"));
+    }
+
     public synchronized Optional<String> getMetadata(String key) {
         Preconditions.requireNotBlank(key, "key");
         return Optional.ofNullable(metadata.get(key));

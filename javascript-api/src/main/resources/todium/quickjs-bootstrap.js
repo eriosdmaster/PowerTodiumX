@@ -104,11 +104,75 @@ function __powertodiumDimension(worldId) {
                 properties: block.properties || {}
             });
         },
+        breakBlock: function (location) {
+            return __powertodiumJavaCall('world.breakBlock', {
+                world: worldId, x: location.x, y: location.y, z: location.z
+            });
+        },
         getTime: function () {
             return __powertodiumJavaCall('world.getTime', { world: worldId });
         },
         setTime: function (time) {
             return __powertodiumJavaCall('world.setTime', { world: worldId, time: time });
+        },
+        getWeather: function () {
+            return __powertodiumJavaCall('world.getWeather', { world: worldId });
+        },
+        setWeather: function (weather) {
+            return __powertodiumJavaCall('world.setWeather', { world: worldId, weather: String(weather) });
+        },
+        getSpawn: function () {
+            return __powertodiumJavaCall('world.getSpawn', { world: worldId });
+        },
+        setSpawn: function (location) {
+            return __powertodiumJavaCall('world.setSpawn', {
+                world: worldId, x: location.x, y: location.y, z: location.z
+            });
+        }
+    };
+}
+
+function __powertodiumPlayer(data) {
+    return {
+        id: data.id,
+        name: data.name,
+        typeId: data.typeId,
+        gameMode: data.gameMode,
+        location: data.location
+    };
+}
+
+function __powertodiumEntity(id) {
+    function data() {
+        return __powertodiumJavaCall('entities.get', { id: String(id) }).entity;
+    }
+    return {
+        id: String(id),
+        get typeId() { const value = data(); return value ? value.typeId : undefined; },
+        get location() { const value = data(); return value ? value.location : undefined; },
+        get health() { const value = data(); return value ? value.health : undefined; },
+        get maxHealth() { const value = data(); return value ? value.maxHealth : undefined; },
+        teleport: function (location) {
+            return __powertodiumJavaCall('entity.teleport', {
+                id: String(id), x: location.x, y: location.y, z: location.z
+            }).success;
+        },
+        damage: function (amount) {
+            return __powertodiumJavaCall('entity.damage', { id: String(id), amount: amount }).success;
+        },
+        heal: function (amount) {
+            return __powertodiumJavaCall('entity.heal', { id: String(id), amount: amount }).success;
+        },
+        remove: function () {
+            return __powertodiumJavaCall('entity.remove', { id: String(id) }).success;
+        },
+        getDynamicProperty: function (key) {
+            return __powertodiumJavaCall('entity.getProperty', { id: String(id), key: String(key) }).value;
+        },
+        setDynamicProperty: function (key, value) {
+            return __powertodiumJavaCall('entity.setProperty', {
+                id: String(id), key: String(key), value: value === undefined ? null : value
+            }).success;
         }
     };
 }
@@ -116,10 +180,23 @@ function __powertodiumDimension(worldId) {
 var __powertodiumApi = {
     world: {
         getPlayers: function () {
-            return __powertodiumJavaCall('players.list', {}).players || [];
+            const players = __powertodiumJavaCall('players.list', {}).players || [];
+            return players.map(__powertodiumPlayer);
         },
         getAllPlayers: function () {
             return this.getPlayers();
+        },
+        getPlayer: function (id) {
+            const result = __powertodiumJavaCall('players.get', { id: String(id) });
+            return result.player ? __powertodiumPlayer(result.player) : null;
+        },
+        getEntities: function () {
+            const entities = __powertodiumJavaCall('entities.list', {}).entities || [];
+            return entities.map(function (entity) { return __powertodiumEntity(entity.id); });
+        },
+        getEntity: function (id) {
+            const result = __powertodiumJavaCall('entities.get', { id: String(id) });
+            return result.entity ? __powertodiumEntity(id) : null;
         },
         getDimension: function (name) {
             const result = __powertodiumJavaCall('worlds.dimension', { dimension: name });
@@ -128,12 +205,14 @@ var __powertodiumApi = {
         afterEvents: __powertodiumAfterEvents
     },
     system: {
-        run: function (callback) {
+        run: function (callback, delayTicks) {
+            const delay = delayTicks === undefined ? 0 : Number(delayTicks);
+            if (!Number.isFinite(delay) || delay < 0) throw new Error('delayTicks must be non-negative');
             const id = __powertodiumCallbackId(callback, __powertodiumOwner);
             __powertodiumJavaCall('scheduler.schedule', {
                 owner: __powertodiumOwner,
                 callback: id,
-                delayTicks: 0
+                delayTicks: delay
             });
             return id;
         },

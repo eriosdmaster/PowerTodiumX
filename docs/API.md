@@ -66,7 +66,7 @@ Além da descoberta de manifests, `BehaviorPack.discoverScripts()` lista arquivo
 
 `ResourcePackManager` valida `header.uuid`, versão tripla e module `resources`, ordena dependências internas e gera archives ZIP determinísticos com SHA-256. O fluxo por jogador implementa `ResourcePacksInfoPacket`, `ResourcePackDataInfoPacket`, `ResourcePackChunkDataPacket`, `ResourcePackStackPacket` e respostas `SEND_PACKS`, `HAVE_ALL_PACKS` e `COMPLETED`.
 
-`ResourcePackSender` conecta o manager a um transporte. O sender é síncrono: chunks são liberados após `send`; implementações assíncronas devem reter ou copiar o buffer. No NetherNet, `NetherNetTransport.send(session, packet)` codifica e envia packets confiáveis no data channel; o teste abre uma conexão real em loopback nos dois sentidos.
+`ResourcePackSender` conecta o manager a um transporte. O sender é síncrono: chunks são liberados após `send`; implementações assíncronas devem reter ou copiar o buffer. No modo Cloudburst do NetherNet, o pipeline codifica batches e compressão e `ClientSessionManager` integra o fluxo de resource packs ao login. `ResourcePackManager.close(playerId)` libera o estado por jogador no disconnect. Os testes abrem conexões reais em loopback nos dois sentidos.
 
 ## PacketBuffer
 
@@ -223,7 +223,7 @@ session.transitionTo(ConnectionState.CONNECTED);
 sessions.remove(session.getId());
 ```
 
-`NetherNetTransport` implementa signaling HTTP/HTTPS, data channels WebRTC, sessions e roteamento de packets Bedrock. Os testes usam somente loopback e identidades com chaves fixadas. A autenticação completa do cliente ainda precisa de validação de produção.
+`NetherNetTransport` implementa signaling HTTP/HTTPS, data channels WebRTC, sessions e roteamento de packets Bedrock. O construtor original mantém o modo raw; o construtor com `ClientSessionManager` ativa o pipeline Cloudburst v3, batches, compressão e o fluxo `RequestNetworkSettingsPacket` → `NetworkSettingsPacket` → `LoginPacket` → resource packs → inicialização. `LoginAuthenticator` valida chains JWT e client data, delega tokens Mojang e permite offline somente quando configurado explicitamente. O adaptador NetherNet verifica o binding da chave e, quando presente, o XUID do transporte. Os testes usam somente loopback e identidades com chaves fixadas. O inicializador de mundo deve fornecer um `StartGamePacket` antes de `PLAYER_SPAWN`; a inicialização real de mundo ainda está pendente.
 
 ## Ciclo de vida
 
@@ -246,7 +246,7 @@ O teste de cobertura lê os 244 IDs oficiais e verifica factory e serializer de 
 
 `NetherNetSettings` configura bind address, `OperatorIdentity`, `TokenTrust`, `PongData`, HTTP e TLS. Use `create(address, identity, sslContext)`, `create(address, identity, certificateChain, privateKey)` ou `create(address, identity, pkcs12Path, password)` para configurar TLS; `withSslContext` também está disponível. Senhas não são armazenadas no settings. Se `requiresTls` estiver ativo sem contexto, `NetherNetTransport.start()` falha antes de abrir o listener, em vez de iniciar em plaintext. `NetherNetTransport` gera o signaling Cloudburst, abre o servidor Netty, cria sessions e entrega packets ao `BedrockPacketHandler`.
 
-Os testes abrem um data channel WebRTC real entre cliente e servidor em `127.0.0.1`, fixam as chaves públicas das identidades e roteiam um `RequestNetworkSettingsPacket`. Não foi executado um teste com o cliente oficial do Minecraft.
+Os testes abrem data channels WebRTC reais entre cliente e servidor em `127.0.0.1`, fixam as chaves públicas das identidades e exercitam NetworkSettings, login e resource packs até `ResourcePackStackPacket`; o modo raw também é testado nos dois sentidos. Não foi realizado um teste com o cliente oficial do Minecraft nem validação de produção dos tokens Mojang.
 
 ## Plugin loader Java
 
@@ -297,14 +297,14 @@ A API de scoreboard do PHP expõe `registerScoreboardObjective()`, `unregisterSc
 
 `JavaScriptRuntime` executa QuickJS real compilado para WebAssembly, com limites de tempo e memória e ponte síncrona bidirecional Java ↔ JavaScript. Não requer runtime JavaScript externo. `JavaScriptPackManager` descobre Behavior Packs, lê o module `script`, valida o entry e ordena dependências internas conhecidas; dependências externas são mantidas como metadados.
 
-O bridge CommonJS `@minecraft/server` implementa `world.getPlayers()`, `world.getAllPlayers()`, `world.getDimension()`, `dimension.getBlock()`, `dimension.setBlock()`, `dimension.getTime()`, `dimension.setTime()`, `world.afterEvents`, `system.afterEvents` e `system.run()`. Scripts usam `require('@minecraft/server')`.
+O bridge CommonJS `@minecraft/server` implementa snapshots de `world.getPlayers()`, `world.getAllPlayers()` e `world.getPlayer()`, `world.getDimension()`, `dimension.getBlock()`, `dimension.setBlock()`, `dimension.breakBlock()`, `dimension.getTime()`, `dimension.setTime()`, `dimension.getWeather()`, `dimension.setWeather()`, `dimension.getSpawn()`, `dimension.setSpawn()`, `world.getEntities()`, `world.getEntity()`, eventos `world.afterEvents`/`system.afterEvents` e `system.run(callback, delayTicks?)`. Entities expõem `typeId`, `location`, `health`, `maxHealth`, `teleport`, `damage`, `heal`, `remove`, `getDynamicProperty` e `setDynamicProperty`; properties usam JSON nos metadados e `null` remove a chave. Players são snapshots somente leitura até haver sincronização de rede. Scripts usam `require('@minecraft/server')`.
 
-O loader CommonJS suportado implementa `require('@minecraft/server')` e encapsula cada entry com `module` e `exports`; outros módulos e ES modules não são carregados. A API oficial completa, entities, items, forms, scoreboards e custom components ainda não são implementações completas. O runtime não deve ser descrito como compatibilidade total com `@minecraft/server`.
+O loader CommonJS suportado implementa `require('@minecraft/server')` e encapsula cada entry com `module` e `exports`; outros módulos e ES modules não são carregados. Items, forms, scoreboards, custom components, events before, sincronização de players e a API oficial completa ainda não são implementações completas. Entities ficam no registry global do servidor, não são filtradas por dimensão. O runtime não deve ser descrito como compatibilidade total com `@minecraft/server`.
 
 ## Limitações explícitas
 
-- Login, autenticação e fluxo completo de sessão do cliente Bedrock.
-- Integração automática de resource packs no login e inicialização completa de mundo.
+- Inicializador real de mundo/`StartGamePacket` e sincronização completa de gameplay após o login.
+- Validação de produção dos tokens Mojang e teste de interoperabilidade com o cliente oficial.
 - Criptografia completa da sessão Bedrock e certificado TLS de produção emitido por CA.
-- Interoperabilidade com o cliente oficial e testes de carga de rede.
+- Testes de carga de rede.
 - APIs PHP ainda não implementadas para forms/resource packs; a API JavaScript está limitada ao subconjunto CommonJS documentado acima e não expõe forms, scoreboards ou packs.
