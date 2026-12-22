@@ -1,6 +1,8 @@
 dependencies {
     api project(':bedrock-protocol')
+    api project(':resource-pack')
     implementation project(':utilities')
     api 'org.cloudburstmc.netty:netty-transport-nethernet:2.0.0.CR6-20261216.102519-32'
+    api 'org.cloudburstmc.protocol:bedrock-connection:3.0.0.Beta15-20261214.154523-9'
     runtimeOnly 'dev.opencollab:libdatachannel-java-arch-detect:0.24.6.0-20261211.180842-17'
 }

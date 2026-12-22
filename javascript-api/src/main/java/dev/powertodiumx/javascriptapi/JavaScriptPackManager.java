@@ -1,5 +1,6 @@
 package dev.powertodiumx.javascriptapi;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -7,6 +8,9 @@ import dev.powertodiumx.behaviorpack.BehaviorPack;
 import dev.powertodiumx.block.Block;
 import dev.powertodiumx.events.EventBus;
 import dev.powertodiumx.events.EventPriority;
+import dev.powertodiumx.entity.Entity;
+import dev.powertodiumx.entity.EntityRegistry;
+import dev.powertodiumx.entity.Vector3;
 import dev.powertodiumx.player.Player;
 import dev.powertodiumx.player.PlayerRegistry;
 import dev.powertodiumx.scheduler.AsyncTask;
@@ -16,6 +20,7 @@ import dev.powertodiumx.world.BlockPos;
 import dev.powertodiumx.world.Dimension;
 import dev.powertodiumx.world.World;
 import dev.powertodiumx.world.WorldManager;
+import dev.powertodiumx.world.Weather;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -31,10 +36,13 @@ import java.util.Map;
 import java.util.Set;
 
 public final class JavaScriptPackManager implements JavaScriptBridge, AutoCloseable {
+    private static final Gson GSON = new Gson();
+
     private final Path root;
     private final JavaScriptRuntime runtime;
     private final EventBus events;
     private final PlayerRegistry players;
+    private final EntityRegistry entities;
     private final WorldManager worlds;
     private final ServerScheduler scheduler;
     private final Map<String, Pack> loaded = new LinkedHashMap<>();
@@ -43,18 +51,30 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
 
     public JavaScriptPackManager(Path root, EventBus events, PlayerRegistry players,
                                  WorldManager worlds, ServerScheduler scheduler) {
-        this(root, new JavaScriptRuntime(), events, players, worlds, scheduler);
+        this(root, new JavaScriptRuntime(), events, players, worlds, scheduler, new EntityRegistry());
     }
 
     public JavaScriptPackManager(Path root, JavaScriptRuntime runtime, EventBus events,
                                  PlayerRegistry players, WorldManager worlds, ServerScheduler scheduler) {
+        this(root, runtime, events, players, worlds, scheduler, new EntityRegistry());
+    }
+
+    public JavaScriptPackManager(Path root, JavaScriptRuntime runtime, EventBus events,
+                                 PlayerRegistry players, WorldManager worlds, ServerScheduler scheduler,
+                                 EntityRegistry entities) {
         this.root = Preconditions.requireNonNull(root, "root").toAbsolutePath().normalize();
         this.runtime = Preconditions.requireNonNull(runtime, "runtime");
         this.events = Preconditions.requireNonNull(events, "events");
         this.players = Preconditions.requireNonNull(players, "players");
+        this.entities = Preconditions.requireNonNull(entities, "entities");
         this.worlds = Preconditions.requireNonNull(worlds, "worlds");
         this.scheduler = Preconditions.requireNonNull(scheduler, "scheduler");
         runtime.setBridge(this);
+    }
+
+    public JavaScriptPackManager(Path root, EventBus events, PlayerRegistry players,
+                                 WorldManager worlds, ServerScheduler scheduler, EntityRegistry entities) {
+        this(root, new JavaScriptRuntime(), events, players, worlds, scheduler, entities);
     }
 
     public synchronized void loadAll() throws IOException {
@@ -134,16 +154,96 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
     public Object call(String method, Map<String, Object> arguments) {
         return switch (method) {
             case "players.list" -> Map.of("players", players.ids().stream().map(players::require).map(JavaScriptPackManager::playerData).toList());
+            case "players.get" -> Collections.singletonMap("player", players.get(java.util.UUID.fromString((String) arguments.get("id")))
+                    .map(JavaScriptPackManager::playerData).orElse(null));
             case "worlds.dimension" -> Collections.singletonMap("world", findDimension((String) arguments.get("dimension"))
                     .map(JavaScriptPackManager::worldData).orElse(null));
             case "world.getBlock" -> blockData(world(arguments).getBlock(position(arguments)).orElse(null));
+            case "world.breakBlock" -> blockData(world(arguments).breakBlock(position(arguments)).orElse(null));
             case "world.setBlock" -> setBlock(arguments);
             case "world.getTime" -> world(arguments).getTime();
             case "world.setTime" -> setTime(arguments);
+            case "world.getWeather" -> world(arguments).getWeather().name().toLowerCase(java.util.Locale.ROOT);
+            case "world.setWeather" -> setWeather(arguments);
+            case "world.getSpawn" -> blockPosData(world(arguments).getSpawn());
+            case "world.setSpawn" -> setSpawn(arguments);
+            case "entities.list" -> Map.of("entities", entities.ids().stream().map(entities::require)
+                    .map(JavaScriptPackManager::entityData).toList());
+            case "entities.get" -> Collections.singletonMap("entity", entities.get(java.util.UUID.fromString((String) arguments.get("id")))
+                    .map(JavaScriptPackManager::entityData).orElse(null));
+            case "entity.teleport" -> entityTeleport(arguments);
+            case "entity.damage" -> entityDamage(arguments, false);
+            case "entity.heal" -> entityDamage(arguments, true);
+            case "entity.remove" -> removeEntity(arguments);
+            case "entity.getProperty" -> getProperty(arguments);
+            case "entity.setProperty" -> setProperty(arguments);
             case "events.listen" -> listen(arguments);
             case "scheduler.schedule" -> schedule(arguments);
             default -> throw new IllegalArgumentException("Unknown JavaScript bridge method: " + method);
         };
+    }
+
+    private Map<String, Object> setWeather(Map<String, Object> arguments) {
+        String value = (String) arguments.get("weather");
+        World world = world(arguments);
+        world.setWeather(Weather.valueOf(value.toUpperCase(java.util.Locale.ROOT)));
+        return Map.of("success", true);
+    }
+
+    private Map<String, Object> setSpawn(Map<String, Object> arguments) {
+        world(arguments).setSpawn(new BlockPos(((Number) arguments.get("x")).intValue(),
+                ((Number) arguments.get("y")).intValue(), ((Number) arguments.get("z")).intValue()));
+        return Map.of("success", true);
+    }
+
+    private Map<String, Object> entityTeleport(Map<String, Object> arguments) {
+        Entity entity = entity(arguments);
+        entity.teleport(vector(arguments));
+        return Map.of("success", true);
+    }
+
+    private Map<String, Object> entityDamage(Map<String, Object> arguments, boolean heal) {
+        Entity entity = entity(arguments);
+        double amount = ((Number) arguments.get("amount")).doubleValue();
+        if (heal) entity.heal(amount);
+        else entity.damage(amount);
+        return Map.of("success", true);
+    }
+
+    private Map<String, Object> removeEntity(Map<String, Object> arguments) {
+        java.util.UUID id = java.util.UUID.fromString((String) arguments.get("id"));
+        entities.require(id);
+        entities.unregister(id);
+        return Map.of("success", true);
+    }
+
+    private Map<String, Object> getProperty(Map<String, Object> arguments) {
+        Entity entity = entity(arguments);
+        String key = (String) arguments.get("key");
+        return Collections.singletonMap("value", entity.getMetadata(key)
+                .map(JavaScriptPackManager::decodeProperty).orElse(null));
+    }
+
+    private Map<String, Object> setProperty(Map<String, Object> arguments) {
+        Entity entity = entity(arguments);
+        String key = (String) arguments.get("key");
+        Object value = arguments.get("value");
+        if (value == null) entity.removeMetadata(key);
+        else entity.setMetadata(key, GSON.toJson(value));
+        return Map.of("success", true);
+    }
+
+    private Entity entity(Map<String, Object> arguments) {
+        return entities.require(java.util.UUID.fromString((String) arguments.get("id")));
+    }
+
+    private static Vector3 vector(Map<String, Object> arguments) {
+        return new Vector3(((Number) arguments.get("x")).doubleValue(),
+                ((Number) arguments.get("y")).doubleValue(), ((Number) arguments.get("z")).doubleValue());
+    }
+
+    private static Object decodeProperty(String value) {
+        return GSON.fromJson(value, Object.class);
     }
 
     private Map<String, Pack> discoverPacks() throws IOException {
@@ -333,7 +433,23 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
     }
 
     private static Map<String, Object> playerData(Player player) {
-        return Map.of("id", player.id().toString(), "name", player.name(), "typeId", "minecraft:player");
+        return Map.of("id", player.id().toString(), "name", player.name(), "typeId", "minecraft:player",
+                "gameMode", player.gameMode().name().toLowerCase(java.util.Locale.ROOT),
+                "location", vectorData(player.position()));
+    }
+
+    private static Map<String, Object> entityData(Entity entity) {
+        return Map.of("id", entity.getId().toString(), "typeId", entity.getType().id(),
+                "location", vectorData(entity.getPosition()), "health", entity.getHealth(),
+                "maxHealth", entity.getMaxHealth(), "state", entity.getState().name().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    private static Map<String, Object> vectorData(Vector3 vector) {
+        return Map.of("x", vector.x(), "y", vector.y(), "z", vector.z());
+    }
+
+    private static Map<String, Object> blockPosData(BlockPos position) {
+        return Map.of("x", position.x(), "y", position.y(), "z", position.z());
     }
 
     private static Map<String, Object> worldData(World world) {
