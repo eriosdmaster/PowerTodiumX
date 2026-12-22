@@ -6,6 +6,7 @@ import dev.powertodiumx.configuration.ServerSettings;
 import dev.powertodiumx.events.EventBus;
 import dev.powertodiumx.network.SessionManager;
 import dev.powertodiumx.network.nethernet.NetherNetTransport;
+import dev.powertodiumx.javascriptapi.JavaScriptPackManager;
 import dev.powertodiumx.phpruntime.PhpPluginManager;
 import dev.powertodiumx.pluginloader.PluginLoader;
 import dev.powertodiumx.scheduler.ServerScheduler;
@@ -28,6 +29,7 @@ public final class PowerTodiumServer implements AutoCloseable {
     private NetherNetTransport netherNetTransport;
     private PluginLoader pluginLoader;
     private PhpPluginManager phpPluginManager;
+    private JavaScriptPackManager javaScriptPackManager;
 
     public PowerTodiumServer() {
         this(ServerSettings.defaults());
@@ -69,6 +71,9 @@ public final class PowerTodiumServer implements AutoCloseable {
             }
             if (phpPluginManager != null) {
                 phpPluginManager.loadAll();
+            }
+            if (javaScriptPackManager != null) {
+                javaScriptPackManager.loadAll();
             }
             eventBus.publish(new ServerEvents.Starting(this));
             state.set(ServerState.RUNNING);
@@ -160,6 +165,13 @@ public final class PowerTodiumServer implements AutoCloseable {
         this.phpPluginManager = Preconditions.requireNonNull(phpPluginManager, "phpPluginManager");
     }
 
+    public synchronized void setJavaScriptPackManager(JavaScriptPackManager javaScriptPackManager) {
+        if (state.get() != ServerState.NEW) {
+            throw new IllegalStateException("JavaScript pack manager must be configured before startup");
+        }
+        this.javaScriptPackManager = Preconditions.requireNonNull(javaScriptPackManager, "javaScriptPackManager");
+    }
+
     private void closeAfterFailure(Throwable original) {
         try {
             closeResources();
@@ -175,6 +187,17 @@ public final class PowerTodiumServer implements AutoCloseable {
                 phpPluginManager.close();
             } catch (RuntimeException exception) {
                 failure = exception;
+            }
+        }
+        if (javaScriptPackManager != null) {
+            try {
+                javaScriptPackManager.close();
+            } catch (RuntimeException exception) {
+                if (failure == null) {
+                    failure = exception;
+                } else {
+                    failure.addSuppressed(exception);
+                }
             }
         }
         if (pluginLoader != null) {

@@ -13,7 +13,7 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 ## Regras de dependências
 
 - `server` depende de `core` e `console`.
-- `core` depende de `events`, `scheduler`, `command`, `network`, `plugin-loader`, `php-runtime` e `configuration`.
+- `core` depende de `events`, `scheduler`, `command`, `network`, `plugin-loader`, `php-runtime`, `javascript-api` e `configuration`.
 - `bedrock-protocol` depende de `bedrock-codec` e `bedrock-data`.
 - `network` depende de `bedrock-protocol` e da biblioteca Cloudburst NetherNet.
 - `plugin-loader` depende de `plugin-api`; `php-runtime` depende dos serviços Java de comandos, eventos, players, worlds, scheduler e storage.
@@ -43,14 +43,14 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 | `command` | Comandos, aliases e despacho | Implementado |
 | `permission` | Permissões e grupos | Implementado |
 | `resource-pack` | Descoberta e distribuição de resource packs | Descoberta, manifest reading e texture discovery implementados; distribuição pendente |
-| `behavior-pack` | Descoberta e carregamento de behavior packs | Descoberta, manifest reading e script discovery implementados; script runtime pendente |
+| `behavior-pack` | Descoberta e carregamento de behavior packs | Descoberta, manifest reading, script discovery e carregamento via `javascript-api` implementados |
 | `forms` | SimpleForm, ModalForm e CustomForm | Implementado |
 | `scoreboard` | Scoreboards e objetivos | Implementado |
 | `scripting` | Ciclo de vida de scripts | Declarado |
 | `plugin-api` | API Java de plugins | Plugin lifecycle implementado |
 | `plugin-loader` | Descoberta e ciclo de vida de plugins | Manifests, dependências, classloaders, unload e rollback implementados |
 | `php-runtime` | Runtime e ponte PHP | PHP CLI persistente, namespace `todium` e ponte Java implementados |
-| `javascript-api` | Runtime e API JavaScript | Declarado |
+| `javascript-api` | Runtime e API JavaScript | Node.js persistente, Behavior Pack loading e subconjunto CommonJS de `@minecraft/server` implementados |
 | `storage` | Persistência transversal | Implementado |
 | `configuration` | Configurações do servidor | Implementado |
 | `console` | Sender e logging de console | Implementado |
@@ -60,11 +60,12 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 
 ## Testes
 
-Cada subsistema implementado possui testes. A suíte inclui cobertura dos 244 IDs oficiais, round-trips de pacotes, batches comprimidos, plugins Java compilados em JAR, PHP CLI real e uma conexão WebRTC NetherNet em loopback. Testes de interoperabilidade com o cliente oficial ainda são pendentes.
+Cada subsistema implementado possui testes. A suíte inclui cobertura dos 244 IDs oficiais, round-trips de pacotes, batches comprimidos, plugins Java compilados em JAR, PHP CLI real, Node.js real e uma conexão WebRTC NetherNet em loopback. Testes de interoperabilidade com o cliente oficial ainda são pendentes.
 
 ## Terceiros e licenças
 
 - Cloudburst Protocol e Cloudburst NetherNet: Apache License 2.0; fornecem os serializers e o transporte WebRTC.
 - Gson: Apache License 2.0; usado para manifests e protocolo JSON do PHP.
-- PHP CLI: executado como processo externo, não redistribution no repositório.
+- Node.js: executado como processo externo, não redistribuído no repositório; usado pelos testes e Behavior Packs.
+- PHP CLI: executado como processo externo, não redistribuído no repositório.
 - Os schemas JSON da Mojang foram usados somente para verificação de IDs durante o desenvolvimento e não são redistribuídos neste repositório.

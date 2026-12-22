@@ -52,7 +52,7 @@ dispatcher.dispatch(sender, "help");
 
 ## Pack Discovery
 
-Além da descoberta de manifests, `BehaviorPack.discoverScripts()` lista arquivos `.js` e `ResourcePack.discoverTextures()` lista arquivos `.png`.
+Além da descoberta de manifests, `BehaviorPack.discoverScripts()` lista arquivos `.js` e `ResourcePack.discoverTextures()` lista arquivos `.png`. `JavaScriptPackManager` carrega os entries de script e ordena dependências conhecidas.
 
 ## PacketRouter e plugins
 
@@ -60,7 +60,7 @@ Além da descoberta de manifests, `BehaviorPack.discoverScripts()` lista arquivo
 
 ## Packs
 
-`BehaviorPack.discover()` e `ResourcePack.discover()` encontram diretórios com `manifest.json` e expõem o conteúdo bruto do manifest. O parsing completo do JSON e o script runtime ainda estão pendentes.
+`BehaviorPack.discover()` e `ResourcePack.discover()` encontram diretórios com `manifest.json` e expõem o conteúdo bruto do manifest. O `JavaScriptPackManager` faz o parsing dos modules de script e carrega os entries.
 
 ## PacketBuffer
 
@@ -221,7 +221,7 @@ sessions.remove(session.getId());
 
 ## Ciclo de vida
 
-`PowerTodiumServer` expõe `start()`, `stop()`, `getEventBus()`, `getScheduler()`, `getCommandDispatcher()`, `getSessionManager()` e `getSettings()`. Os eventos `Starting`, `Started`, `Stopping` e `Stopped` estão em `ServerEvents`. `setNetherNetTransport`, `setPluginLoader` e `setPhpPluginManager` configuram integrações opcionais antes do startup; nenhum listener ou runtime PHP é iniciado por padrão.
+`PowerTodiumServer` expõe `start()`, `stop()`, `getEventBus()`, `getScheduler()`, `getCommandDispatcher()`, `getSessionManager()` e `getSettings()`. Os eventos `Starting`, `Started`, `Stopping` e `Stopped` estão em `ServerEvents`. `setNetherNetTransport`, `setPluginLoader`, `setPhpPluginManager` e `setJavaScriptPackManager` configuram integrações opcionais antes do startup; nenhum listener ou runtime externo é iniciado por padrão.
 
 ## Protocolo Bedrock 2259
 
@@ -285,10 +285,18 @@ return new class extends \todium\PluginBase {
 
 O manifest PHP tem `name`, `version`, `api` e `main`; `depends` e `class` são opcionais. O bridge implementa logger, players, worlds, storage, comandos, eventos e tarefas agendadas. Forms, scoreboards, resource packs e a API JavaScript completa ainda não estão expostas pelo bridge PHP.
 
+## JavaScript e Behavior Packs
+
+`JavaScriptRuntime` executa Node.js real com timeout e ponte JSON síncrona bidirecional. `JavaScriptPackManager` descobre Behavior Packs, lê o module `script`, valida o entry e ordena dependências internas conhecidas; dependências externas são mantidas como metadados.
+
+O bridge CommonJS `@minecraft/server` implementa `world.getPlayers()`, `world.getAllPlayers()`, `world.getDimension()`, `dimension.getBlock()`, `dimension.setBlock()`, `dimension.getTime()`, `dimension.setTime()`, `world.afterEvents`, `system.afterEvents` e `system.run()`. Scripts usam `require('@minecraft/server')`.
+
+A API oficial completa, ES modules, entities, items, forms, scoreboards e custom components ainda não são implementações completas. O runtime não deve ser descrito como compatibilidade total com `@minecraft/server`.
+
 ## Limitações explícitas
 
 - Login, autenticação e fluxo completo de sessão do cliente Bedrock.
 - Distribuição de resource packs e inicialização completa de mundo.
 - Snappy, criptografia completa da sessão e configuração TLS de produção do signaling.
 - Interoperabilidade com o cliente oficial e testes de carga de rede.
-- Runtime JavaScript e APIs PHP ainda não implementadas para forms/scoreboards/packs.
+- APIs PHP e JavaScript ainda não implementadas para forms/scoreboards/packs; JavaScript está limitado ao subconjunto CommonJS documentado acima.
