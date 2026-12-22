@@ -5,11 +5,21 @@ import dev.powertodiumx.configuration.ServerSettings;
 import dev.powertodiumx.events.EventPriority;
 import dev.powertodiumx.network.ConnectionState;
 import dev.powertodiumx.network.Session;
+import dev.powertodiumx.pluginapi.Plugin;
+import dev.powertodiumx.pluginapi.PluginManager;
+import dev.powertodiumx.pluginloader.PluginLoader;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -78,6 +88,52 @@ class PowerTodiumServerTest {
         server.stop();
 
         assertEquals(ServerState.STOPPED, server.getState());
+    }
+
+    @Test
+    void optionalPluginLoaderParticipatesInServerLifecycle(@TempDir Path temp) throws Exception {
+        Path pluginDirectory = Files.createDirectories(temp.resolve("test"));
+        String mainClass = TestPlugin.class.getName();
+        String classResource = mainClass.replace('.', '/') + ".class";
+        try (InputStream input = TestPlugin.class.getClassLoader().getResourceAsStream(classResource);
+             JarOutputStream jar = new JarOutputStream(Files.newOutputStream(pluginDirectory.resolve("test.jar")))) {
+            jar.putNextEntry(new JarEntry(classResource));
+            input.transferTo(jar);
+            jar.closeEntry();
+        }
+        Files.writeString(pluginDirectory.resolve("plugin.json"), """
+                {
+                  "name": "test",
+                  "version": "1.0.0",
+                  "main": "%s",
+                  "api": "1.0"
+                }
+                """.formatted(mainClass));
+        TestPlugin.disables = 0;
+        PluginManager plugins = new PluginManager();
+        PowerTodiumServer server = new PowerTodiumServer();
+        server.setPluginLoader(new PluginLoader(temp, plugins));
+        server.start();
+        assertEquals(Set.of("test"), plugins.getEnabledPlugins());
+
+        server.stop();
+
+        assertEquals(0, plugins.size());
+        assertEquals(1, TestPlugin.disables);
+    }
+
+    public static class TestPlugin implements Plugin {
+        private static int disables;
+
+        @Override
+        public String getName() {
+            return "test";
+        }
+
+        @Override
+        public void onDisable() {
+            disables++;
+        }
     }
 
     private static final class TestSender implements CommandSender {
