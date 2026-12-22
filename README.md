@@ -25,9 +25,10 @@ Esta etapa estabelece a base executável do projeto:
 - Player session com GameMode e PlayerRegistry.
 - Block break/place, item enchantments e entity AI básico.
 - Behavior/Resource Pack discovery, PacketBuffer, PatrolAI e item repair.
+- World persistence, pack script/texture discovery, PacketRouter e plugin lifecycle.
 - Testes unitários dos subsistemas implementados.
 
-O transporte de rede e o protocolo Bedrock ainda não estão implementados; o gerenciamento de sessões já está disponível. Mundos, entidades, inventários, plugins e runtimes PHP/JavaScript também estão pendentes.
+O transporte de rede, o protocolo Bedrock completo, o plugin loader e os runtimes PHP/JavaScript ainda estão pendentes; o gerenciamento de sessões e o ciclo de vida básico de plugins já estão disponíveis.
 
 ## Requisitos
 

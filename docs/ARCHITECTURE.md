@@ -26,11 +26,11 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | --- | --- | --- |
 | `core` | Ciclo de vida e composição do servidor | Implementado |
 | `server` | Ponto de entrada e console do processo | Implementado |
-| `network` | Transporte, sessões e rede Bedrock | Sessões e PacketReader/Writer primitivos implementados; transporte, NetherNet e protocolo completo pendentes |
+| `network` | Transporte, sessões e rede Bedrock | Sessões, PacketReader/Writer e PacketRouter implementados; transporte, NetherNet e protocolo completo pendentes |
 | `bedrock-protocol` | Pacotes e serialização do protocolo | Declarado |
 | `bedrock-codec` | Codecs binários de dados | Declarado |
 | `bedrock-data` | Dados e mapeamentos do protocolo | Declarado |
-| `world` | Mundos, chunks, persistência e dimensões | Mundos, chunks, dimensões, tempo, clima e spawn implementados; persistência pendente |
+| `world` | Mundos, chunks, persistência e dimensões | Mundos, chunks, dimensões, tempo, clima, spawn e persistência binária implementados |
 | `world-generation` | Geradores de chunks | Gerador planar implementado; interface para geradores customizados |
 | `entity` | Entidades, metadata e comportamento | Registro, ciclo de vida, metadata, atributos, movimento, snapshots, MoveTowardsTargetAI e PatrolAI implementados; IA avançada e persistência em arquivo pendentes |
 | `player` | Sessões e estado de jogadores | Player session, GameMode e PlayerRegistry implementados |
@@ -39,12 +39,12 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | `item` | Registro, componentes e itens | Registro, stacks, dano, encantamentos e repair implementados |
 | `command` | Comandos, aliases e despacho | Implementado |
 | `permission` | Permissões e grupos | Implementado |
-| `resource-pack` | Descoberta e distribuição de resource packs | Descoberta e manifest reading implementados; distribuição pendente |
-| `behavior-pack` | Descoberta e carregamento de behavior packs | Descoberta e manifest reading implementados; script runtime pendente |
+| `resource-pack` | Descoberta e distribuição de resource packs | Descoberta, manifest reading e texture discovery implementados; distribuição pendente |
+| `behavior-pack` | Descoberta e carregamento de behavior packs | Descoberta, manifest reading e script discovery implementados; script runtime pendente |
 | `forms` | SimpleForm, ModalForm e CustomForm | Implementado |
 | `scoreboard` | Scoreboards e objetivos | Implementado |
 | `scripting` | Ciclo de vida de scripts | Declarado |
-| `plugin-api` | API Java de plugins | Declarado |
+| `plugin-api` | API Java de plugins | Plugin lifecycle implementado; plugin loader pendente |
 | `plugin-loader` | Descoberta e ciclo de vida de plugins | Declarado |
 | `php-runtime` | Runtime e ponte PHP | Declarado |
 | `javascript-api` | Runtime e API JavaScript | Declarado |
