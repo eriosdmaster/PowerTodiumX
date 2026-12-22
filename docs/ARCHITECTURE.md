@@ -48,7 +48,7 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | `plugin-loader` | Descoberta e ciclo de vida de plugins | Declarado |
 | `php-runtime` | Runtime e ponte PHP | Declarado |
 | `javascript-api` | Runtime e API JavaScript | Declarado |
-| `storage` | Persistência transversal | Declarado |
+| `storage` | Persistência transversal | Implementado |
 | `configuration` | Configurações do servidor | Implementado |
 | `console` | Sender e logging de console | Implementado |
 | `scheduler` | Tarefas síncronas e assíncronas | Implementado |

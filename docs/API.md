@@ -46,6 +46,19 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Storage
+
+`KeyValueStore` expõe operações de strings. `InMemoryKeyValueStore` mantém os dados em memória; `FileKeyValueStore` carrega e persiste em arquivo, usando substituição atômica quando suportada.
+
+```java
+KeyValueStore memory = new InMemoryKeyValueStore();
+memory.put("motd", "Hello");
+KeyValueStore file = new FileKeyValueStore(Path.of("data/store.properties"));
+file.put("motd", "Hello");
+```
+
+Falhas de persistência são propagadas como `UncheckedIOException` e a alteração em memória é revertida.
+
 ## Scoreboards
 
 `Scoreboard` registra objetivos e gerencia scores por holder. `getScores()` ordena conforme `ScoreboardSortOrder`, com desempate pelo nome do holder.
