@@ -1,6 +1,7 @@
 package dev.powertodiumx.network.session;
 
 import dev.powertodiumx.block.Block;
+import dev.powertodiumx.block.BlockPropertyRegistry;
 import dev.powertodiumx.block.BlockRegistry;
 import dev.powertodiumx.bedrockprotocol.BedrockProtocol2259;
 import dev.powertodiumx.entity.Vector3;
@@ -49,15 +50,22 @@ public final class WorldPlayerInitializer implements PlayerInitializer {
     private final WorldManager worlds;
     private final PlayerRegistry players;
     private final BlockRegistry blocks;
+    private final BlockPropertyRegistry blockProperties;
 
     public WorldPlayerInitializer(WorldManager worlds, PlayerRegistry players) {
-        this(worlds, players, new BlockRegistry());
+        this(worlds, players, new BlockRegistry(), BlockPropertyRegistry.loadDefault());
     }
 
     public WorldPlayerInitializer(WorldManager worlds, PlayerRegistry players, BlockRegistry blocks) {
+        this(worlds, players, blocks, BlockPropertyRegistry.loadDefault());
+    }
+
+    public WorldPlayerInitializer(WorldManager worlds, PlayerRegistry players, BlockRegistry blocks,
+                                  BlockPropertyRegistry blockProperties) {
         this.worlds = Preconditions.requireNonNull(worlds, "worlds");
         this.players = Preconditions.requireNonNull(players, "players");
         this.blocks = Preconditions.requireNonNull(blocks, "blocks");
+        this.blockProperties = Preconditions.requireNonNull(blockProperties, "blockProperties");
     }
 
     @Override
@@ -150,26 +158,52 @@ public final class WorldPlayerInitializer implements PlayerInitializer {
     }
 
     private List<BlockPropertyData> createBlockProperties(World world) {
-        Map<String, Block> registered = new TreeMap<>();
+        Map<String, NbtMap> registered = new TreeMap<>();
+        blockProperties.entries().forEach((id, properties) -> {
+            if (!properties.isEmpty()) {
+                registered.put(id, nbtProperties(properties));
+            }
+        });
         for (String id : blocks.ids()) {
-            registered.put(id, blocks.require(id));
+            Block block = blocks.require(id);
+            if (!block.properties().isEmpty()) {
+                registered.put(id, nbtProperties(block.properties()));
+            }
         }
         for (ChunkPos position : world.getLoadedChunks()) {
             Chunk chunk = world.getChunk(position).orElseThrow();
             for (Block block : chunk.getBlocks().values()) {
-                registered.putIfAbsent(block.id(), block);
+                if (!block.properties().isEmpty()) {
+                    registered.putIfAbsent(block.id(), nbtProperties(block.properties()));
+                }
             }
         }
-        return registered.values().stream()
-                .filter(block -> !block.properties().isEmpty())
-                .map(block -> new BlockPropertyData(block.id(), nbtProperties(block)))
+        return registered.entrySet().stream()
+                .map(entry -> new BlockPropertyData(entry.getKey(), entry.getValue()))
                 .toList();
     }
 
-    private static NbtMap nbtProperties(Block block) {
-        NbtMapBuilder properties = NbtMap.builder();
-        block.properties().forEach((key, value) -> properties.put(key, stateValue(value)));
-        return properties.build();
+    private static NbtMap nbtProperties(Map<String, ?> properties) {
+        NbtMapBuilder builder = NbtMap.builder();
+        properties.forEach((key, value) -> builder.put(key, nbtValue(value)));
+        return builder.build();
+    }
+
+    private static Object nbtValue(Object value) {
+        if (value instanceof String string) {
+            Object parsed = stateValue(string);
+            return parsed instanceof String ? parsed : nbtValue(parsed);
+        }
+        if (value instanceof Boolean bool) {
+            return (byte) (bool ? 1 : 0);
+        }
+        if (value instanceof Integer || value instanceof Long || value instanceof Double) {
+            return value;
+        }
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        return String.valueOf(value);
     }
 
     private static Object stateValue(String value) {

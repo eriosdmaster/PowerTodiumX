@@ -190,7 +190,7 @@ Os critérios disponíveis estão em `ScoreboardCriteria`. Mapeamentos de pacote
 
 ## Formulários
 
-`FormManager` controla o ciclo de envio e submissão. `FormSender` abstrai a entrega ao cliente; a serialização dos pacotes Bedrock ainda não está implementada.
+`FormManager` controla o ciclo de envio e submissão. `FormSender` abstrai a entrega ao cliente e `FormSenderProvider` cria senders por player. `FormJson` serializa os forms no schema JSON do cliente Bedrock (`form`, `modal` e `custom_form` com `input`/`dropdown`/`slider`/`toggle`) e converte as respostas `ModalFormResponsePacket.formData` de volta para `FormResponse` tipada; resposta nula/fechada produz o estado `close()` ou os defaults do custom form.
 
 ```java
 FormManager forms = new FormManager((sender, form, response) -> System.out.println(response));
@@ -199,7 +199,11 @@ String formId = forms.send(sender, form);
 forms.submit(formId, form.respond(0));
 ```
 
-`CustomForm` aceita `TextInput`, `Dropdown`, `Slider` e `Toggle`, com validação de tipo, índice, faixa e passo.
+`CustomForm` aceita `TextInput`, `Dropdown`, `Slider` e `Toggle`, com validação de tipo, índice, faixa e passo. `FormManager.getForm(formId)` expõe o form pendente e `setCallback` permite compartilhar um único manager entre o servidor e o runtime JavaScript.
+
+## Forms sobre a rede Bedrock
+
+`NetworkFormSender` implementa `FormSender` e envia `ModalFormRequestPacket` (formId numérico + JSON) pela `ClientSessionManager`. `NetworkFormBridge` resolve o sender de um player UUID e recebe as respostas: `ClientSessionManager` roteia `ModalFormResponsePacket` recebidos no estado `SPAWNED` para `bridge.handle`, que valida e submete no `FormManager`. O `PowerTodiumServer.createClientSessionManager` monta esse bridge automaticamente e publica `ServerEvents.FormSubmitted` quando a resposta é validada; `server.sendForm(playerId, form)` envia um form a um player conectado. Sem esse manager montado, o bridge JavaScript continua publicando o evento `form.send`.
 
 ## Configuração
 
@@ -234,15 +238,17 @@ WorldPlayerInitializer initializer = new WorldPlayerInitializer(worlds, players,
 ClientSessionManager sessions = new ClientSessionManager(networkSessions, authenticator, resourcePacks, initializer);
 ```
 
-O `StartGamePacket` usa a seed, dimensão, spawn, clima, tempo e game mode/posição reais do mundo e do player. IDs de dimensão: overworld `0`, nether `1`, the end `2`; o ciclo de lua usa `192_000` ticks. Os unique entity IDs são determinísticos a partir do UUID do player e o runtime ID usa uma sequência `AtomicLong`. Para o protocolo 2259 o serializer Cloudburst (`StartGameSerializer_v419`) grava `blockProperties`, não o antigo `blockPalette`: o initializer preenche essa lista com as propriedades não vazias dos blocos registrados e dos blocos dos chunks carregados. Isso não é um registro vanilla completo e data-driven.
+No bootstrap do servidor a composição é automática: `PowerTodiumServer.start()` cria o mundo padrão `world` com o chunk do spawn gerado por `FlatChunkGenerator`, e `createClientSessionManager(authenticator, resourcePacks)` usa o `SessionManager`, o `WorldPlayerInitializer` e o `FormManager` do próprio servidor.
 
-Os testes serializam os packets reais e verificam também a reutilização do estado de um player existente e a recusa de inicialização sem mundo ativo. A composição automática desse initializer no bootstrap do `PowerTodiumServer` ainda não existe: `core` não possui um `WorldManager`, então a montagem de `ClientSessionManager` com o initializer fica a cargo de quem inicializa o servidor.
+O `StartGamePacket` usa a seed, dimensão, spawn, clima, tempo e game mode/posição reais do mundo e do player. IDs de dimensão: overworld `0`, nether `1`, the end `2`; o ciclo de lua usa `192_000` ticks. Os unique entity IDs são determinísticos a partir do UUID do player e o runtime ID usa uma sequência `AtomicLong`. Para o protocolo 2259 o serializer Cloudburst (`StartGameSerializer_v419`) grava `blockProperties`, não o antigo `blockPalette`: o initializer preenche essa lista com as propriedades não vazias do `BlockPropertyRegistry` (dataset data-driven JSON), dos blocos registrados e dos blocos dos chunks carregados; blocos registrados sobrescrevem entradas do dataset e blocos de chunks não sobrescrevem os registrados. Booleanos são gravados como byte no NBT.
+
+`BlockPropertyRegistry.load(path)`, `load(inputStream)` e `loadDefault()` leem o dataset de `/powertodiumx/block_properties.json` no classpath. O dataset vanilla completo da Mojang não é redistribuído (EULA da Mojang e dataset LGPL no Cloudburst Server): para ter a lista vanilla completa, o operador fornece o arquivo próprio com licença adequada. Sem dataset, a lista vem apenas dos blocos registrados e dos chunks carregados.
+
+Os testes serializam os packets reais e verificam também a reutilização do estado de um player existente, a recusa de inicialização sem mundo ativo e a inclusão de propriedades data-driven no `StartGamePacket` serializado.
 
 ## Ciclo de vida
 
-## Ciclo de vida
-
-`PowerTodiumServer` expõe `start()`, `stop()`, `getEventBus()`, `getScheduler()`, `getCommandDispatcher()`, `getSessionManager()` e `getSettings()`. Os eventos `Starting`, `Started`, `Stopping` e `Stopped` estão em `ServerEvents`. `setNetherNetTransport`, `setPluginLoader`, `setPhpPluginManager` e `setJavaScriptPackManager` configuram integrações opcionais antes do startup; nenhum listener ou runtime externo é iniciado por padrão.
+`PowerTodiumServer` expõe `start()`, `stop()`, `getEventBus()`, `getScheduler()`, `getCommandDispatcher()`, `getSessionManager()` e `getSettings()`. Os eventos `Starting`, `Started`, `Stopping` e `Stopped` estão em `ServerEvents`. `setNetherNetTransport`, `setPluginLoader`, `setPhpPluginManager` e `setJavaScriptPackManager` configuram integrações opcionais antes do startup; nenhum listener ou runtime externo é iniciado por padrão. O servidor também expõe `getWorldManager()`, `getPlayerRegistry()`, `getBlockRegistry()`, `getFormManager()` e `getPlayerInitializer()`; `createClientSessionManager` monta a sessão de login com o initializer e o bridge de forms, e `sendForm`/`formSender` entregam forms a players conectados. Quando o `JavaScriptPackManager` está configurado, ele compartilha o `FormManager` do servidor e usa o sender de rede como provider de forms.
 
 ## Protocolo Bedrock 2259
 
@@ -314,15 +320,15 @@ A API de scoreboard do PHP expõe `registerScoreboardObjective()`, `unregisterSc
 
 O bridge CommonJS `@minecraft/server` implementa snapshots de `world.getPlayers()`, `world.getAllPlayers()` e `world.getPlayer()`, `world.getDimension()`, `dimension.getBlock()`, `dimension.setBlock()`, `dimension.breakBlock()`, `dimension.getTime()`, `dimension.setTime()`, `dimension.getWeather()`, `dimension.setWeather()`, `dimension.getSpawn()`, `dimension.setSpawn()`, `world.getEntities()`, `world.getEntity()`, eventos `world.afterEvents`/`system.afterEvents` e `system.run(callback, delayTicks?)`. Entities expõem `typeId`, `location`, `health`, `maxHealth`, `teleport`, `damage`, `heal`, `remove`, `getDynamicProperty` e `setDynamicProperty`; properties usam JSON nos metadados e `null` remove a chave. Players expõem `teleport`, `gameMode`, `getComponent('minecraft:inventory')` e `showForm`. `ItemStack` suporta `amount`, `typeId`, `enchantments` e `getEnchantmentLevel`. O component de inventário implementa `size`, `getItem`, `setItem`, `addItem`, `removeItem` e `clear`; `addItem` preserva encantamentos no merge e no leftover. `system.clearRun(id)` cancela tarefas agendadas. Scripts usam `require('@minecraft/server')`.
 
-`require('@minecraft/server-ui')` expõe `ActionFormData`, `MessageFormData` e `ModalFormData` (com `textField`, `dropdown`, `slider` e `toggle`). `player.showForm(form)` retorna uma Promise resolvida quando `FormManager.submit` é chamado com a resposta tipada: índice para action form, booleano para message form e array de valores para modal form. O envio é publicado como evento `form.send` no EventBus com `formId`, `player` e a definição do form, para um adaptador de transporte entregue ao cliente.
+`require('@minecraft/server-ui')` expõe `ActionFormData`, `MessageFormData` e `ModalFormData` (com `textField`, `dropdown`, `slider` e `toggle`). `player.showForm(form)` retorna uma Promise resolvida quando `FormManager.submit` é chamado com a resposta tipada: índice para action form, booleano para message form e array de valores para modal form. Por padrão o envio é publicado como evento `form.send` no EventBus com `formId`, `player` e a definição do form. Quando o servidor monta `createClientSessionManager` com o `JavaScriptPackManager` configurado, o manager e o provider de forms são compartilhados e o envio usa `ModalFormRequestPacket` de rede, com a resposta do cliente resolvendo a Promise.
 
 O loader CommonJS suportado implementa `require('@minecraft/server')` e `require('@minecraft/server-ui')` e encapsula cada entry com `module` e `exports`; outros módulos e ES modules não são carregados. Scoreboards, custom components, events before, sincronização de players e a API oficial completa ainda não são implementações completas. Entities ficam no registry global do servidor, não são filtradas por dimensão. O runtime não deve ser descrito como compatibilidade total com `@minecraft/server` nem com `@minecraft/server-ui`.
 
 ## Limitações explícitas
 
-- Composição automática do `WorldPlayerInitializer` no bootstrap do `PowerTodiumServer` e sincronização completa de gameplay após o login.
-- Registro vanilla completo e data-driven de bloco de propriedades no `StartGamePacket`.
-- Entrega de forms via `FormPacket` de rede: o bridge JavaScript publica `form.send` para um adaptador de transporte.
+- Sincronização completa de gameplay após o login (chunks, entidades, inventários e movimento em rede ainda não são transmitidos).
+- Dataset vanilla completo de block properties não redistribuído por licença: sem arquivo fornecido pelo operador, o `StartGamePacket` lista apenas blocos registrados e de chunks carregados.
+- Sem `createClientSessionManager` montado, forms do JavaScript ficam restritos ao evento `form.send` para adaptadores de transporte.
 - Validação de produção dos tokens Mojang e teste de interoperabilidade com o cliente oficial.
 - Criptografia completa da sessão Bedrock e certificado TLS de produção emitido por CA.
 - Testes de carga de rede.

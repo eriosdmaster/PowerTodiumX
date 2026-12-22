@@ -20,6 +20,7 @@ import dev.powertodiumx.forms.FormElement;
 import dev.powertodiumx.forms.FormManager;
 import dev.powertodiumx.forms.FormResponse;
 import dev.powertodiumx.forms.FormSender;
+import dev.powertodiumx.forms.FormSenderProvider;
 import dev.powertodiumx.forms.FormValue;
 import dev.powertodiumx.forms.ModalForm;
 import dev.powertodiumx.forms.ModalFormResponse;
@@ -72,7 +73,8 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
     private final WorldManager worlds;
     private final ServerScheduler scheduler;
     private final ItemRegistry items = new ItemRegistry();
-    private final FormManager forms;
+    private FormManager forms;
+    private FormSenderProvider formSenderProvider;
     private final Map<Form, String> formCallbacks = new IdentityHashMap<>();
     private final Map<String, Pack> loaded = new LinkedHashMap<>();
     private final Map<String, List<AutoCloseable>> eventRegistrations = new HashMap<>();
@@ -178,6 +180,15 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
 
     public FormManager getFormManager() {
         return forms;
+    }
+
+    public synchronized void setFormManager(FormManager forms) {
+        this.forms = Preconditions.requireNonNull(forms, "forms");
+        forms.setCallback(this::onFormResponse);
+    }
+
+    public synchronized void setFormSenderProvider(FormSenderProvider formSenderProvider) {
+        this.formSenderProvider = formSenderProvider;
     }
 
     @Override
@@ -374,9 +385,13 @@ public final class JavaScriptPackManager implements JavaScriptBridge, AutoClosea
         }
         Form form = form(definition);
         String callback = (String) arguments.get("callback");
+        FormSenderProvider provider = formSenderProvider;
+        FormSender sender = provider != null
+                ? provider.sender(player.id().toString(), player.name())
+                : new EventFormSender(player, definition);
         formCallbacks.put(form, callback);
         try {
-            forms.send(new EventFormSender(player, definition), form);
+            forms.send(sender, form);
         } catch (RuntimeException exception) {
             formCallbacks.remove(form);
             throw exception;

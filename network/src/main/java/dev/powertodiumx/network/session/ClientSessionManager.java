@@ -12,6 +12,7 @@ import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketHandler;
 import org.cloudburstmc.protocol.bedrock.packet.ClientCacheStatusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.DisconnectPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LoginPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkSettingsPacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayStatusPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestNetworkSettingsPacket;
@@ -24,6 +25,8 @@ import org.cloudburstmc.protocol.common.PacketSignal;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class ClientSessionManager implements AutoCloseable {
@@ -36,6 +39,7 @@ public final class ClientSessionManager implements AutoCloseable {
     private final PacketCompressionAlgorithm compressionAlgorithm;
     private final Map<Session, ClientSession> sessions = new ConcurrentHashMap<>();
     private volatile dev.powertodiumx.network.nethernet.BedrockPacketHandler gameplayHandler;
+    private volatile FormResponseHandler formResponseHandler;
 
     public ClientSessionManager(SessionManager networkSessions, LoginAuthenticator authenticator,
                                 ResourcePackManager resourcePacks, PlayerInitializer initializer) {
@@ -60,6 +64,17 @@ public final class ClientSessionManager implements AutoCloseable {
 
     public void setGameplayHandler(dev.powertodiumx.network.nethernet.BedrockPacketHandler gameplayHandler) {
         this.gameplayHandler = gameplayHandler;
+    }
+
+    public void setFormResponseHandler(FormResponseHandler formResponseHandler) {
+        this.formResponseHandler = formResponseHandler;
+    }
+
+    public Optional<ClientSession> findClientSession(UUID playerId) {
+        Preconditions.requireNonNull(playerId, "playerId");
+        return sessions.values().stream()
+                .filter(client -> client.identity != null && client.identity.id().equals(playerId))
+                .findFirst();
     }
 
     public ClientSession register(Session session, SessionPacketSender sender) {
@@ -119,6 +134,12 @@ public final class ClientSessionManager implements AutoCloseable {
                 handleChunkRequest(client, chunk);
             } else if (packet instanceof ClientCacheStatusPacket cache) {
                 client.clientCacheEnabled = cache.isSupported();
+            } else if (packet instanceof ModalFormResponsePacket formResponse
+                    && client.state == ClientSessionState.SPAWNED) {
+                FormResponseHandler handler = formResponseHandler;
+                if (handler != null) {
+                    handler.handle(client.session, formResponse.getFormId(), formResponse.getFormData());
+                }
             } else if (client.state == ClientSessionState.SPAWNED && gameplayHandler != null) {
                 gameplayHandler.handle(client.session, packet, true);
             }

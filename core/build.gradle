@@ -7,5 +7,10 @@ dependencies {
     api project(':php-runtime')
     api project(':javascript-api')
     api project(':configuration')
+    api project(':world')
+    api project(':player')
+    api project(':block')
+    api project(':forms')
+    implementation project(':world-generation')
     implementation project(':utilities')
 }

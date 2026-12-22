@@ -4,6 +4,7 @@ dependencies {
     api project(':world')
     api project(':player')
     api project(':block')
+    api project(':forms')
     implementation project(':utilities')
     api 'org.cloudburstmc.netty:netty-transport-nethernet:2.0.0.CR6-20261216.102519-32'
     api 'org.cloudburstmc.protocol:bedrock-connection:3.0.0.Beta15-20261214.154523-9'

@@ -3,15 +3,20 @@ package dev.powertodiumx.forms;
 import dev.powertodiumx.utilities.Preconditions;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class FormManager {
     private final Map<String, PendingForm> pendingForms = new ConcurrentHashMap<>();
     private final AtomicLong ids = new AtomicLong();
-    private final FormCallback callback;
+    private volatile FormCallback callback;
 
     public FormManager(FormCallback callback) {
+        this.callback = Preconditions.requireNonNull(callback, "callback");
+    }
+
+    public void setCallback(FormCallback callback) {
         this.callback = Preconditions.requireNonNull(callback, "callback");
     }
 
@@ -46,6 +51,12 @@ public final class FormManager {
 
     public int pendingCount() {
         return pendingForms.size();
+    }
+
+    public Optional<Form> getForm(String formId) {
+        Preconditions.requireNotBlank(formId, "formId");
+        PendingForm pending = pendingForms.get(formId);
+        return pending == null ? Optional.empty() : Optional.of(pending.form());
     }
 
     private static FormResponse validateResponse(Form form, FormResponse response) {

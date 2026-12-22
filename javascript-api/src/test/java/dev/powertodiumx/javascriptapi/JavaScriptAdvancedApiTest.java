@@ -5,6 +5,9 @@ import dev.powertodiumx.events.EventBus;
 import dev.powertodiumx.events.EventPriority;
 import dev.powertodiumx.forms.CustomFormResponse;
 import dev.powertodiumx.forms.DropdownValue;
+import dev.powertodiumx.forms.Form;
+import dev.powertodiumx.forms.FormManager;
+import dev.powertodiumx.forms.FormSender;
 import dev.powertodiumx.forms.ModalFormResponse;
 import dev.powertodiumx.forms.SimpleFormResponse;
 import dev.powertodiumx.forms.SliderValue;
@@ -37,6 +40,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JavaScriptAdvancedApiTest {
@@ -144,6 +148,59 @@ class JavaScriptAdvancedApiTest {
             assertEquals("minecraft:stone", fixture.world.getBlock(new BlockPos(1, 64, 1)).orElseThrow().id());
             assertEquals("minecraft:stone", fixture.world.getBlock(new BlockPos(2, 64, 2)).orElseThrow().id());
             assertEquals("minecraft:stone", fixture.world.getBlock(new BlockPos(3, 64, 3)).orElseThrow().id());
+        }
+    }
+
+    @Test
+    void delegatesFormsToSharedManagerAndSenderProvider() throws Exception {
+        UUID playerId = UUID.randomUUID();
+        Path packs = temp.resolve("shared-form-packs");
+        createPack(packs.resolve("shared"), "shared-uuid", """
+                const {world} = require('@minecraft/server');
+                const {ActionFormData} = require('@minecraft/server-ui');
+                const player = world.getPlayer('%s');
+                player.showForm(new ActionFormData().title('Shared').body('Body').button('OK'))
+                    .then(response => {
+                        if (response !== 0) throw new Error('shared form response failed');
+                        world.getDimension('overworld').setBlock({x: 7, y: 64, z: 7}, {typeId: 'minecraft:stone'});
+                    });
+                """.formatted(playerId));
+
+        Fixture fixture = new Fixture(packs, playerId);
+        FormManager shared = new FormManager((sender, form, response) -> { });
+        List<String> provided = new CopyOnWriteArrayList<>();
+        List<String> formEvents = new CopyOnWriteArrayList<>();
+        FormSender networkSender = new FormSender() {
+            @Override
+            public String getName() {
+                return "network";
+            }
+
+            @Override
+            public void sendForm(String formId, Form form) {
+                provided.add(formId + ":" + form.getClass().getSimpleName());
+            }
+        };
+        try (fixture.scheduler; fixture.manager;
+             AutoCloseable registration = fixture.events.register(JavaScriptEvent.class, EventPriority.NORMAL,
+                     event -> {
+                         if (event.name().equals("form.send")) formEvents.add(event.name());
+                     })) {
+            fixture.manager.setFormManager(shared);
+            fixture.manager.setFormSenderProvider((id, name) -> {
+                provided.add("player:" + id + ":" + name);
+                return networkSender;
+            });
+            fixture.manager.loadAll();
+
+            assertEquals(1, shared.pendingCount());
+            assertSame(shared, fixture.manager.getFormManager());
+            assertEquals(List.of("player:" + playerId + ":Alex", "1:SimpleForm"), provided);
+            assertEquals(0, formEvents.size());
+
+            shared.submit("1", new SimpleFormResponse(OptionalInt.of(0)));
+            assertEquals(0, shared.pendingCount());
+            assertEquals("minecraft:stone", fixture.world.getBlock(new BlockPos(7, 64, 7)).orElseThrow().id());
         }
     }
 
