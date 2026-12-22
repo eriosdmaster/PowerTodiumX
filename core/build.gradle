@@ -3,6 +3,8 @@ dependencies {
     api project(':scheduler')
     api project(':command')
     api project(':network')
+    api project(':plugin-loader')
+    api project(':php-runtime')
     api project(':configuration')
     implementation project(':utilities')
 }

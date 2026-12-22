@@ -1,0 +1,5 @@
+dependencies {
+    api project(':bedrock-codec')
+    api project(':bedrock-data')
+    implementation project(':utilities')
+}

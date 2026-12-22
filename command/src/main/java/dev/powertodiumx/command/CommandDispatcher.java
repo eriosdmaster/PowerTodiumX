@@ -28,6 +28,16 @@ public final class CommandDispatcher {
         }
     }
 
+    public synchronized boolean unregister(String name) {
+        Preconditions.requireNotBlank(name, "name");
+        Command command = commands.get(name.toLowerCase(Locale.ROOT));
+        if (command == null) {
+            return false;
+        }
+        commands.values().removeIf(existing -> existing == command);
+        return true;
+    }
+
     public boolean dispatch(CommandSender sender, String input) {
         Preconditions.requireNonNull(sender, "sender");
         Preconditions.requireNonNull(input, "input");

@@ -13,10 +13,35 @@ public final class PluginManager {
 
     public void register(Plugin plugin) {
         Preconditions.requireNonNull(plugin, "plugin");
-        Plugin existing = plugins.putIfAbsent(plugin.getName(), plugin);
+        String name = Preconditions.requireNotBlank(plugin.getName(), "plugin.name");
+        Plugin existing = plugins.putIfAbsent(name, plugin);
         if (existing != null) {
-            throw new IllegalArgumentException("Plugin already registered: " + plugin.getName());
+            throw new IllegalArgumentException("Plugin already registered: " + name);
         }
+    }
+
+    public boolean unregister(String name) {
+        Preconditions.requireNotBlank(name, "name");
+        Plugin plugin = plugins.get(name);
+        if (plugin == null) {
+            return false;
+        }
+        try {
+            disable(name);
+        } finally {
+            plugins.remove(name);
+        }
+        return true;
+    }
+
+    public void disableAll() {
+        for (String name : Set.copyOf(enabled)) {
+            disable(name);
+        }
+    }
+
+    public Set<String> getPluginNames() {
+        return Set.copyOf(plugins.keySet());
     }
 
     public void enable(String name) {

@@ -5,9 +5,14 @@ import dev.powertodiumx.command.HelpCommand;
 import dev.powertodiumx.configuration.ServerSettings;
 import dev.powertodiumx.events.EventBus;
 import dev.powertodiumx.network.SessionManager;
+import dev.powertodiumx.network.nethernet.NetherNetTransport;
+import dev.powertodiumx.phpruntime.PhpPluginManager;
+import dev.powertodiumx.pluginloader.PluginLoader;
 import dev.powertodiumx.scheduler.ServerScheduler;
 import dev.powertodiumx.utilities.Preconditions;
 
+import java.io.IOException;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class PowerTodiumServer implements AutoCloseable {
@@ -20,6 +25,9 @@ public final class PowerTodiumServer implements AutoCloseable {
     private final SessionManager sessionManager;
     private final ServerSettings settings;
     private final AtomicReference<ServerState> state = new AtomicReference<>(ServerState.NEW);
+    private NetherNetTransport netherNetTransport;
+    private PluginLoader pluginLoader;
+    private PhpPluginManager phpPluginManager;
 
     public PowerTodiumServer() {
         this(ServerSettings.defaults());
@@ -53,14 +61,30 @@ public final class PowerTodiumServer implements AutoCloseable {
         }
         state.set(ServerState.STARTING);
         try {
+            if (netherNetTransport != null) {
+                netherNetTransport.start();
+            }
+            if (pluginLoader != null) {
+                pluginLoader.loadAll();
+            }
+            if (phpPluginManager != null) {
+                phpPluginManager.loadAll();
+            }
             eventBus.publish(new ServerEvents.Starting(this));
             state.set(ServerState.RUNNING);
             eventBus.publish(new ServerEvents.Started(this));
-        } catch (RuntimeException exception) {
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
             state.set(ServerState.FAILED);
-            scheduler.shutdown();
-            sessionManager.closeAll();
-            throw exception;
+            closeAfterFailure(exception);
+            throw new IllegalStateException("Server startup was interrupted", exception);
+        } catch (IOException | RuntimeException exception) {
+            state.set(ServerState.FAILED);
+            closeAfterFailure(exception);
+            if (exception instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new IllegalStateException("Could not load server plugins", exception);
         }
     }
 
@@ -74,8 +98,7 @@ public final class PowerTodiumServer implements AutoCloseable {
             if (current == ServerState.RUNNING) {
                 eventBus.publish(new ServerEvents.Stopping(this));
             }
-            sessionManager.closeAll();
-            scheduler.shutdown();
+            closeResources();
             state.set(ServerState.STOPPED);
             eventBus.publish(new ServerEvents.Stopped(this));
         } catch (RuntimeException exception) {
@@ -110,6 +133,82 @@ public final class PowerTodiumServer implements AutoCloseable {
 
     public ServerSettings getSettings() {
         return settings;
+    }
+
+    public synchronized void setNetherNetTransport(NetherNetTransport netherNetTransport) {
+        if (state.get() != ServerState.NEW) {
+            throw new IllegalStateException("NetherNet transport must be configured before startup");
+        }
+        this.netherNetTransport = Preconditions.requireNonNull(netherNetTransport, "netherNetTransport");
+    }
+
+    public Optional<NetherNetTransport> getNetherNetTransport() {
+        return Optional.ofNullable(netherNetTransport);
+    }
+
+    public synchronized void setPluginLoader(PluginLoader pluginLoader) {
+        if (state.get() != ServerState.NEW) {
+            throw new IllegalStateException("Plugin loader must be configured before startup");
+        }
+        this.pluginLoader = Preconditions.requireNonNull(pluginLoader, "pluginLoader");
+    }
+
+    public synchronized void setPhpPluginManager(PhpPluginManager phpPluginManager) {
+        if (state.get() != ServerState.NEW) {
+            throw new IllegalStateException("PHP plugin manager must be configured before startup");
+        }
+        this.phpPluginManager = Preconditions.requireNonNull(phpPluginManager, "phpPluginManager");
+    }
+
+    private void closeAfterFailure(Throwable original) {
+        try {
+            closeResources();
+        } catch (RuntimeException cleanupFailure) {
+            original.addSuppressed(cleanupFailure);
+        }
+    }
+
+    private void closeResources() {
+        RuntimeException failure = null;
+        if (phpPluginManager != null) {
+            try {
+                phpPluginManager.close();
+            } catch (RuntimeException exception) {
+                failure = exception;
+            }
+        }
+        if (pluginLoader != null) {
+            try {
+                pluginLoader.close();
+            } catch (IOException exception) {
+                IllegalStateException wrapped = new IllegalStateException("Could not close Java plugin loader", exception);
+                if (failure == null) {
+                    failure = wrapped;
+                } else {
+                    failure.addSuppressed(wrapped);
+                }
+            }
+        }
+        try {
+            closeNetherNet();
+        } catch (RuntimeException exception) {
+            if (failure == null) {
+                failure = exception;
+            } else {
+                failure.addSuppressed(exception);
+            }
+        }
+        scheduler.shutdown();
+        sessionManager.closeAll();
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    private void closeNetherNet() {
+        if (netherNetTransport != null) {
+            netherNetTransport.close();
+        }
     }
 
     @Override

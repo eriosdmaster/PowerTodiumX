@@ -8,12 +8,15 @@
 - Gradle 9.2.1.
 - Implementação independente, sem PocketMine-MP, Nukkit ou PowerNukkitX como base de execução.
 
-O número de protocolo é um alvo de desenvolvimento. Não representa compatibilidade implementada enquanto `network` e `bedrock-protocol` não forem concluídos e testados.
+O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs oficiais. Isso não equivale a certificação de compatibilidade com o cliente oficial: login, autenticação, fluxo de sessão e interoperabilidade completa ainda são trabalho pendente.
 
 ## Regras de dependências
 
 - `server` depende de `core` e `console`.
-- `core` depende de `events`, `scheduler`, `command`, `network` e `configuration`.
+- `core` depende de `events`, `scheduler`, `command`, `network`, `plugin-loader`, `php-runtime` e `configuration`.
+- `bedrock-protocol` depende de `bedrock-codec` e `bedrock-data`.
+- `network` depende de `bedrock-protocol` e da biblioteca Cloudburst NetherNet.
+- `plugin-loader` depende de `plugin-api`; `php-runtime` depende dos serviços Java de comandos, eventos, players, worlds, scheduler e storage.
 - `command` depende de `permission`.
 - `console` depende de `command`.
 - Módulos de rede e protocolo não devem depender de `server`.
@@ -26,10 +29,10 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | --- | --- | --- |
 | `core` | Ciclo de vida e composição do servidor | Implementado |
 | `server` | Ponto de entrada e console do processo | Implementado |
-| `network` | Transporte, sessões e rede Bedrock | Sessões, PacketReader/Writer e PacketRouter implementados; transporte, NetherNet e protocolo completo pendentes |
-| `bedrock-protocol` | Pacotes e serialização do protocolo | Declarado |
-| `bedrock-codec` | Codecs binários de dados | Declarado |
-| `bedrock-data` | Dados e mapeamentos do protocolo | Declarado |
+| `network` | Transporte, sessões e rede Bedrock | Sessões, PacketReader/Writer, PacketRouter e NetherNet implementados; testes HTTP e WebRTC em loopback |
+| `bedrock-protocol` | Pacotes e serialização do protocolo | Protocolo 2259, registro de 244 IDs oficiais e API de encode/decode implementados |
+| `bedrock-codec` | Codecs binários de dados | Frame v3, codecs Cloudburst e batches raw-ZLIB implementados |
+| `bedrock-data` | Dados e mapeamentos do protocolo | Versões e constantes do protocolo 2259 implementados |
 | `world` | Mundos, chunks, persistência e dimensões | Mundos, chunks, dimensões, tempo, clima, spawn e persistência binária implementados |
 | `world-generation` | Geradores de chunks | Gerador planar implementado; interface para geradores customizados |
 | `entity` | Entidades, metadata e comportamento | Registro, ciclo de vida, metadata, atributos, movimento, snapshots, MoveTowardsTargetAI e PatrolAI implementados; IA avançada e persistência em arquivo pendentes |
@@ -44,9 +47,9 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 | `forms` | SimpleForm, ModalForm e CustomForm | Implementado |
 | `scoreboard` | Scoreboards e objetivos | Implementado |
 | `scripting` | Ciclo de vida de scripts | Declarado |
-| `plugin-api` | API Java de plugins | Plugin lifecycle implementado; plugin loader pendente |
-| `plugin-loader` | Descoberta e ciclo de vida de plugins | Declarado |
-| `php-runtime` | Runtime e ponte PHP | Declarado |
+| `plugin-api` | API Java de plugins | Plugin lifecycle implementado |
+| `plugin-loader` | Descoberta e ciclo de vida de plugins | Manifests, dependências, classloaders, unload e rollback implementados |
+| `php-runtime` | Runtime e ponte PHP | PHP CLI persistente, namespace `todium` e ponte Java implementados |
 | `javascript-api` | Runtime e API JavaScript | Declarado |
 | `storage` | Persistência transversal | Implementado |
 | `configuration` | Configurações do servidor | Implementado |
@@ -57,4 +60,11 @@ O número de protocolo é um alvo de desenvolvimento. Não representa compatibil
 
 ## Testes
 
-Cada subsistema implementado possui testes unitários. Testes de rede, serialização, worlds e runtimes serão adicionados junto com suas implementações.
+Cada subsistema implementado possui testes. A suíte inclui cobertura dos 244 IDs oficiais, round-trips de pacotes, batches comprimidos, plugins Java compilados em JAR, PHP CLI real e uma conexão WebRTC NetherNet em loopback. Testes de interoperabilidade com o cliente oficial ainda são pendentes.
+
+## Terceiros e licenças
+
+- Cloudburst Protocol e Cloudburst NetherNet: Apache License 2.0; fornecem os serializers e o transporte WebRTC.
+- Gson: Apache License 2.0; usado para manifests e protocolo JSON do PHP.
+- PHP CLI: executado como processo externo, não redistribution no repositório.
+- Os schemas JSON da Mojang foram usados somente para verificação de IDs durante o desenvolvimento e não são redistribuídos neste repositório.

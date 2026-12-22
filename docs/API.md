@@ -104,7 +104,7 @@ manager.createWorld(world);
 world.loadChunk(new ChunkPos(0, 0), new FlatChunkGenerator());
 ```
 
-Persistência de worlds em arquivo ainda está pendente.
+`FileWorldStorage` implementa persistência binária com saves atômicos e validação de caminhos.
 
 ## Entities
 
@@ -117,7 +117,7 @@ registry.register(entity);
 entity.damage(5);
 ```
 
-Inteligência artificial e persistência em arquivo ainda estão pendentes.
+IA básica está implementada; IA avançada e persistência de entidades em arquivo ainda estão pendentes.
 
 ## Inventory
 
@@ -142,7 +142,7 @@ registry.register(pickaxe);
 ItemStack stack = new ItemStack(pickaxe).withDamage(25);
 ```
 
-Encantamentos ainda estão pendentes.
+Encantamentos no `ItemStack` e no registro estão implementados; mapeamento completo para packets ainda está pendente.
 
 ## Blocks
 
@@ -217,8 +217,78 @@ session.transitionTo(ConnectionState.CONNECTED);
 sessions.remove(session.getId());
 ```
 
-O transporte de sockets e a integração com NetherNet ainda não estão implementados.
+`NetherNetTransport` implementa signaling HTTP, data channels WebRTC, sessions e roteamento de packets Bedrock. Os testes usam somente loopback e identidades com chaves fixadas. O signaling TLS e a autenticação completa do cliente ainda precisam de configuração/validação de produção.
 
 ## Ciclo de vida
 
-`PowerTodiumServer` expõe `start()`, `stop()`, `getEventBus()`, `getScheduler()`, `getCommandDispatcher()`, `getSessionManager()` e `getSettings()`. Os eventos `Starting`, `Started`, `Stopping` e `Stopped` estão em `ServerEvents`.
+`PowerTodiumServer` expõe `start()`, `stop()`, `getEventBus()`, `getScheduler()`, `getCommandDispatcher()`, `getSessionManager()` e `getSettings()`. Os eventos `Starting`, `Started`, `Stopping` e `Stopped` estão em `ServerEvents`. `setNetherNetTransport`, `setPluginLoader` e `setPhpPluginManager` configuram integrações opcionais antes do startup; nenhum listener ou runtime PHP é iniciado por padrão.
+
+## Protocolo Bedrock 2259
+
+`BedrockProtocol2259` expõe o codec Cloudburst v2259, definições de packets, IDs suportados e métodos `encode`/`decode`. `BedrockPacketCodec` implementa o frame v3 com ID de 10 bits e sub-clients de 2 bits, rejeita bytes excedentes e libera buffers reference-counted.
+
+```java
+BedrockProtocol2259 protocol = new BedrockProtocol2259();
+RequestNetworkSettingsPacket packet = new RequestNetworkSettingsPacket();
+packet.setProtocolVersion(2259);
+byte[] encoded = protocol.encode(packet);
+```
+
+O teste de cobertura lê os 244 IDs oficiais e verifica factory e serializer de cada um. `BedrockBatchCodec` implementa frames `0xff` (sem compresão) e `0x00` (raw-ZLIB), com limite de 10 MiB para descompressão. Snappy e a criptografia completa da sessão Bedrock ainda não são implementações completas.
+
+## NetherNet
+
+`NetherNetSettings` configura bind address, `OperatorIdentity`, `TokenTrust`, `PongData`, HTTP e TLS. `NetherNetTransport` gera o signaling Cloudburst, abre o servidor Netty, cria sessions e entrega packets ao `BedrockPacketHandler`.
+
+Os testes abrem um data channel WebRTC real entre cliente e servidor em `127.0.0.1`, fixam as chaves públicas das identidades e roteiam um `RequestNetworkSettingsPacket`. Não foi executado um teste com o cliente oficial do Minecraft.
+
+## Plugin loader Java
+
+O loader descobre subdiretórios imediatos de `plugins/` que contenham `plugin.json`:
+
+```json
+{
+  "name": "example",
+  "version": "1.0.0",
+  "main": "example.ExamplePlugin",
+  "api": "1.0",
+  "depends": [],
+  "jar": "example.jar"
+}
+```
+
+Se `jar` for omitido, deve existir exatamente um JAR no diretório. O loader valida a classe principal contra `Plugin`, ordena dependências, detecta ciclos/ausências, isola cada JAR em um `URLClassLoader` e executa rollback de registro, enable e classloader em falhas.
+
+```java
+PluginManager plugins = new PluginManager();
+try (PluginLoader loader = new PluginLoader(Path.of("plugins"), plugins)) {
+    loader.loadAll();
+}
+```
+
+## PHP runtime
+
+O runtime executa um PHP CLI real. Por padrão usa `php`; `PHP_BINARY` ou `powertodiumx.php.binary` selecionam outro executável. O processo persistente troca mensagens JSON com timeout e suporta chamadas Java -> PHP e PHP -> Java.
+
+Um plugin PHP usa o namespace `todium` e retorna um objeto `PluginBase` do arquivo principal:
+
+```php
+<?php
+return new class extends \todium\PluginBase {
+    public function onEnable(): void {
+        $this->getServer()->registerCommand('hello', function ($sender, $arguments) {
+            return 'Hello ' . $arguments;
+        });
+    }
+};
+```
+
+O manifest PHP tem `name`, `version`, `api` e `main`; `depends` e `class` são opcionais. O bridge implementa logger, players, worlds, storage, comandos, eventos e tarefas agendadas. Forms, scoreboards, resource packs e a API JavaScript completa ainda não estão expostas pelo bridge PHP.
+
+## Limitações explícitas
+
+- Login, autenticação e fluxo completo de sessão do cliente Bedrock.
+- Distribuição de resource packs e inicialização completa de mundo.
+- Snappy, criptografia completa da sessão e configuração TLS de produção do signaling.
+- Interoperabilidade com o cliente oficial e testes de carga de rede.
+- Runtime JavaScript e APIs PHP ainda não implementadas para forms/scoreboards/packs.

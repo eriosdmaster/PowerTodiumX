@@ -26,14 +26,19 @@ Esta etapa estabelece a base executável do projeto:
 - Block break/place, item enchantments e entity AI básico.
 - Behavior/Resource Pack discovery, PacketBuffer, PatrolAI e item repair.
 - World persistence, pack script/texture discovery, PacketRouter e plugin lifecycle.
-- Testes unitários dos subsistemas implementados.
+- Protocolo Bedrock 2259 com frame v3, codecs de pacotes e batches raw-ZLIB. O registro cobre os 244 IDs oficiais verificados; os serializers são fornecidos pela biblioteca Apache-2.0 Cloudburst Protocol.
+- NetherNet com signaling HTTP, sessions, roteamento de pacotes e data channels WebRTC. Os testes abrem uma conexão real somente em `127.0.0.1`.
+- Plugin loader Java com manifests, dependências topológicas, classloaders изолados, unload e rollback de falhas.
+- PHP CLI real com processo persistente, ponte JSON bidirecional e namespace `todium`: plugins, comandos, eventos, scheduler, storage, players e worlds.
+- Testes unitários, de serialização, de plugins e de integração de rede/runtime.
 
-O transporte de rede, o protocolo Bedrock completo, o plugin loader e os runtimes PHP/JavaScript ainda estão pendentes; o gerenciamento de sessões e o ciclo de vida básico de plugins já estão disponíveis.
+Ainda não estão concluídos: login/autenticação e fluxo completo de sessão do cliente, distribuição de resource packs, runtime JavaScript, Snappy, configuração TLS do signaling e um teste de interoperabilidade com o cliente oficial. A cobertura do registro de pacotes não deve ser interpretada como certificação de compatibilidade completa do servidor.
 
 ## Requisitos
 
 - JDK 25.
 - Gradle wrapper incluído no repositório; não é necessário instalar Gradle globalmente.
+- PHP CLI para o runtime e os testes PHP. O executável é `php` por padrão; defina `PHP_BINARY` ou a propriedade `powertodiumx.php.binary` para usar outro caminho.
 
 ## Compilação e testes
 
@@ -41,6 +46,8 @@ O transporte de rede, o protocolo Bedrock completo, o plugin loader e os runtime
 ./gradlew test
 ./gradlew build
 ```
+
+Os testes PHP são execução real, não são ignorados quando o PHP está ausente. No CI, o workflow instala o PHP CLI antes do build.
 
 ## Console
 
@@ -62,3 +69,4 @@ Copie `server.properties.example` para `server.properties` e ajuste os valores d
 
 - [Arquitetura e módulos](docs/ARCHITECTURE.md)
 - [APIs implementadas](docs/API.md)
+- [Terceiros e licenças](docs/THIRD_PARTY.md)
