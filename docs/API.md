@@ -223,7 +223,22 @@ session.transitionTo(ConnectionState.CONNECTED);
 sessions.remove(session.getId());
 ```
 
-`NetherNetTransport` implementa signaling HTTP/HTTPS, data channels WebRTC, sessions e roteamento de packets Bedrock. O construtor original mantém o modo raw; o construtor com `ClientSessionManager` ativa o pipeline Cloudburst v3, batches, compressão e o fluxo `RequestNetworkSettingsPacket` → `NetworkSettingsPacket` → `LoginPacket` → resource packs → inicialização. `LoginAuthenticator` valida chains JWT e client data, delega tokens Mojang e permite offline somente quando configurado explicitamente. O adaptador NetherNet verifica o binding da chave e, quando presente, o XUID do transporte. Os testes usam somente loopback e identidades com chaves fixadas. O inicializador de mundo deve fornecer um `StartGamePacket` antes de `PLAYER_SPAWN`; a inicialização real de mundo ainda está pendente.
+`NetherNetTransport` implementa signaling HTTP/HTTPS, data channels WebRTC, sessions e roteamento de packets Bedrock. O construtor original mantém o modo raw; o construtor com `ClientSessionManager` ativa o pipeline Cloudburst v3, batches, compressão e o fluxo `RequestNetworkSettingsPacket` → `NetworkSettingsPacket` → `LoginPacket` → resource packs → inicialização. `LoginAuthenticator` valida chains JWT e client data, delega tokens Mojang e permite offline somente quando configurado explicitamente. O adaptador NetherNet verifica o binding da chave e, quando presente, o XUID do transporte. Os testes usam somente loopback e identidades com chaves fixadas.
+
+## Inicialização de mundo/jogador
+
+`WorldPlayerInitializer` implementa `PlayerInitializer` e é o componente que deve ser entregue ao `ClientSessionManager` para que o fluxo de login produza um spawn real. Ele exige um mundo ativo, registra um player survival no spawn do mundo quando a identidade ainda não existe e retorna exatamente três packets na ordem: `StartGamePacket`, `SetSpawnPositionPacket` e `SetTimePacket`.
+
+```java
+WorldPlayerInitializer initializer = new WorldPlayerInitializer(worlds, players, blocks);
+ClientSessionManager sessions = new ClientSessionManager(networkSessions, authenticator, resourcePacks, initializer);
+```
+
+O `StartGamePacket` usa a seed, dimensão, spawn, clima, tempo e game mode/posição reais do mundo e do player. IDs de dimensão: overworld `0`, nether `1`, the end `2`; o ciclo de lua usa `192_000` ticks. Os unique entity IDs são determinísticos a partir do UUID do player e o runtime ID usa uma sequência `AtomicLong`. Para o protocolo 2259 o serializer Cloudburst (`StartGameSerializer_v419`) grava `blockProperties`, não o antigo `blockPalette`: o initializer preenche essa lista com as propriedades não vazias dos blocos registrados e dos blocos dos chunks carregados. Isso não é um registro vanilla completo e data-driven.
+
+Os testes serializam os packets reais e verificam também a reutilização do estado de um player existente e a recusa de inicialização sem mundo ativo. A composição automática desse initializer no bootstrap do `PowerTodiumServer` ainda não existe: `core` não possui um `WorldManager`, então a montagem de `ClientSessionManager` com o initializer fica a cargo de quem inicializa o servidor.
+
+## Ciclo de vida
 
 ## Ciclo de vida
 
@@ -297,14 +312,18 @@ A API de scoreboard do PHP expõe `registerScoreboardObjective()`, `unregisterSc
 
 `JavaScriptRuntime` executa QuickJS real compilado para WebAssembly, com limites de tempo e memória e ponte síncrona bidirecional Java ↔ JavaScript. Não requer runtime JavaScript externo. `JavaScriptPackManager` descobre Behavior Packs, lê o module `script`, valida o entry e ordena dependências internas conhecidas; dependências externas são mantidas como metadados.
 
-O bridge CommonJS `@minecraft/server` implementa snapshots de `world.getPlayers()`, `world.getAllPlayers()` e `world.getPlayer()`, `world.getDimension()`, `dimension.getBlock()`, `dimension.setBlock()`, `dimension.breakBlock()`, `dimension.getTime()`, `dimension.setTime()`, `dimension.getWeather()`, `dimension.setWeather()`, `dimension.getSpawn()`, `dimension.setSpawn()`, `world.getEntities()`, `world.getEntity()`, eventos `world.afterEvents`/`system.afterEvents` e `system.run(callback, delayTicks?)`. Entities expõem `typeId`, `location`, `health`, `maxHealth`, `teleport`, `damage`, `heal`, `remove`, `getDynamicProperty` e `setDynamicProperty`; properties usam JSON nos metadados e `null` remove a chave. Players são snapshots somente leitura até haver sincronização de rede. Scripts usam `require('@minecraft/server')`.
+O bridge CommonJS `@minecraft/server` implementa snapshots de `world.getPlayers()`, `world.getAllPlayers()` e `world.getPlayer()`, `world.getDimension()`, `dimension.getBlock()`, `dimension.setBlock()`, `dimension.breakBlock()`, `dimension.getTime()`, `dimension.setTime()`, `dimension.getWeather()`, `dimension.setWeather()`, `dimension.getSpawn()`, `dimension.setSpawn()`, `world.getEntities()`, `world.getEntity()`, eventos `world.afterEvents`/`system.afterEvents` e `system.run(callback, delayTicks?)`. Entities expõem `typeId`, `location`, `health`, `maxHealth`, `teleport`, `damage`, `heal`, `remove`, `getDynamicProperty` e `setDynamicProperty`; properties usam JSON nos metadados e `null` remove a chave. Players expõem `teleport`, `gameMode`, `getComponent('minecraft:inventory')` e `showForm`. `ItemStack` suporta `amount`, `typeId`, `enchantments` e `getEnchantmentLevel`. O component de inventário implementa `size`, `getItem`, `setItem`, `addItem`, `removeItem` e `clear`; `addItem` preserva encantamentos no merge e no leftover. `system.clearRun(id)` cancela tarefas agendadas. Scripts usam `require('@minecraft/server')`.
 
-O loader CommonJS suportado implementa `require('@minecraft/server')` e encapsula cada entry com `module` e `exports`; outros módulos e ES modules não são carregados. Items, forms, scoreboards, custom components, events before, sincronização de players e a API oficial completa ainda não são implementações completas. Entities ficam no registry global do servidor, não são filtradas por dimensão. O runtime não deve ser descrito como compatibilidade total com `@minecraft/server`.
+`require('@minecraft/server-ui')` expõe `ActionFormData`, `MessageFormData` e `ModalFormData` (com `textField`, `dropdown`, `slider` e `toggle`). `player.showForm(form)` retorna uma Promise resolvida quando `FormManager.submit` é chamado com a resposta tipada: índice para action form, booleano para message form e array de valores para modal form. O envio é publicado como evento `form.send` no EventBus com `formId`, `player` e a definição do form, para um adaptador de transporte entregue ao cliente.
+
+O loader CommonJS suportado implementa `require('@minecraft/server')` e `require('@minecraft/server-ui')` e encapsula cada entry com `module` e `exports`; outros módulos e ES modules não são carregados. Scoreboards, custom components, events before, sincronização de players e a API oficial completa ainda não são implementações completas. Entities ficam no registry global do servidor, não são filtradas por dimensão. O runtime não deve ser descrito como compatibilidade total com `@minecraft/server` nem com `@minecraft/server-ui`.
 
 ## Limitações explícitas
 
-- Inicializador real de mundo/`StartGamePacket` e sincronização completa de gameplay após o login.
+- Composição automática do `WorldPlayerInitializer` no bootstrap do `PowerTodiumServer` e sincronização completa de gameplay após o login.
+- Registro vanilla completo e data-driven de bloco de propriedades no `StartGamePacket`.
+- Entrega de forms via `FormPacket` de rede: o bridge JavaScript publica `form.send` para um adaptador de transporte.
 - Validação de produção dos tokens Mojang e teste de interoperabilidade com o cliente oficial.
 - Criptografia completa da sessão Bedrock e certificado TLS de produção emitido por CA.
 - Testes de carga de rede.
-- APIs PHP ainda não implementadas para forms/resource packs; a API JavaScript está limitada ao subconjunto CommonJS documentado acima e não expõe forms, scoreboards ou packs.
+- APIs PHP ainda não implementadas para forms/resource packs; a API JavaScript está limitada ao subconjunto CommonJS documentado acima e não expõe scoreboards ou packs.

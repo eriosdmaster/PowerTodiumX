@@ -20,6 +20,13 @@ public final class PlayerRegistry {
         }
     }
 
+    public void update(Player player) {
+        Preconditions.requireNonNull(player, "player");
+        if (players.replace(player.id(), player) == null) {
+            throw new IllegalArgumentException("Unknown player: " + player.id());
+        }
+    }
+
     public Optional<Player> get(UUID id) {
         Preconditions.requireNonNull(id, "id");
         return Optional.ofNullable(players.get(id));

@@ -8,14 +8,14 @@
 - Gradle 9.2.1.
 - Implementação independente, sem PocketMine-MP, Nukkit ou PowerNukkitX como base de execução.
 
-O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs oficiais. Login, NetworkSettings, autenticação JWT, resource packs e transições de sessão têm implementação e testes de loopback; isso não equivale a certificação de compatibilidade com o cliente oficial, cujo teste de interoperabilidade e o inicializador real de mundo ainda são pendentes.
+O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs oficiais. Login, NetworkSettings, autenticação JWT, resource packs e transições de sessão têm implementação e testes de loopback. `WorldPlayerInitializer` gera o `StartGamePacket` 2259 (serializado no codec Cloudburst da versão 419), `SetSpawnPositionPacket` e `SetTimePacket` a partir do mundo e do estado real do player, com testes de serialização; ele deve ser fornecido a `ClientSessionManager` antes de `PLAYER_SPAWN`, e a composição automática no bootstrap do `PowerTodiumServer` ainda é pendente. Nada disso equivale a certificação de compatibilidade com o cliente oficial, cujo teste de interoperabilidade ainda é pendente.
 
 ## Regras de dependências
 
 - `server` depende de `core` e `console`.
 - `core` depende de `events`, `scheduler`, `command`, `network`, `plugin-loader`, `php-runtime`, `javascript-api` e `configuration`.
 - `bedrock-protocol` depende de `bedrock-codec` e `bedrock-data`.
-- `network` depende de `bedrock-protocol` e da biblioteca Cloudburst NetherNet.
+- `network` depende de `bedrock-protocol` e da biblioteca Cloudburst NetherNet; o inicializador de mundo/jogador usa os módulos `world`, `player` e `block`.
 - `plugin-loader` depende de `plugin-api`; `php-runtime` depende dos serviços Java de comandos, eventos, players, worlds, scheduler e storage.
 - `command` depende de `permission`.
 - `console` depende de `command`.
@@ -50,7 +50,7 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 | `plugin-api` | API Java de plugins | Plugin lifecycle implementado |
 | `plugin-loader` | Descoberta e ciclo de vida de plugins | Manifests, dependências, classloaders, unload e rollback implementados |
 | `php-runtime` | Runtime e ponte PHP | PHP CLI persistente, namespace `todium`, ponte Java e scoreboards com limpeza por plugin implementados |
-| `javascript-api` | Runtime e API JavaScript | QuickJS WebAssembly persistente, Behavior Pack loading e subconjunto CommonJS de `@minecraft/server` com players, blocos, weather, spawn, entities e dynamic properties implementados |
+| `javascript-api` | Runtime e API JavaScript | QuickJS WebAssembly persistente, Behavior Pack loading e subconjunto CommonJS de `@minecraft/server` com players, blocos, weather, spawn, entities, dynamic properties, itens/enchants, inventários, forms `@minecraft/server-ui` com Promise e cancelamento de tarefas implementados; API oficial completa não claimada |
 | `storage` | Persistência transversal | Implementado |
 | `configuration` | Configurações do servidor | Implementado |
 | `console` | Sender e logging de console | Implementado |
@@ -60,7 +60,7 @@ O protocolo 2259 possui codec e cobertura de registro testados para os 244 IDs o
 
 ## Testes
 
-Cada subsistema implementado possui testes. A suíte inclui cobertura dos 244 IDs oficiais, round-trips de pacotes, batches comprimidos, plugins Java compilados em JAR, PHP CLI real, QuickJS WebAssembly real, Resource Packs com chunks e uma conexão WebRTC NetherNet bidirecional em loopback e uma requisição HTTPS com certificado temporário. Testes de interoperabilidade com o cliente oficial ainda são pendentes.
+Cada subsistema implementado possui testes. A suíte inclui cobertura dos 244 IDs oficiais, round-trips de pacotes, batches comprimidos, plugins Java compilados em JAR, PHP CLI real, QuickJS WebAssembly real (incluindo bridges de itens, inventários, players, forms com respostas Promise e cancelamento de scheduler), serialização real do `StartGamePacket` 2259, Resource Packs com chunks, uma conexão WebRTC NetherNet bidirecional em loopback e uma requisição HTTPS com certificado temporário. Testes de interoperabilidade com o cliente oficial ainda são pendentes.
 
 ## Terceiros e licenças
 

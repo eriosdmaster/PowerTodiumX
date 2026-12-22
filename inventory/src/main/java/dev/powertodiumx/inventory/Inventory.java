@@ -75,14 +75,14 @@ public final class Inventory {
         for (int slot = 0; slot < size && remaining > 0; slot++) {
             if (!slots.containsKey(slot)) {
                 int moved = Math.min(remaining, stack.item().maxStackSize());
-                slots.put(slot, new ItemStack(stack.item(), moved, stack.damage()));
+                slots.put(slot, new ItemStack(stack.item(), moved, stack.damage(), stack.enchantments()));
                 remaining -= moved;
             }
         }
         if (remaining == 0) {
             return Optional.empty();
         }
-        return Optional.of(new ItemStack(stack.item(), remaining, stack.damage()));
+        return Optional.of(stack.withCount(remaining));
     }
 
     private void validateSlot(int slot) {

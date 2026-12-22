@@ -94,6 +94,13 @@ public final class JavaScriptRuntime implements AutoCloseable {
                     current.drainPendingJobs();
                     yield object(result);
                 }
+                case "form.response" -> {
+                    String callback = GSON.toJson(parameters.get("callback"));
+                    String arguments = GSON.toJson(GSON.toJson(java.util.List.of(parameters.get("response"))));
+                    current.eval("__powertodiumRunCallback(" + callback + ", " + arguments + ", true); true;");
+                    current.drainPendingJobs();
+                    yield object("{\"executed\":true}");
+                }
                 case "task.run" -> {
                     current.eval("__powertodiumRunCallback(" + GSON.toJson(parameters.get("callback")) + ", '[]');");
                     current.drainPendingJobs();
