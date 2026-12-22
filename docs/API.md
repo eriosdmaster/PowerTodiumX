@@ -46,6 +46,19 @@ dispatcher.register(new HelpCommand(dispatcher));
 dispatcher.dispatch(sender, "help");
 ```
 
+## Entities
+
+`Entity` mantém identidade, tipo, posição, saúde, metadata e atributos. `EntitySnapshot` permite restauração de estado; `EntityRegistry` gerencia entidades por UUID.
+
+```java
+EntityRegistry registry = new EntityRegistry();
+Entity entity = new Entity(UUID.randomUUID(), new EntityType("minecraft:zombie"), Vector3.ZERO, 20);
+registry.register(entity);
+entity.damage(5);
+```
+
+Inteligência artificial e persistência em arquivo ainda estão pendentes.
+
 ## Inventory
 
 `Inventory` gerencia slots de `ItemStack`. `addItem()` faz merge com stacks compatíveis e retorna o leftover quando não há espaço.
